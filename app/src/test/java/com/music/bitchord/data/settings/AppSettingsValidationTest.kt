@@ -114,6 +114,21 @@ class AppSettingsValidationTest {
     }
 
     @Test
+    fun `WebDAV password is cleared when either imported endpoint has no valid binding`() {
+        assertTrue(webDavCredentialBindingChanged(null, "alice", null, "alice"))
+        assertTrue(webDavCredentialBindingChanged("", "alice", "", "alice"))
+        assertTrue(webDavCredentialBindingChanged("not a URL", "alice", "also not a URL", "alice"))
+        assertTrue(
+            webDavCredentialBindingChanged(
+                "https://user:pass@cloud.example.com/dav",
+                "alice",
+                "https://user:pass@cloud.example.com/dav",
+                "alice",
+            ),
+        )
+    }
+
+    @Test
     fun `SMB password is invalidated when server address or username changes`() {
         assertFalse(
             smbCredentialBindingChanged(

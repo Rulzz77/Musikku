@@ -38,7 +38,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -136,7 +136,7 @@ jobs:
       # 1. CHECKOUT
       # ==========================================
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -144,7 +144,7 @@ jobs:
       # 2. JAVA SETUP
       # ==========================================
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -156,7 +156,7 @@ jobs:
       #  sama seperti workflow "Android Release APK".)
       # ==========================================
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # ==========================================
       # 5. LOCAL.PROPERTIES (API key dari secrets)
@@ -383,7 +383,7 @@ jobs:
       # 10. UPLOAD BUILD ARTIFACTS
       # ==========================================
       - name: Upload APK build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MusikKu-Android-APKs
           path: release-assets/*.apk

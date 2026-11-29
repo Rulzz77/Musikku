@@ -265,7 +265,7 @@ Caddy in front for HTTPS and WebSockets. Files are in `deploy/`.
    sudo bash -c 'DOMAIN="$(cat /etc/bitchord-domain)" bash deploy/setup.sh'
    ```
 
-   Only after that migration, set the repository Actions variable `MUSIKKU_ORACLE_DEPLOY_ENABLED` to `true`. Until then the workflow runs Go tests and shell syntax checks but skips the VM deploy. The deploy hook now fetches `Rulzz77/Musikku` and verifies `/healthz` on that same VM; it no longer checks the upstream BitChord domain.
+   Only after that migration, set the repository Actions variable `MUSIKKU_ORACLE_HOOK_MIGRATED` to `true`. Until then the workflow runs Go tests and shell syntax checks but skips the VM deploy. The deploy hook now fetches `Rulzz77/Musikku` and verifies `/healthz` on that same VM; it no longer checks the upstream BitChord domain.
 
    It installs Go, builds the server into `/opt/bitchord-jam`, runs it as the
    `bitchord-jam` systemd service on `:8000`, installs Caddy for the domain, and

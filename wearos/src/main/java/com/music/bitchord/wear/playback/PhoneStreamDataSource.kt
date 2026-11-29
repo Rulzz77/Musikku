@@ -110,19 +110,30 @@ class PhoneStreamDataSource(context: Context) : BaseDataSource(true) {
         private const val OPEN_TIMEOUT_S = 25L
         private const val BUFFER = 64 * 1024
 
-        @Volatile private var phoneNode: String? = null
+        /**
+         * The stream must go back to the exact phone PhoneLink selected. Picking
+         * the first nearby capability here can send a watch-speaker read to a
+         * different paired phone than the one that sent the speaker command.
+         * Do not cache this: a phone selection can change while the watch app is
+         * open, and a stale node would keep routing audio to the old phone.
+         */
+        internal fun selectedPhoneStreamNode(selectedNode: String?, reachableNodes: Collection<String>): String? =
+            selectedNode?.takeIf { it.isNotBlank() && it in reachableNodes }
 
-        /** The phone with this build of BitChord on it. Blocking: loader threads only. */
+        /** Blocking: loader threads only. */
         fun phoneNode(context: Context): String? {
-            phoneNode?.let { return it }
+            val app = context.applicationContext
+            val selected = app.getSharedPreferences(P.PREFS_PHONE_SELECTION, Context.MODE_PRIVATE)
+                .getString(P.PREF_SELECTED_PHONE_NODE, null)
+                ?: return null
             val info = runCatching {
                 Tasks.await(
-                    Wearable.getCapabilityClient(context)
+                    Wearable.getCapabilityClient(app)
                         .getCapability(P.CAPABILITY_PHONE, CapabilityClient.FILTER_REACHABLE),
                     10, TimeUnit.SECONDS,
                 )
             }.getOrNull() ?: return null
-            return (info.nodes.firstOrNull { it.isNearby } ?: info.nodes.firstOrNull())?.id?.also { phoneNode = it }
+            return selectedPhoneStreamNode(selected, info.nodes.map { it.id })
         }
     }
 }

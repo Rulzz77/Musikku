@@ -260,8 +260,8 @@ fun ListenTogetherScreen(
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             setPrompt(context.getString(R.string.listen_together_scan_qr))
             setBeepEnabled(false)
-            // The scanner is a dedicated camera flow; locking orientation
-            // prevents preview recreation while the activity is in landscape.
+            // CaptureActivity is forced to portrait in the app manifest;
+            // lock that orientation so the camera preview cannot rotate mid-scan.
             setOrientationLocked(true)
         }
         qrScanLauncher.launch(options)

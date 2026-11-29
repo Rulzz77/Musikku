@@ -296,6 +296,13 @@ object ListenTogether {
             return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidHost)
         }
 
+        // Never silently discard credentials embedded in an invite/server URL.
+        // Canonicalization below rebuilds the authority from host and port, so
+        // accepting user-info here would turn https://user:pass@host into host.
+        if (uri.rawUserInfo != null) {
+            return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidHost)
+        }
+
         val scheme = uri.scheme?.lowercase() ?: return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidScheme)
         // Only the dev manifest permits cleartext traffic for local testing.
         // Production builds set usesCleartextTraffic=false, so accepting HTTP there

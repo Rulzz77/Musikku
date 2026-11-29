@@ -112,7 +112,6 @@ jobs:
           ram-size: 2048M
           heap-size: 256M
           emulator-boot-timeout: 1200
-          disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set +e

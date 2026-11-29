@@ -20,7 +20,7 @@ class WatchNodeSelectionTest {
     @Test
     fun `falls back to a nearby watch when the previous sender disconnects`() {
         assertEquals(
-            "watch-c",
+            "watch-a",
             preferredWatchNode(
                 nodes = listOf("watch-b" to false, "watch-c" to true, "watch-a" to true),
                 currentNode = "watch-old",

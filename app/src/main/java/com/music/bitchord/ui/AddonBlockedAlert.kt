@@ -15,10 +15,8 @@ import dev.chrisbanes.haze.HazeState
  * than a toast, because the answer names the setting to change and a toast is
  * gone before it can be read.
  *
- * Two different reasons, told apart by asking what the listener chose for
- * this connection: anything below Lossless is theirs to change, while a
- * Lossless choice that still blocks the addon can only be the watch's
- * temporary cap — see [AppSettings.streamCeilingOverride].
+ * The active connection's selected quality decides which addon sources can
+ * be tried; the alert points back to that setting when a source is filtered out.
  */
 @Composable
 fun AddonBlockedAlert(hazeState: HazeState, song: Song, onDismiss: () -> Unit) {
@@ -27,16 +25,12 @@ fun AddonBlockedAlert(hazeState: HazeState, song: Song, onDismiss: () -> Unit) {
         ?: stringResource(R.string.search_source_addons)
     val metered = AppSettings.meteredConnection.value == true
     val chosen = if (metered) AppSettings.audioQualityCellular.value else AppSettings.audioQualityWifi.value
-    val message = if (chosen == AudioQuality.LOSSLESS) {
-        stringResource(R.string.addon_blocked_watch, addon)
-    } else {
-        stringResource(
-            R.string.addon_blocked_quality,
-            stringResource(if (metered) R.string.mobile_data else R.string.wifi),
-            stringResource(chosen.labelRes),
-            addon,
-        )
-    }
+    val message = stringResource(
+        R.string.addon_blocked_quality,
+        stringResource(if (metered) R.string.mobile_data else R.string.wifi),
+        stringResource(chosen.labelRes),
+        addon,
+    )
     InfoAlert(
         hazeState = hazeState,
         title = stringResource(R.string.addon_blocked_title),

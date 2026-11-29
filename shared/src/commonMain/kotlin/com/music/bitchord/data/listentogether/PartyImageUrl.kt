@@ -53,7 +53,8 @@ private fun isSafePartyDnsOrIpv4Host(host: String): Boolean {
         host == "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".lan") ||
         host.endsWith(".internal") || host.endsWith(".home") ||
-        host.endsWith(".localdomain")
+        host.endsWith(".home.arpa") || host.endsWith(".localdomain") ||
+        host.endsWith(".test") || host.endsWith(".example") || host.endsWith(".invalid")
     ) return false
 
     val ipv4 = parseCanonicalIpv4(host)
@@ -100,7 +101,7 @@ private fun isSafePartyIpv6Host(host: String): Boolean {
     // Only global-unicast IPv6 (2000::/3) may be used as a remote image host.
     // This rejects loopback, unspecified, mapped IPv4, multicast, ULA, link-
     // local, site-local and other reserved ranges before looking at the URL.
-    if (host.contains('.')) return false
+    if (host.contains('.') || host.contains(":::")) return false
     val compression = host.indexOf("::")
     if (compression >= 0 && host.indexOf("::", compression + 2) >= 0) return false
 
@@ -121,10 +122,22 @@ private fun isSafePartyIpv6Host(host: String): Boolean {
         return false
     }
 
-    val firstGroup = groups.firstOrNull { it.isNotEmpty() }?.toIntOrNull(16) ?: return false
+    val firstIndex = groups.indexOfFirst { it.isNotEmpty() }
+    val firstGroup = groups.getOrNull(firstIndex)?.toIntOrNull(16) ?: return false
+    val secondGroup = groups.getOrNull(firstIndex + 1)?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
+    val thirdGroup = groups.getOrNull(firstIndex + 2)?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
     if (firstGroup !in 0x2000..0x3fff) return false
 
-    // Documentation-only IPv6 and protocol-assignment ranges.
-    if (host.startsWith("2001:db8:") || host.startsWith("2001:0:")) return false
+    // Documentation, transition, benchmarking, ORCHID and protocol-assignment ranges.
+    if (
+        firstGroup == 0x2002 || firstGroup == 0x3fff ||
+        (firstGroup == 0x2001 && (
+            secondGroup == 0x0000 ||
+                secondGroup == 0x0002 && thirdGroup == 0x0000 ||
+                secondGroup in 0x0010..0x001f ||
+                secondGroup in 0x0020..0x002f ||
+                secondGroup == 0x0db8
+            ))
+    ) return false
     return true
 }

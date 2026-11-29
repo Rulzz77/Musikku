@@ -676,3 +676,69 @@ func TestRejoinedDeviceCannotUsePreviousWebSocketSession(t *testing.T) {
 		t.Fatalf("expected session_replaced bye frame, got %#v", bye)
 	}
 }
+
+func TestClientIPIgnoresProxyHeadersWhenProxyTrustIsDisabled(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = false
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.7:2345"
+	r.Header.Set("CF-Connecting-IP", "203.0.113.44")
+	r.Header.Set("X-Forwarded-For", "198.51.100.99")
+
+	if got := clientIP(r); got != "10.0.0.7" {
+		t.Fatalf("clientIP() = %q, want remote address when proxy trust is disabled", got)
+	}
+}
+
+func TestClientIPPrefersValidatedCloudflareAddressOverForwardedFor(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = true
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.7:2345"
+	r.Header.Set("CF-Connecting-IP", "203.0.113.44")
+	// This first value represents a caller-supplied prefix and must not win.
+	r.Header.Set("X-Forwarded-For", "198.51.100.99, 10.0.0.8")
+
+	if got := clientIP(r); got != "203.0.113.44" {
+		t.Fatalf("clientIP() = %q, want CF-Connecting-IP", got)
+	}
+}
+
+func TestClientIPUsesValidatedForwardedForForOtherTrustedProxies(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = true
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.7:2345"
+	r.Header.Set("X-Forwarded-For", "203.0.113.44, 10.0.0.8")
+
+	if got := clientIP(r); got != "203.0.113.44" {
+		t.Fatalf("clientIP() = %q, want first validated forwarded address", got)
+	}
+}
+
+func TestClientIPFallsBackToRemoteAddressForMalformedProxyHeaders(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = true
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	for _, headers := range []map[string]string{
+		{"CF-Connecting-IP": "not-an-ip", "X-Forwarded-For": "198.51.100.99"},
+		{"X-Forwarded-For": "not-an-ip"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = "10.0.0.7:2345"
+		for key, value := range headers {
+			r.Header.Set(key, value)
+		}
+		if got := clientIP(r); got != "10.0.0.7" {
+			t.Fatalf("clientIP() = %q for headers %#v, want remote address", got, headers)
+		}
+	}
+}
+

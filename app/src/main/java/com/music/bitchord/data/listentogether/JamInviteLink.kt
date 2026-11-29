@@ -170,7 +170,27 @@ object JamInviteLink {
         return false
     }
 
-    private fun isPrivateOrSpecialHost(rawHost: String): Boolean {
+    private fun isPrivateOrSpecialHost(rawHost: String): Boolean =
+        isPrivateOrSpecialHostname(rawHost)
+
+    /**
+     * A public DNS name is not proof that the address it resolves to is public.
+     * Check the actual answer immediately before the HTTP/WebSocket connection,
+     * so DNS rebinding cannot turn an accepted invite into a LAN request.
+     */
+    internal fun isAllowedServerResolution(
+        hostname: String,
+        addresses: List<InetAddress>,
+        allowLocal: Boolean,
+    ): Boolean {
+        if (addresses.isEmpty()) return false
+        if (addresses.any { it.isAnyLocalAddress || it.isMulticastAddress }) return false
+        if (allowLocal) return true
+        if (isPrivateOrSpecialHostname(hostname)) return false
+        return addresses.none(::isPrivateOrSpecialAddress)
+    }
+
+    internal fun isPrivateOrSpecialHostname(rawHost: String): Boolean {
         val host = rawHost.removePrefix("[").removeSuffix("]").lowercase().trimEnd('.')
         if (
             host == "localhost" || host.endsWith(".localhost") ||
@@ -182,13 +202,25 @@ object JamInviteLink {
 
         if (!host.contains(':') && !host.matches(NUMERIC_HOST)) return false
         val address = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return true
+        return isPrivateOrSpecialAddress(address)
+    }
+
+    /** True for private, loopback, link-local, multicast and special-use IP ranges. */
+    internal fun isPrivateOrSpecialAddress(address: InetAddress): Boolean {
         if (
             address.isLoopbackAddress || address.isLinkLocalAddress ||
-            address.isSiteLocalAddress || address.isAnyLocalAddress
+            address.isSiteLocalAddress || address.isAnyLocalAddress || address.isMulticastAddress
         ) return true
 
         val bytes = address.address.map { it.toInt() and 0xff }
         if (bytes.size == 16) {
+            // IPv4-mapped IPv6 must inherit the IPv4 policy.
+            if (bytes.take(10).all { it == 0 } && bytes[10] == 0xff && bytes[11] == 0xff) {
+                val mappedIpv4 = InetAddress.getByAddress(
+                    bytes.drop(12).map { it.toByte() }.toByteArray(),
+                )
+                return isPrivateOrSpecialAddress(mappedIpv4)
+            }
             // Only global-unicast 2000::/3 addresses may be public invite hosts.
             if ((bytes[0] and 0xe0) != 0x20) return true
             val first = ((bytes[0] and 0xff) shl 8) or (bytes[1] and 0xff)

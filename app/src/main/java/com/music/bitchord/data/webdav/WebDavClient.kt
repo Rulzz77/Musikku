@@ -241,10 +241,24 @@ object WebDavClient {
                 if (responseBody.contentLength() > MAX_MULTISTATUS_BYTES) {
                     throw WebDavException("WebDAV listing response is too large")
                 }
-                val xml = responseBody.source().readUtf8(MAX_MULTISTATUS_BYTES + 1L)
-                if (xml.toByteArray(Charsets.UTF_8).size > MAX_MULTISTATUS_BYTES) {
+                // readUtf8(byteCount) requires exactly byteCount bytes and
+                // throws EOFException for every normal, shorter XML response.
+                // Read at most the configured ceiling plus one byte instead.
+                val source = responseBody.source()
+                val buffer = okio.Buffer()
+                var total = 0L
+                while (total <= MAX_MULTISTATUS_BYTES) {
+                    val count = source.read(
+                        buffer,
+                        minOf(8_192L, MAX_MULTISTATUS_BYTES + 1L - total),
+                    )
+                    if (count == -1L) break
+                    total += count
+                }
+                if (total > MAX_MULTISTATUS_BYTES) {
                     throw WebDavException("WebDAV listing response is too large")
                 }
+                val xml = buffer.readUtf8()
                 if (xml.isBlank()) return@use emptyList()
                 parseMultistatus(xml, dirUrl)
             }

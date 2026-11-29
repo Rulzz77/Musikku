@@ -130,11 +130,14 @@ import kotlin.math.sin
  * card leaves composition.
  */
 
-/** Width over height: Apple's cards are a 3:4 portrait. */
-private const val TOP_PICK_RATIO = 0.75f
+/** Width over height: a compact portrait keeps more of the Home feed in view. */
+private const val TOP_PICK_RATIO = 0.82f
 
-/** Share of the row a card takes, so the next one shows past it. */
-private const val TOP_PICK_FRACTION = 0.60f
+/** Share of the row a card takes, leaving a useful preview of the next pick. */
+private const val TOP_PICK_FRACTION = 0.56f
+
+/** Shorter editorial lead card: the next shelf should not disappear below the player. */
+private const val TOP_PICK_HERO_HEIGHT = 204.dp
 
 /** Held back on a tablet, so a card doesn't blow up into a poster. */
 private val TOP_PICK_MAX_WIDTH = 280.dp
@@ -163,7 +166,7 @@ internal fun TopPicksShelf(
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    Column(Modifier.padding(bottom = 28.dp)) {
+    Column(Modifier.padding(bottom = 24.dp)) {
         SectionHeader(stringResource(Res.string.top_picks_for_you))
 
         // One recommendation gets the wide editorial treatment. The rest stay
@@ -229,7 +232,7 @@ fun LazyListScope.topPicksSkeleton() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = PAGE_GUTTER)
-                    .height(228.dp),
+                    .height(TOP_PICK_HERO_HEIGHT),
                 shape = TopPickShape,
             )
             Spacer(Modifier.height(16.dp))
@@ -316,7 +319,7 @@ private fun TopPickCard(
     val longPress = onLongPress?.let { { it(pick) } }
     Box(
         modifier = modifier
-            .then(if (hero) Modifier.height(228.dp) else Modifier.aspectRatio(TOP_PICK_RATIO))
+            .then(if (hero) Modifier.height(TOP_PICK_HERO_HEIGHT) else Modifier.aspectRatio(TOP_PICK_RATIO))
             .clip(TopPickShape)
             .thumbnailBorder(TopPickShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)

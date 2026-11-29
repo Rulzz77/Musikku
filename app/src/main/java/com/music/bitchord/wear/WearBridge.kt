@@ -106,6 +106,10 @@ internal fun preferredWatchNode(
         ?: nodes.filter { it.second }.minOfOrNull { it.first }
         ?: nodes.minOfOrNull { it.first }
 
+/** A speaker session accepts feedback and transport only from its pinned watch. */
+internal fun isSpeakerSessionOwner(active: Boolean, targetNode: String?, sourceNode: String?): Boolean =
+    active && !targetNode.isNullOrBlank() && sourceNode == targetNode
+
 object WearBridge {
 
     private const val TAG = "MusikKuWear"
@@ -682,6 +686,13 @@ class WearCommandService : WearableListenerService() {
         if (!path.startsWith(P.PATH_COMMAND + "/")) return
         val command = path.substringAfterLast('/')
         val arg = event.data?.let { String(it, Charsets.UTF_8) }.orEmpty()
+        val activeSpeaker = WearBridge.speaker?.takeIf { it.active }
+        if (activeSpeaker != null &&
+            (command == P.CMD_VOLUME || command == P.CMD_SPEAKER_STATUS) &&
+            !activeSpeaker.acceptsWatchNode(event.sourceNodeId)
+        ) {
+            return
+        }
         WearBridge.onWatchSeen(this, event.sourceNodeId)
 
         when (command) {
@@ -691,14 +702,25 @@ class WearCommandService : WearableListenerService() {
             }
             P.CMD_VOLUME -> {
                 val steps = arg.toIntOrNull() ?: 0
-                // The crown turns whatever is the speaker.
-                val speaker = WearBridge.speaker
-                if (speaker?.active == true) main.post { speaker.nudgeVolume(steps) } else WearBridge.adjustVolume(this, steps)
+                val sourceNode = event.sourceNodeId
+                main.post {
+                    // Recheck on the main thread: a speaker session may have
+                    // started or ended while this listener callback was queued.
+                    val speaker = WearBridge.speaker
+                    if (speaker?.active == true) {
+                        if (speaker.acceptsWatchNode(sourceNode)) speaker.nudgeVolume(steps)
+                    } else {
+                        WearBridge.adjustVolume(this, steps)
+                    }
+                }
                 return
             }
             P.CMD_SPEAKER_STATUS -> {
                 val map = event.data?.let { runCatching { DataMap.fromByteArray(it) }.getOrNull() } ?: return
-                main.post { WearBridge.speaker?.onStatus(map) }
+                val sourceNode = event.sourceNodeId
+                main.post {
+                    WearBridge.speaker?.takeIf { it.acceptsWatchNode(sourceNode) }?.onStatus(map)
+                }
                 return
             }
             P.CMD_OUTPUTS -> {
@@ -912,6 +934,9 @@ internal class WatchSpeaker(
     private var onWatch: List<String> = emptyList()
     /** The physical watch that owns this speaker session, fixed until stop. */
     private var targetWatchNode: String? = null
+
+    fun acceptsWatchNode(sourceNode: String?): Boolean =
+        isSpeakerSessionOwner(active, targetWatchNode, sourceNode)
 
     override val playWhenReady: Boolean get() = wantsPlay
     override val isPlaying: Boolean get() = active && !loading && status?.isPlaying == true

@@ -173,15 +173,18 @@ object Backup {
                         .exceptionOrNull()?.let(rollbackFailures::add)
                 }
                 if (settingsAttempted) {
-                    runCatching { AppSettings.importPrefs(previousSettings) }
-                        .exceptionOrNull()?.let(rollbackFailures::add)
-                    // Restore the old endpoint first, then restore its password.
-                    // If either write fails, report the incomplete rollback
-                    // instead of silently leaving the user disconnected.
-                    runCatching { AppSettings.setWebDavPassword(previousWebDavPassword) }
-                        .exceptionOrNull()?.let(rollbackFailures::add)
-                    runCatching { AppSettings.setSmbPassword(previousSmbPassword) }
-                        .exceptionOrNull()?.let(rollbackFailures::add)
+                    val settingsRollback = runCatching { AppSettings.importPrefs(previousSettings) }
+                    settingsRollback.exceptionOrNull()?.let(rollbackFailures::add)
+                    if (settingsRollback.isSuccess) {
+                        // Restore passwords only after the old endpoints and
+                        // usernames are back in place. If config rollback fails,
+                        // keeping the credentials cleared is safer than risking
+                        // sending them to the imported endpoint.
+                        runCatching { AppSettings.setWebDavPassword(previousWebDavPassword) }
+                            .exceptionOrNull()?.let(rollbackFailures::add)
+                        runCatching { AppSettings.setSmbPassword(previousSmbPassword) }
+                            .exceptionOrNull()?.let(rollbackFailures::add)
+                    }
                 }
                 if (rollbackFailures.isNotEmpty()) {
                     throw IllegalStateException(

@@ -768,6 +768,7 @@ internal fun CircleGlyph(
     tint: Color = Color.White,
     haptic: Haptic = Haptic.Tap,
     modifier: Modifier = Modifier,
+    label: String? = null,
 ) {
     val haptics = rememberHaptics()
     val discAlpha by animateFloatAsState(
@@ -804,16 +805,26 @@ internal fun CircleGlyph(
                 ),
         )
         Crossfade(
-            targetState = icon,
+            targetState = label,
             animationSpec = tween(durationMillis = 180),
             label = "playerMenuGlyph",
-        ) { glyph ->
-            Icon(
-                imageVector = glyph,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(19.dp),
-            )
+        ) { repeatLabel ->
+            if (repeatLabel != null) {
+                Text(
+                    text = repeatLabel,
+                    color = tint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { this.contentDescription = contentDescription },
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
 }

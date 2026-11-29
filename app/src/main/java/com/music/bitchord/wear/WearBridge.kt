@@ -356,7 +356,12 @@ object WearBridge {
         scope: CoroutineScope,
         localPlayer: () -> ExoPlayer?,
         onChanged: () -> Unit,
-    ): RemoteSpeaker = WatchSpeaker(context.applicationContext, localPlayer, onChanged).also { speaker = it }
+    ): RemoteSpeaker = WatchSpeaker(
+        context.applicationContext,
+        localPlayer,
+        onChanged,
+        selectedWatchNode = { watchNode },
+    ).also { speaker = it }
 
     /** The service is going: the watch stops and the speaker with it. */
     fun releaseSpeaker() {
@@ -370,32 +375,30 @@ object WearBridge {
 
     @Volatile private var watchNode: String? = null
 
-    /** A message to the currently selected watch, with whether it got there. */
-    internal fun sendToWatch(context: Context, path: String, payload: ByteArray, result: (Boolean) -> Unit) {
+    /** A message for one pinned watch, with whether it got there. */
+    internal fun sendToWatch(
+        context: Context,
+        nodeId: String?,
+        path: String,
+        payload: ByteArray,
+        result: (Boolean) -> Unit,
+    ) {
         val app = context.applicationContext
+        if (nodeId.isNullOrBlank()) {
+            result(false)
+            return
+        }
         scope.launch {
-            // Pin this operation to one watch. Retrying against a different
-            // reachable watch would make the phone's active speaker state jump
-            // between two physical devices if the original watch disconnects.
-            val node = watchNode ?: runCatching {
-                val nodes = Tasks.await(
-                    Wearable.getCapabilityClient(app).getCapability(P.CAPABILITY_WATCH, CapabilityClient.FILTER_REACHABLE),
-                    5, TimeUnit.SECONDS,
-                ).nodes
-                onWatchNodes(nodes)
-                watchNode
-            }.getOrNull()
-            if (node == null) return@launch result(false)
-
+            // Never change the recipient inside a speaker session. A different
+            // watch may be available, but it must explicitly start its own one.
             repeat(2) {
                 val sent = runCatching {
-                    Tasks.await(Wearable.getMessageClient(app).sendMessage(node, path, payload), 10, TimeUnit.SECONDS)
+                    Tasks.await(Wearable.getMessageClient(app).sendMessage(nodeId, path, payload), 10, TimeUnit.SECONDS)
                 }.isSuccess
                 if (sent) return@launch result(true)
             }
 
-            // Refresh the fallback for a *future* user action, not this one.
-            // The current speaker session must never migrate to another watch.
+            // Refresh the default for the *next* session, not this one.
             runCatching {
                 val nodes = Tasks.await(
                     Wearable.getCapabilityClient(app).getCapability(P.CAPABILITY_WATCH, CapabilityClient.FILTER_REACHABLE),
@@ -873,6 +876,7 @@ internal class WatchSpeaker(
     private val app: Context,
     private val localPlayer: () -> ExoPlayer?,
     private val onChanged: () -> Unit,
+    private val selectedWatchNode: () -> String?,
 ) : RemoteSpeaker {
 
     override var sink: CastSink? = null
@@ -905,6 +909,8 @@ internal class WatchSpeaker(
 
     /** What the watch holds, the playing track first. */
     private var onWatch: List<String> = emptyList()
+    /** The physical watch that owns this speaker session, fixed until stop. */
+    private var targetWatchNode: String? = null
 
     override val playWhenReady: Boolean get() = wantsPlay
     override val isPlaying: Boolean get() = active && !loading && status?.isPlaying == true
@@ -940,6 +946,8 @@ internal class WatchSpeaker(
         if (active) return
         val player = localPlayer() ?: return
         if (player.mediaItemCount == 0) return
+        val target = selectedWatchNode()?.takeIf { it.isNotBlank() } ?: return
+        targetWatchNode = target
         active = true
         WearBridge.setWatchSession(true)
         // The link to the watch carries ~1 Mbit/s at best: lossless, at
@@ -987,6 +995,7 @@ internal class WatchSpeaker(
             if (resumeHere && wasPlaying) player.play()
         }
         wantsPlay = false
+        targetWatchNode = null
         sink?.onRemoteRouteChanged()
         changed()
     }
@@ -1227,7 +1236,7 @@ internal class WatchSpeaker(
     private fun send(command: String, arg: String = "") = send(command, arg.toByteArray())
 
     private fun send(command: String, payload: ByteArray) {
-        WearBridge.sendToWatch(app, "${P.PATH_SPEAKER}/$command", payload) { delivered ->
+        WearBridge.sendToWatch(app, targetWatchNode, "${P.PATH_SPEAKER}/$command", payload) { delivered ->
             // A watch that cannot be reached is not a speaker any more: the
             // music comes back to the phone, paused, rather than going silent.
             if (!delivered) main.post { if (active) stop(resumeHere = false) }

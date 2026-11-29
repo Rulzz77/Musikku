@@ -122,10 +122,12 @@ private fun isSafePartyIpv6Host(host: String): Boolean {
         return false
     }
 
-    val firstIndex = groups.indexOfFirst { it.isNotEmpty() }
-    val firstGroup = groups.getOrNull(firstIndex)?.toIntOrNull(16) ?: return false
-    val secondGroup = groups.getOrNull(firstIndex + 1)?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
-    val thirdGroup = groups.getOrNull(firstIndex + 2)?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
+    // The prefix check applies to the actual first 16 bits, not the first
+    // non-empty group. For example, ::2001:4860:... expands to 0000:0000:2001:...
+    // and is outside 2000::/3 even though its first written group is 2001.
+    val firstGroup = groups.firstOrNull()?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
+    val secondGroup = groups.getOrNull(1)?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
+    val thirdGroup = groups.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toIntOrNull(16) ?: 0
     if (firstGroup !in 0x2000..0x3fff) return false
 
     // Documentation, transition, benchmarking, ORCHID and protocol-assignment ranges.

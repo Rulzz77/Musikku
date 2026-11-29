@@ -344,13 +344,13 @@ private val PortraitClipScrim = Brush.verticalGradient(
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 22_000
 /** A moderate cadence avoids repeated TextureView readbacks on every few frames. */
-private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 280L
-private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 64
+private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 400L
+private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
 /** One blur is applied after the small frames crossfade across the full dialog. */
-private const val FULLSCREEN_CANVAS_AMBIENT_BLUR_DP = 22
-private const val FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS = 160
+private const val FULLSCREEN_CANVAS_AMBIENT_BLUR_DP = 10
+private const val FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS = 320
 private val FULLSCREEN_CANVAS_AMBIENT_COLOR_FILTER = ColorFilter.colorMatrix(
-    ColorMatrix().apply { setToSaturation(2.2f) },
+    ColorMatrix().apply { setToSaturation(1.15f) },
 )
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
 private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
@@ -390,16 +390,16 @@ private fun FullscreenCanvasAmbientFrame(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.38f)),
+                .background(Color.Black.copy(alpha = 0.30f)),
         )
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.12f),
+                        0f to Color.Black.copy(alpha = 0.08f),
                         0.48f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.42f),
+                        1f to Color.Black.copy(alpha = 0.35f),
                     ),
                 ),
         )

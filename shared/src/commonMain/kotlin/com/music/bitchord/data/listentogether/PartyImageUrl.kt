@@ -61,7 +61,7 @@ private fun isSafePartyDnsOrIpv4Host(host: String): Boolean {
 
     // Reject numeric/hex IPv4 spellings (127.1, 0x7f000001, 0177.0.0.1)
     // instead of relying on how different URL stacks canonicalise them.
-    if (host.all { it in '0'..'9' || it == '.' || it in 'a'..'f' || it == 'x' }) return false
+    if (host.startsWith("0x") || host.all { it in '0'..'9' || it == '.' }) return false
     if (!host.contains('.')) return false
     val labels = host.split('.')
     if (labels.any { label ->
@@ -97,15 +97,34 @@ private fun isPublicPartyIpv4(bytes: List<Int>): Boolean {
 }
 
 private fun isSafePartyIpv6Host(host: String): Boolean {
-    if (host == "::" || host == "::1" || host.startsWith("::") ||
-        host.startsWith("fc") || host.startsWith("fd") || host.startsWith("ff") ||
-        host.startsWith("2001:db8:") ||
-        host.startsWith("fe80:") || host.startsWith("fe90:") ||
-        host.startsWith("fea0:") || host.startsWith("feb0:") ||
-        host.startsWith("fe8") || host.startsWith("fe9") ||
-        host.startsWith("fea") || host.startsWith("feb") || host.startsWith("fec")
+    // Only global-unicast IPv6 (2000::/3) may be used as a remote image host.
+    // This rejects loopback, unspecified, mapped IPv4, multicast, ULA, link-
+    // local, site-local and other reserved ranges before looking at the URL.
+    if (host.contains('.')) return false
+    val compression = host.indexOf("::")
+    if (compression >= 0 && host.indexOf("::", compression + 2) >= 0) return false
+
+    val groups = host.split(':')
+    if (groups.any { group ->
+            group.isNotEmpty() && (
+                group.length > 4 ||
+                    group.any { it !in '0'..'9' && it !in 'a'..'f' }
+            )
+        }
     ) return false
-    if (host.any { it !in '0'..'9' && it !in 'a'..'f' && it != ':' }) return false
-    if (host.split(':').all { it.isEmpty() || it == "0" }) return false
+
+    val groupCount = groups.count { it.isNotEmpty() }
+    if (compression >= 0) {
+        // "::" must stand for at least one omitted 16-bit group.
+        if (groupCount >= 8) return false
+    } else if (groupCount != 8) {
+        return false
+    }
+
+    val firstGroup = groups.firstOrNull { it.isNotEmpty() }?.toIntOrNull(16) ?: return false
+    if (firstGroup !in 0x2000..0x3fff) return false
+
+    // Documentation-only IPv6 and protocol-assignment ranges.
+    if (host.startsWith("2001:db8:") || host.startsWith("2001:0:")) return false
     return true
 }

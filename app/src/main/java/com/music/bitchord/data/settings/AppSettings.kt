@@ -217,10 +217,16 @@ internal fun webDavCredentialBindingChanged(
     oldUsername: String?,
     newUrl: String?,
     newUsername: String?,
-): Boolean =
-    com.music.bitchord.data.webdav.WebDavConfig.credentialBindingKey(oldUrl.orEmpty()) !=
-        com.music.bitchord.data.webdav.WebDavConfig.credentialBindingKey(newUrl.orEmpty()) ||
+): Boolean {
+    val oldBinding = com.music.bitchord.data.webdav.WebDavConfig.credentialBindingKey(oldUrl.orEmpty())
+    val newBinding = com.music.bitchord.data.webdav.WebDavConfig.credentialBindingKey(newUrl.orEmpty())
+
+    // An unparseable/blank endpoint is not a trustworthy credential binding.
+    // Fail closed: never carry a saved Basic password through an invalid URL
+    // that might later be corrected to a different server or folder.
+    return oldBinding == null || newBinding == null || oldBinding != newBinding ||
         oldUsername.orEmpty().trim() != newUsername.orEmpty().trim()
+}
 
 internal fun smbCredentialBindingChanged(
     oldHost: String?,

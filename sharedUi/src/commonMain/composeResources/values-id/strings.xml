@@ -288,4 +288,9 @@
     <string name="queue_add_all_to_playlist">Tambahkan semua ke playlist</string>
     <string name="lyrics_fullscreen">Lirik layar penuh</string>
     <string name="lyrics_exit_fullscreen">Keluar dari lirik layar penuh</string>
+    <string name="home_greeting_morning">Selamat pagi</string>
+    <string name="home_greeting_afternoon">Selamat siang</string>
+    <string name="home_greeting_evening">Selamat sore</string>
+    <string name="home_greeting_night">Selamat malam</string>
+    <string name="home_greeting_headline">Nikmati musik favoritmu</string>
 </resources>

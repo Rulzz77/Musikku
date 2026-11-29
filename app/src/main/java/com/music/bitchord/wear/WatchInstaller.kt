@@ -190,8 +190,17 @@ object WatchInstaller {
                 try {
                     Tasks.await(client.registerChannelCallback(channel, callback), 10, TimeUnit.SECONDS)
                     registered = true
-                    Tasks.await(client.sendFile(channel, Uri.fromFile(apk)), 20, TimeUnit.SECONDS)
-                    // A few MB over Bluetooth is a minute or so.
+                    // sendFile runs in Google Play services. Its Task reports
+                    // request errors; onOutputClosed is the transfer verdict.
+                    // Waiting a short fixed interval on that Task can close a
+                    // perfectly healthy Bluetooth transfer before the callback.
+                    client.sendFile(channel, Uri.fromFile(apk))
+                        .addOnFailureListener { closed.completeExceptionally(it) }
+                        .addOnCanceledListener {
+                            closed.completeExceptionally(IllegalStateException("the watch transfer was cancelled"))
+                        }
+                    // A few MB over Bluetooth is a minute or so; let the channel
+                    // callback, not sendFile's request Task, decide completion.
                     val reason = withTimeoutOrNull(5 * 60_000) { closed.await() }
                     when (reason) {
                         ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL -> Unit

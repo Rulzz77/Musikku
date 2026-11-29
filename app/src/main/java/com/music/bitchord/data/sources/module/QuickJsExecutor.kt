@@ -167,7 +167,7 @@ internal object QuickJsExecutor {
             // Only global-unicast 2000::/3 is allowed; exclude transition,
             // benchmarking, ORCHID and documentation-only ranges as well.
             if ((bytes[0] and 0xe0) != 0x20) return true
-            val first = ((bytes[0].toInt() and 0x0f) shl 8) or (bytes[1].toInt() and 0xff)
+            val first = ((bytes[0].toInt() and 0xff) shl 8) or (bytes[1].toInt() and 0xff)
             val second = ((bytes[2].toInt() and 0xff) shl 8) or (bytes[3].toInt() and 0xff)
             val third = ((bytes[4].toInt() and 0xff) shl 8) or (bytes[5].toInt() and 0xff)
             first == 0x2002 || first == 0x3fff ||

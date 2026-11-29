@@ -340,6 +340,8 @@ private val PortraitClipScrim = Brush.verticalGradient(
  * without keeping a full-resolution blur or a live GPU readback running.
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 22_000
+/** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
+private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
 
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(
@@ -2446,7 +2448,7 @@ fun NowPlayingScreen(
                                 onFrameCaptured = { fullscreenCanvasFrame = it },
                                 refreshFrameEveryMs = if (isPlaying) MESH_REFRESH_MS else null,
                                 frameCapturePx = CANVAS_FRAME_CAPTURE_PX,
-                                rightEdgeFade = 0.28f,
+                                rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,
                                 nowPlaying = true,
                             )
                             // Keep the lower Canvas area legible, but fade this
@@ -2470,11 +2472,12 @@ fun NowPlayingScreen(
                                         drawContent()
                                         drawRect(
                                             brush = Brush.horizontalGradient(
-                                                colorStops = arrayOf(
-                                                    0f to Color.Black,
-                                                    0.72f to Color.Black,
-                                                    1f to Color.Transparent,
-                                                ),
+                                                colorStops = arrayOf(0f to Color.Black) + Array(FADE_CURVE_STOPS + 1) { i ->
+                                                    val t = i / FADE_CURVE_STOPS.toFloat()
+                                                    (1f - FULLSCREEN_CANVAS_EDGE_FADE_FRACTION +
+                                                        FULLSCREEN_CANVAS_EDGE_FADE_FRACTION * t) to
+                                                        Color.Black.copy(alpha = 1f - smootherStep(t))
+                                                },
                                             ),
                                             blendMode = BlendMode.DstIn,
                                         )

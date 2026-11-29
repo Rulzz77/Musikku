@@ -757,6 +757,7 @@
     <string name="listen_together_invite_title">Convide amigos para sua festa</string>
     <string name="listen_together_share_link">Compartilhar link</string>
     <string name="listen_together_scan_qr">Escanear código QR</string>
+    <string name="listen_together_camera_permission_denied">É necessário acesso à câmera para ler um convite. Você também pode inserir manualmente o código de seis caracteres.</string>
     <string name="listen_together_scan_qr_subtitle">Deixe os amigos escanearem para entrar.</string>
     <string name="listen_together_invite">Convidar</string>
     <string name="listen_together_host_only">Só eu controlo a música</string>

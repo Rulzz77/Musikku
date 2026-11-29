@@ -8,6 +8,8 @@ package com.music.bitchord.data.webdav
  * on every WebDAV edit.
  */
 object WebDavAuth {
+    private val ENCODED_PATH_SEPARATOR = Regex("(?i)%(?:25)*(?:2f|5c)")
+
     /** Canonical origin (scheme + host + effective port), never just hostname. */
     @Volatile private var origin: String? = null
     @Volatile private var pathPrefix: String? = null
@@ -56,6 +58,9 @@ object WebDavAuth {
 
     private fun decodedNormalizedPath(rawPath: String?): String? = runCatching {
         val raw = rawPath.orEmpty().ifEmpty { "/" }
+        // Don't let encoded or nested-encoded separators escape the configured
+        // folder after a WebDAV server/proxy decodes the URL.
+        require(!ENCODED_PATH_SEPARATOR.containsMatchIn(raw))
         val decoded = java.net.URLDecoder.decode(
             raw.replace("+", "%2B"),
             Charsets.UTF_8.name(),

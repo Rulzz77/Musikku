@@ -47,11 +47,14 @@ private fun isLoginHost(uri: Uri?): Boolean =
 
 /** The only URL that may complete Spotify sign-in and release the session cookie. */
 internal fun isSpotifyPlayerLanding(rawUrl: String?): Boolean {
-    val uri = runCatching { Uri.parse(rawUrl ?: return false) }.getOrNull() ?: return false
+    // java.net.URI keeps authority parsing strict: Android Uri can treat some
+    // malformed authority forms differently, which is undesirable at the
+    // boundary that decides when an authenticated WebView session is captured.
+    val uri = runCatching { java.net.URI(rawUrl ?: return false) }.getOrNull() ?: return false
     return uri.scheme.equals("https", ignoreCase = true) &&
         uri.host.equals("open.spotify.com", ignoreCase = true) &&
         uri.port in setOf(-1, 443) &&
-        uri.userInfo == null
+        uri.rawUserInfo == null
 }
 
 /**

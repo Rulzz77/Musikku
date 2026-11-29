@@ -97,6 +97,15 @@ import com.music.bitchord.wear.WearProtocol as P
  * in its place (tv/src/main/java/.../wear/WearBridge.kt), so neither Play
  * services Wearable nor [WearCommandService] reach the TV app.
  */
+/** Keep commands and watch-speaker streams routed to the watch that most recently contacted this phone. */
+internal fun preferredWatchNode(
+    nodes: List<Pair<String, Boolean>>,
+    currentNode: String?,
+): String? =
+    currentNode?.takeIf { current -> nodes.any { it.first == current } }
+        ?: nodes.filter { it.second }.minOfOrNull { it.first }
+        ?: nodes.minOfOrNull { it.first }
+
 object WearBridge {
 
     private const val TAG = "MusikKuWear"
@@ -172,7 +181,8 @@ object WearBridge {
     // ---- Called from WearCommandService ----
 
     /** A message from a watch is proof one is reachable, whatever the last capability answer was. */
-    internal fun onWatchSeen(context: Context) {
+    internal fun onWatchSeen(context: Context, sourceNodeId: String? = null) {
+        if (!sourceNodeId.isNullOrBlank()) watchNode = sourceNodeId
         watchReachable = true
         ensureListening(context.applicationContext)
     }
@@ -299,8 +309,12 @@ object WearBridge {
     val watchOutput: StateFlow<WatchOutputState> = _watchOutput.asStateFlow()
 
     private fun onWatchNodes(nodes: Set<Node>) {
-        val node = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
-        watchNode = node?.id ?: watchNode
+        val selectedId = preferredWatchNode(nodes.map { it.id to it.isNearby }, watchNode)
+        val node = nodes.firstOrNull { it.id == selectedId }
+        // Keep the watch that sent the last command while it remains reachable.
+        // Clear a stale node when no watch is reachable so the next lookup can
+        // choose a live one instead of repeatedly sending to a disconnected ID.
+        watchNode = node?.id
         _watchOutput.update { it.copy(available = node != null, name = node?.displayName ?: it.name) }
     }
 
@@ -650,7 +664,7 @@ class WearCommandService : WearableListenerService() {
         if (!path.startsWith(P.PATH_COMMAND + "/")) return
         val command = path.substringAfterLast('/')
         val arg = event.data?.let { String(it, Charsets.UTF_8) }.orEmpty()
-        WearBridge.onWatchSeen(this)
+        WearBridge.onWatchSeen(this, event.sourceNodeId)
 
         when (command) {
             P.CMD_SYNC -> {
@@ -773,7 +787,7 @@ class WearCommandService : WearableListenerService() {
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         if (channel.path != P.PATH_STREAM) return
-        WearBridge.onWatchSeen(this)
+        WearBridge.onWatchSeen(this, channel.nodeId)
         WearBridge.serveStream(this, channel) {
             // Binding is what brings the service, and the chain it builds, up.
             Controllers.use(applicationContext, onMissing = {}) {}

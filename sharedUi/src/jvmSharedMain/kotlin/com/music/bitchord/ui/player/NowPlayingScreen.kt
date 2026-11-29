@@ -343,11 +343,14 @@ private val PortraitClipScrim = Brush.verticalGradient(
  * without keeping a full-resolution blur or a live GPU readback running.
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 22_000
-/** Small, low-cost readback used only by the fullscreen live Canvas backdrop. */
-private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 180L
-private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 96
-private const val FULLSCREEN_CANVAS_AMBIENT_BLUR_DP = 28
-private const val FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS = 180
+/** A moderate cadence avoids repeated TextureView readbacks on every few frames. */
+private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 280L
+private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 64
+/** Blur is rendered into this small tile before it is scaled to the whole screen. */
+private const val FULLSCREEN_CANVAS_AMBIENT_SOURCE_WIDTH_DP = 72f
+private const val FULLSCREEN_CANVAS_AMBIENT_SOURCE_HEIGHT_DP = 40.5f
+private const val FULLSCREEN_CANVAS_AMBIENT_BLUR_DP = 2
+private const val FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS = 160
 private val FULLSCREEN_CANVAS_AMBIENT_COLOR_FILTER = ColorFilter.colorMatrix(
     ColorMatrix().apply { setToSaturation(2.2f) },
 )
@@ -357,28 +360,43 @@ private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
 @Composable
 private fun FullscreenCanvasAmbientFrame(
     frame: ImageBitmap,
-    driftPhase: Float,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier) {
-        Image(
-            bitmap = frame,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            colorFilter = FULLSCREEN_CANVAS_AMBIENT_COLOR_FILTER,
-            modifier = Modifier
-                .fillMaxSize()
-                // The frame is captured at only 96 px on its longest edge. Blur it
-                // after the crop so the same moving colour field reaches both panes.
-                .graphicsLayer {
-                    scaleX = 1.18f
-                    scaleY = 1.18f
-                    translationX = kotlin.math.sin(driftPhase) * size.width * 0.025f
-                    translationY = kotlin.math.cos(driftPhase * 0.86f) * size.height * 0.022f
-                    rotationZ = kotlin.math.sin(driftPhase * 0.53f) * 0.7f
-                }
-                .blur(FULLSCREEN_CANVAS_AMBIENT_BLUR_DP.dp),
-        )
+    BoxWithConstraints(modifier = modifier) {
+        val sourceWidth = FULLSCREEN_CANVAS_AMBIENT_SOURCE_WIDTH_DP.dp
+        val sourceHeight = FULLSCREEN_CANVAS_AMBIENT_SOURCE_HEIGHT_DP.dp
+        val scaleX = maxWidth / sourceWidth * 1.18f
+        val scaleY = maxHeight / sourceHeight * 1.18f
+
+        // Crossfade only the tiny blurred tile. The full-screen scrims below are
+        // drawn once, instead of compositing two full-screen blurred surfaces.
+        Crossfade(
+            targetState = frame,
+            modifier = Modifier.fillMaxSize(),
+            animationSpec = tween(
+                FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS,
+                easing = LinearEasing,
+            ),
+            label = "fullscreenCanvasAmbientFrames",
+        ) { currentFrame ->
+            Image(
+                bitmap = currentFrame,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                colorFilter = FULLSCREEN_CANVAS_AMBIENT_COLOR_FILTER,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    // Blur at the small source size, then enlarge the already blurred
+                    // tile. This avoids running a 28dp RenderEffect over every screen pixel.
+                    .graphicsLayer {
+                        this.scaleX = scaleX
+                        this.scaleY = scaleY
+                    }
+                    .blur(FULLSCREEN_CANVAS_AMBIENT_BLUR_DP.dp)
+                    .size(sourceWidth, sourceHeight),
+            )
+        }
+
         // Keep white lyrics readable over bright or rapidly changing Canvas frames.
         Box(
             Modifier
@@ -410,12 +428,12 @@ private fun FullscreenLyricsAmbientBackdrop(
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val drift = remember(trackKey) { Animatable(0f) }
 
-    LaunchedEffect(trackKey, reduceAnimation) {
-        if (reduceAnimation) {
+    LaunchedEffect(trackKey, reduceAnimation, canvasFrame == null) {
+        if (reduceAnimation || canvasFrame != null) {
             drift.snapTo(0f)
         } else {
-            // The frame itself follows the video; this slow drift keeps the ambient
-            // surface from feeling like a still screenshot between frame readbacks.
+            // Keep the original slow drift only for the static artwork fallback.
+            // Live Canvas frames already move; animating this layer as well wastes frames.
             while (true) {
                 drift.animateTo(
                     targetValue = drift.value + (2f * kotlin.math.PI.toFloat()),
@@ -426,22 +444,11 @@ private fun FullscreenLyricsAmbientBackdrop(
     }
 
     if (canvasFrame != null) {
-        // Crossfade each small sampled frame instead of flashing between captures.
-        Crossfade(
-            targetState = canvasFrame,
+        // The video itself drives the ambient motion; no second full-screen animation.
+        FullscreenCanvasAmbientFrame(
+            frame = canvasFrame,
             modifier = modifier,
-            animationSpec = tween(
-                FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS,
-                easing = LinearEasing,
-            ),
-            label = "fullscreenCanvasAmbientFrames",
-        ) { frame ->
-            FullscreenCanvasAmbientFrame(
-                frame = frame,
-                driftPhase = drift.value,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        )
     } else {
         // Until the first real Canvas frame arrives, retain the existing artwork mesh
         // and blurred-cover fallback. Once live frames arrive, this mesh is not rebuilt

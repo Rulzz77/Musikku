@@ -158,7 +158,7 @@ class AppSettingsValidationTest {
     }
 
     @Test
-    fun `Last.fm backup endpoints are limited to official HTTPS providers`() {
+    fun `Last FM backup endpoints are limited to official HTTPS providers`() {
         assertTrue(
             AppSettings.isValidImportedPreference(
                 "lastfm_endpoint",

@@ -288,4 +288,9 @@
     <string name="queue_add_all_to_playlist">Add all to playlist</string>
     <string name="lyrics_fullscreen">Full-screen lyrics</string>
     <string name="lyrics_exit_fullscreen">Exit full-screen lyrics</string>
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+    <string name="home_greeting_night">Good evening</string>
+    <string name="home_greeting_headline">Enjoy your favourite music</string>
 </resources>

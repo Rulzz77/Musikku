@@ -16,4 +16,15 @@ class NowPlayingListenerSelectionTest {
         assertFalse(isSelectedNowPlayingEvent("phone-a", "phone-a", P.PATH_QUEUE))
         assertFalse(isSelectedNowPlayingEvent(null, null, null))
     }
+
+    @Test
+    fun `only selected phone may control the watch speaker`() {
+        assertTrue(isSelectedPhoneSpeakerMessage("phone-a", "phone-a", "${P.PATH_SPEAKER}/load"))
+        assertTrue(isSelectedPhoneSpeakerMessage("phone-a", "phone-a", "${P.PATH_SPEAKER}/pause"))
+        assertFalse(isSelectedPhoneSpeakerMessage("phone-a", "phone-b", "${P.PATH_SPEAKER}/load"))
+        assertFalse(isSelectedPhoneSpeakerMessage("phone-a", null, "${P.PATH_SPEAKER}/load"))
+        assertFalse(isSelectedPhoneSpeakerMessage(null, "phone-a", "${P.PATH_SPEAKER}/load"))
+        assertFalse(isSelectedPhoneSpeakerMessage("phone-a", "phone-a", P.PATH_QUEUE))
+        assertFalse(isSelectedPhoneSpeakerMessage("phone-a", "phone-a", "${P.PATH_SPEAKER}"))
+    }
 }

@@ -345,6 +345,8 @@ private const val FULLSCREEN_AMBIENT_DRIFT_MS = 22_000
 /** Let each colour-mesh transition finish before the next Canvas sample arrives. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
+/** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
+private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
 
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(

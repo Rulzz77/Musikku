@@ -144,6 +144,8 @@ private const val DARK_INDICATOR_OPACITY = 0.14f
 fun Modifier.lightweightLiquidGlass(
     shape: CornerBasedShape,
     fallbackColor: Color,
+    /** Tint strength for controls that must keep text readable over moving artwork. */
+    surfaceOpacity: Float = SURFACE_OPACITY,
 ): Modifier {
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
     val glassTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
@@ -155,7 +157,7 @@ fun Modifier.lightweightLiquidGlass(
 
     return clip(shape)
         .background(
-            color = if (useGlass) glassTint.copy(alpha = SURFACE_OPACITY) else fallbackColor,
+            color = if (useGlass) glassTint.copy(alpha = surfaceOpacity.coerceIn(0f, 1f)) else fallbackColor,
             shape = shape,
         )
         .then(

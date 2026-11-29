@@ -76,6 +76,14 @@ jobs:
           name: musikku-tv-dev-debug
           path: tv/build/outputs/apk/dev/debug/*universal*.apk
 
+      # The normal dev APK is not minified. Build the production variant too
+      # so R8 and resource shrinking failures are caught before a merge.
+      - name: Build the TV production release variant
+        run: >-
+          ./gradlew --no-daemon --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
+          :tv:assembleProdRelease
+
       - name: Upload build reports
         if: failure()
         uses: actions/upload-artifact@v4

@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,8 @@ import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
 import java.util.Locale
+import java.util.Calendar
+import kotlinx.coroutines.delay
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
@@ -185,7 +188,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, festiveLogo = festiveLogo, onFestiveLogoClick = onFestiveLogoClick) }
+                item { HomeTitle(festiveLogo = festiveLogo, onFestiveLogoClick = onFestiveLogoClick) }
             }
             if (onTopPickClick != null) {
                 when {
@@ -452,42 +455,87 @@ fun CompactTrackRow(
  * The Home masthead: a compact wordmark beside the page title, giving the
  * recommendation spotlight a clear editorial starting point.
  */
+internal enum class HomeGreeting {
+    MORNING,
+    AFTERNOON,
+    EVENING,
+    NIGHT,
+}
+
+/** Local wall-clock greeting; kept pure so the time boundaries are testable. */
+internal fun homeGreetingForHour(hour: Int): HomeGreeting = when (hour.coerceIn(0, 23)) {
+    in 5..10 -> HomeGreeting.MORNING
+    in 11..14 -> HomeGreeting.AFTERNOON
+    in 15..17 -> HomeGreeting.EVENING
+    else -> HomeGreeting.NIGHT
+}
+
 @Composable
 private fun HomeTitle(
-    title: String,
     modifier: Modifier = Modifier,
     festiveLogo: Boolean = false,
     onFestiveLogoClick: (() -> Unit)? = null,
 ) {
-    Row(
+    // Refresh once a minute so an app left open across a time boundary greets
+    // the listener correctly, without tying the Home screen to a ticker per card.
+    val hour by produceState(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+        while (true) {
+            delay(60_000)
+            value = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        }
+    }
+    val greeting = when (homeGreetingForHour(hour)) {
+        HomeGreeting.MORNING -> Res.string.home_greeting_morning
+        HomeGreeting.AFTERNOON -> Res.string.home_greeting_afternoon
+        HomeGreeting.EVENING -> Res.string.home_greeting_evening
+        HomeGreeting.NIGHT -> Res.string.home_greeting_night
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = PAGE_GUTTER, vertical = 12.dp),
     ) {
-        val logoModifier = Modifier
-            .height(42.dp)
-            .aspectRatio(LOGO_ASPECT)
-        if (festiveLogo) {
-            GoldenLogo(
-                painter = painterResource(Res.drawable.ic_logo),
-                modifier = logoModifier,
-                onClick = onFestiveLogoClick,
-            )
-        } else {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = logoModifier,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val logoModifier = Modifier
+                .height(36.dp)
+                .aspectRatio(LOGO_ASPECT)
+            if (festiveLogo) {
+                GoldenLogo(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    modifier = logoModifier,
+                    onClick = onFestiveLogoClick,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = logoModifier,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = "MusikKu",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.height(18.dp))
         Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+            text = stringResource(greeting),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(Res.string.home_greeting_headline),
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            ),
             color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

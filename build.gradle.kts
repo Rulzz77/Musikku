@@ -54,10 +54,6 @@ extra["musikkuBetaSuffix"] = ""
  * the published 0.2.7 then matches it, isNewer() says no, and no update prompt ever
  * comes. Blanking this line is the one step that turns a beta into a release,
  * so it is the one place to get right.
- *
- * The watch app carries the same marker. It needs no prompt logic of its own:
- * the phone compares the watch's installed APK with the one it carries, so a
- * beta watch app shows "Update available" as soon as the phone has the release.
  */
 plugins {
     id("com.android.application") version "8.10.1" apply false

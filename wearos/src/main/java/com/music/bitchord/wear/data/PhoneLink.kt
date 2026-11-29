@@ -38,6 +38,10 @@ import com.music.bitchord.wear.WearProtocol as P
 internal fun isSelectedPhoneNode(selectedNode: String?, eventHost: String?): Boolean =
     !selectedNode.isNullOrBlank() && eventHost == selectedNode
 
+/** A phone change ends any speaker playback owned by the previous phone. */
+internal fun shouldStopSpeakerForPhoneSwitch(currentNode: String?, nextNode: String?): Boolean =
+    currentNode != nextNode
+
 /** Old connect/cache callbacks must not apply after a newer node selection. */
 internal fun isCurrentPhoneSelection(
     currentNode: String?,
@@ -405,7 +409,11 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
      * so no state from the previous phone can leak into the new session.
      */
     private fun selectPhoneNode(nodeId: String?): Long = synchronized(phoneSelectionLock) {
-        if (phoneNode != nodeId) {
+        if (shouldStopSpeakerForPhoneSwitch(phoneNode, nodeId)) {
+            // A speaker player is a remote output owned by the old phone. Reset
+            // it locally before the next phone can publish a new session; merely
+            // clearing the UI flag would leave the watch playing stale audio.
+            Speaker.handle(appContext, P.SPEAKER_STOP, null)
             phoneNode = nodeId
             selectionPrefs.edit().apply {
                 if (nodeId == null) remove(P.PREF_SELECTED_PHONE_NODE)

@@ -19,6 +19,7 @@ import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.StreamRequest
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -1139,13 +1140,24 @@ class SourcesTest {
      * source that was beaten from one that was never asked — the distinction
      * the whole '9:45' investigation turned on.
      */
+    /** Releases sources only after every participant reaches the same answer point. */
+    private class AnswerBarrier(private val parties: Int) {
+        private val arrived = java.util.concurrent.atomic.AtomicInteger()
+        private val gate = CompletableDeferred<Unit>()
+
+        suspend fun await() {
+            if (arrived.incrementAndGet() == parties) gate.complete(Unit)
+            gate.await()
+        }
+    }
+
     private class FakeSource(
         override val displayName: String,
         private val answerAfterMs: Long,
         private val format: StreamFormat?,
         override val kind: SourceKind = SourceKind.JIOSAAVN,
         private val candidates: List<Song>? = null,
-        private val yieldAfterAnswer: Boolean = false,
+        private val answerBarrier: AnswerBarrier? = null,
     ) : MusicSource {
         override val configId = displayName
         var asked = false
@@ -1164,10 +1176,9 @@ class SourcesTest {
             asked = true
             try {
                 delay(answerAfterMs)
-                // Let other fake sources with the same configured delay reach
-                // their answer before this one completes. A fixed 5ms delay
-                // alone is not a deterministic simultaneous-arrival barrier.
-                if (yieldAfterAnswer) yield()
+                // Tests of simultaneous answers use a barrier rather than
+                // relying on two independent timers expiring in the same tick.
+                answerBarrier?.await()
             } catch (e: CancellationException) {
                 cancelled = true
                 throw e
@@ -1349,17 +1360,18 @@ class SourcesTest {
      */
     @Test
     fun `prefers the better of two answers that arrive together`() = runBlocking {
+        val together = AnswerBarrier(parties = 2)
         val worse = FakeSource(
             "Ricky's Addon",
             answerAfterMs = 5,
             format = StreamFormat("mp3", kbps = 128),
-            yieldAfterAnswer = true,
+            answerBarrier = together,
         )
         val better = FakeSource(
             "JioSaavn",
             answerAfterMs = 5,
             format = StreamFormat("mp4", kbps = 320),
-            yieldAfterAnswer = true,
+            answerBarrier = together,
         )
         val (source, stream) = SourceResolver.bestAcross(
             listOf(worse, better), raceTarget(), StreamRequest.Lossless,

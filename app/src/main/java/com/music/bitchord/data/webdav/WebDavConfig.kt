@@ -14,6 +14,8 @@ object WebDavConfig {
 
     const val BROWSE_ID = "local:webdav"
 
+    private val ENCODED_PATH_SEPARATOR = Regex("(?i)%(?:25)*(?:2f|5c)")
+
     val audioExtensions = setOf(
         "mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "wma", "aif", "aiff", "webm",
     )
@@ -54,6 +56,10 @@ object WebDavConfig {
      */
     private fun decodedNormalizedPath(rawPath: String?): String? = runCatching {
         val raw = rawPath.orEmpty().ifEmpty { "/" }
+        // Encoded separators create ambiguous path boundaries across DAV
+        // servers/proxies. Also catch nested %25 encodings that become %2F
+        // only after a second decode by a downstream server.
+        require(!ENCODED_PATH_SEPARATOR.containsMatchIn(raw))
         val decoded = java.net.URLDecoder.decode(
             raw.replace("+", "%2B"),
             Charsets.UTF_8.name(),

@@ -484,10 +484,13 @@ private fun LyricsViewBackdrop(
     imageUrl: String?,
     artistImageUrl: String?,
     blurPx: Int,
-    canvasFrame: ImageBitmap?,
+    canvasFrameState: State<ImageBitmap?>,
     fullArtworkBlurImage: ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
+    // Keep high-frequency Canvas frame invalidation inside this backdrop only;
+    // the parent player and its controls do not need to recompose for each sample.
+    val canvasFrame by canvasFrameState
     when (mode) {
         LyricsBackgroundMode.DYNAMIC_KAWARP -> {
             FullscreenLyricsAmbientBackdrop(
@@ -1503,7 +1506,7 @@ fun NowPlayingScreen(
     }
     var canvasFrame by remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
     // The fullscreen Canvas owns its own decoder and samples a tiny frame for the ambient mesh.
-    var fullscreenCanvasFrame by remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    val fullscreenCanvasFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
     // Spotify's phone presentation starts with the full control deck over its
     // video. It leaves on a Canvas tap, or after the optional idle timeout.
     var spotifyCanvasControlsOpen by remember(canvas?.url) { mutableStateOf(true) }
@@ -2482,7 +2485,7 @@ fun NowPlayingScreen(
                     imageUrl = remoteArt,
                     artistImageUrl = artistImageUrl,
                     blurPx = lyricsBackgroundBlurPx,
-                    canvasFrame = fullscreenCanvasFrame,
+                    canvasFrameState = fullscreenCanvasFrame,
                     fullArtworkBlurImage = fullArtworkBlurImage,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )
@@ -2521,7 +2524,7 @@ fun NowPlayingScreen(
                                 // Keep the original fullscreen Canvas crop behavior.
                                 contentMode = CanvasContentMode.CROP,
                                 onRenderedChanged = { canvasRendered = it },
-                                onFrameCaptured = { fullscreenCanvasFrame = it },
+                                onFrameCaptured = { fullscreenCanvasFrame.value = it },
                                 // Keep a tiny live sample for the moving fullscreen ambient blur.
                                 // This cadence is isolated to fullscreen; other player surfaces
                                 // retain their slower mesh sampling to avoid extra GPU readbacks.

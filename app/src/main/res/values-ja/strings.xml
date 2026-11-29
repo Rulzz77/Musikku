@@ -732,6 +732,7 @@
     <string name="listen_together_invite_title">友だちをパーティーに招待</string>
     <string name="listen_together_share_link">リンクを共有</string>
     <string name="listen_together_scan_qr">QRコードをスキャン</string>
+    <string name="listen_together_camera_permission_denied">招待をスキャンするにはカメラへのアクセスが必要です。6文字のコードを手動で入力することもできます。</string>
     <string name="listen_together_scan_qr_subtitle">友だちにスキャンしてもらうと参加できます。</string>
     <string name="listen_together_invite">招待</string>
     <string name="listen_together_host_only">音楽の操作は自分だけ</string>

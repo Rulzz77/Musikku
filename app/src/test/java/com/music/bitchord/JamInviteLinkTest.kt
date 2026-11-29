@@ -10,6 +10,7 @@ import com.music.bitchord.data.listentogether.health
 import com.music.bitchord.data.listentogether.isFallback
 import com.music.bitchord.data.listentogether.latencyMs
 import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -158,6 +159,60 @@ class JamInviteLinkTest {
         assertEquals(
             "https://party.example.com",
             JamInviteLink.sanitizeServerUrl("https://party.example.com", allowLocal = false),
+        )
+    }
+
+    @Test
+    fun `production party DNS policy rejects private and special use answers`() {
+        val publicAddress = InetAddress.getByName("1.1.1.1")
+        val privateAddress = InetAddress.getByName("192.168.1.20")
+        val metadataAddress = InetAddress.getByName("169.254.169.254")
+
+        assertTrue(
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(publicAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(privateAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            "A mixed public/private DNS answer must fail closed",
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(publicAddress, privateAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            "Cloud metadata/link-local destinations must fail closed",
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(metadataAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            "Reserved local hostnames must not be accepted in production",
+            JamInviteLink.isAllowedServerResolution(
+                "party.local",
+                listOf(publicAddress),
+                allowLocal = false,
+            ),
+        )
+        assertTrue(
+            "Development builds may still reach private test servers",
+            JamInviteLink.isAllowedServerResolution(
+                "party.local",
+                listOf(privateAddress),
+                allowLocal = true,
+            ),
         )
     }
 

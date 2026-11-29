@@ -68,7 +68,8 @@ class PhoneStreamDataSource(context: Context) : BaseDataSource(true) {
             throw e
         } catch (e: Exception) {
             close()
-            phoneNode = null
+            // The selected node is owned by PhoneLink. A failed stream is not
+            // evidence that the user's paired-phone selection should be erased.
             throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
         }
         transferStarted(dataSpec)

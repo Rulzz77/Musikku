@@ -60,7 +60,7 @@
                 <data
                     android:host="${applicationId}"
                     android:path="/update"
-                    android:scheme="MusikKu-wear" />
+                    android:scheme="bitchord-wear" />
             </intent-filter>
         </activity>
 
@@ -76,7 +76,7 @@
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data
                     android:host="*"
-                    android:path="/MusikKu/now_playing"
+                    android:path="/bitchord/now_playing"
                     android:scheme="wear" />
             </intent-filter>
             <!-- The phone driving this watch as its speaker (Speaker). -->
@@ -84,7 +84,7 @@
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/MusikKu/speaker"
+                    android:pathPrefix="/bitchord/speaker"
                     android:scheme="wear" />
             </intent-filter>
             <!-- The phone's settings asking what is installed, and sending an update. -->
@@ -92,14 +92,14 @@
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/MusikKu/watch"
+                    android:pathPrefix="/bitchord/watch"
                     android:scheme="wear" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/MusikKu/watch/apk"
+                    android:pathPrefix="/bitchord/watch/apk"
                     android:scheme="wear" />
             </intent-filter>
         </service>

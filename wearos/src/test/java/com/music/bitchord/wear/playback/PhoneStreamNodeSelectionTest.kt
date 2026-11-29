@@ -8,29 +8,20 @@ class PhoneStreamNodeSelectionTest {
 
     @Test
     fun `stream uses only the phone selected by PhoneLink`() {
-        assertEquals(
-            "phone-b",
-            PhoneStreamDataSource.selectedPhoneStreamNode(
-                selectedNode = "phone-b",
-                reachableNodes = listOf("phone-a", "phone-b"),
-            ),
-        )
+        assertEquals("phone-b", PhoneStreamDataSource.selectedPhoneStreamNode("phone-b"))
     }
 
     @Test
-    fun `stream does not silently switch to another reachable phone`() {
-        assertNull(
-            PhoneStreamDataSource.selectedPhoneStreamNode(
-                selectedNode = "phone-old",
-                reachableNodes = listOf("phone-a"),
-            ),
-        )
+    fun `stream never substitutes another reachable phone when selection is stale`() {
+        // ChannelClient will surface the disconnected node. Falling back to a
+        // different phone would pair its command path with the wrong audio.
+        assertEquals("phone-old", PhoneStreamDataSource.selectedPhoneStreamNode("phone-old"))
     }
 
     @Test
-    fun `stream requires a persisted selection`() {
-        assertNull(PhoneStreamDataSource.selectedPhoneStreamNode(null, listOf("phone-a")))
-        assertNull(PhoneStreamDataSource.selectedPhoneStreamNode("", listOf("phone-a")))
-        assertNull(PhoneStreamDataSource.selectedPhoneStreamNode(" ", listOf("phone-a")))
+    fun `stream requires a nonblank persisted selection`() {
+        assertNull(PhoneStreamDataSource.selectedPhoneStreamNode(null))
+        assertNull(PhoneStreamDataSource.selectedPhoneStreamNode(""))
+        assertNull(PhoneStreamDataSource.selectedPhoneStreamNode(" "))
     }
 }

@@ -968,38 +968,23 @@ object AppSettings {
      */
     val smartTransitionWindow = MutableStateFlow<TransitionWindow?>(null)
 
-    /**
-     * A temporary cap on [effectiveAudioQuality], for as long as something other
-     * than this phone's own speaker is playing — the BitChord watch app, whose
-     * audio goes over a Bluetooth link that cannot keep up with lossless. Never
-     * persisted, never shown: the listener's own settings are untouched, and
-     * apply again the moment the phone takes the music back.
-     */
-    val streamCeilingOverride = MutableStateFlow<AudioQuality?>(null)
-
     /** The ceiling that applies to a stream started right now. */
     val effectiveAudioQuality: AudioQuality
         get() = ceilingFor(
             wifi = audioQualityWifi.value,
             cellular = audioQualityCellular.value,
             metered = meteredConnection.value,
-            override = streamCeilingOverride.value,
         )
 
     /**
      * [effectiveAudioQuality] from values a caller already holds — a screen
-     * that collected the four flows so it recomposes when any of them moves.
+     * that collected the three flows so it recomposes when any of them moves.
      */
     fun ceilingFor(
         wifi: AudioQuality,
         cellular: AudioQuality,
         metered: Boolean?,
-        override: AudioQuality?,
-    ): AudioQuality {
-        val chosen = if (metered == true) cellular else wifi
-        val cap = override ?: return chosen
-        return if (chosen.ordinal > cap.ordinal) cap else chosen
-    }
+    ): AudioQuality = if (metered == true) cellular else wifi
 
     /**
      * Whether a download may start on the connection in hand.

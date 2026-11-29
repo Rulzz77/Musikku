@@ -84,6 +84,10 @@ jobs:
     name: Android · emulator instrumentation
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # GitHub-hosted Linux runner has no KVM/hardware acceleration.
+      # Newer Android Emulator releases require explicit opt-in to TCG.
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v7
 

@@ -173,6 +173,12 @@ class AppSettingsValidationTest {
     }
 
     @Test
+    fun `SMB credential binding rejects empty or unconfigured hosts`() {
+        assertTrue(smbCredentialBindingChanged(null, "alice", null, "alice"))
+        assertTrue(smbCredentialBindingChanged("", "alice", "", "alice"))
+    }
+
+    @Test
     fun `Last FM backup endpoints are limited to official HTTPS providers`() {
         assertTrue(
             AppSettings.isValidImportedPreference(

@@ -1,0 +1,46 @@
+package com.music.bitchord.wear
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class WatchNodeSelectionTest {
+
+    @Test
+    fun `keeps the watch that sent the last command while it remains reachable`() {
+        assertEquals(
+            "watch-b",
+            preferredWatchNode(
+                nodes = listOf("watch-a" to true, "watch-b" to false),
+                currentNode = "watch-b",
+            ),
+        )
+    }
+
+    @Test
+    fun `falls back to a nearby watch when the previous sender disconnects`() {
+        assertEquals(
+            "watch-c",
+            preferredWatchNode(
+                nodes = listOf("watch-b" to false, "watch-c" to true, "watch-a" to true),
+                currentNode = "watch-old",
+            ),
+        )
+    }
+
+    @Test
+    fun `chooses a stable node when no watch is nearby`() {
+        assertEquals(
+            "watch-a",
+            preferredWatchNode(
+                nodes = listOf("watch-c" to false, "watch-a" to false, "watch-b" to false),
+                currentNode = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `returns null when no watch is reachable`() {
+        assertNull(preferredWatchNode(emptyList(), currentNode = "watch-old"))
+    }
+}

@@ -191,7 +191,7 @@ object JamInviteLink {
         if (bytes.size == 16) {
             // Only global-unicast 2000::/3 addresses may be public invite hosts.
             if ((bytes[0] and 0xe0) != 0x20) return true
-            val first = ((bytes[0] and 0x0f) shl 8) or bytes[1]
+            val first = ((bytes[0] and 0xff) shl 8) or (bytes[1] and 0xff)
             val second = (bytes[2] shl 8) or bytes[3]
             val third = (bytes[4] shl 8) or bytes[5]
             return first == 0x2002 || first == 0x3fff ||

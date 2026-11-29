@@ -137,26 +137,18 @@ class AppIconVariantsTest {
 
 
     @Test
-    fun everyProductSurfaceUsesTheSameEqualizerBrandMark() {
+    fun everyRemainingProductSurfaceUsesTheSameEqualizerBrandMark() {
         val projectRoot = appRoot.parentFile ?: appRoot
+        assertFalse("Standalone Android TV target must be removed", File(projectRoot, "tv").exists())
+        assertFalse("Wear OS target must be removed", File(projectRoot, "wearos").exists())
+        assertFalse("TV-only build workflow must be removed", File(projectRoot, ".github/workflows/tv.yml").exists())
+
         val sharedLogo = File(
             projectRoot,
             "sharedUi/src/commonMain/composeResources/drawable/ic_logo.xml",
         ).readText()
         val appLogo = File(resourcesDir(), "drawable/ic_logo.xml").readText()
         val notificationLogo = File(resourcesDir(), "drawable/ic_notification_logo.xml").readText()
-        val wearLogo = File(
-            projectRoot,
-            "wearos/src/main/res/drawable/ic_logo.xml",
-        ).readText()
-        val wearLauncher = File(
-            projectRoot,
-            "wearos/src/main/res/drawable/ic_launcher_foreground.xml",
-        ).readText()
-        val wearMonochrome = File(
-            projectRoot,
-            "wearos/src/main/res/drawable/ic_musikku_monochrome.xml",
-        ).readText()
         val xmlBars = listOf(
             "M30,39 V74",
             "M42,48 V74",
@@ -164,9 +156,9 @@ class AppIconVariantsTest {
             "M66,43 V74",
             "M78,35 V74",
         )
-        listOf(sharedLogo, appLogo, notificationLogo, wearLogo, wearLauncher, wearMonochrome).forEach { logo ->
+        listOf(sharedLogo, appLogo, notificationLogo).forEach { logo ->
             xmlBars.forEach { bar ->
-                assertTrue("Android/Wear OS logo must use $bar", logo.contains(bar))
+                assertTrue("Phone app logo must use $bar", logo.contains(bar))
             }
             assertFalse("Product logos must not retain the old M monogram", logo.contains("M25,78 V35"))
             assertFalse("Product logos must not retain the old music-note tail", logo.contains("M45,63 V80"))
@@ -209,17 +201,6 @@ class AppIconVariantsTest {
         }
         assertEquals("Root logo and web favicon must stay identical", rootLogo, favicon)
 
-        val tvBanner = File(projectRoot, "tv/src/main/res/drawable/tv_banner.xml").readText()
-        listOf(
-            "M190,130 V186",
-            "M223,150 V186",
-            "M256,116 V186",
-            "M289,142 V186",
-            "M322,126 V186",
-        ).forEach { bar ->
-            assertTrue("TV banner must use the equalizer mark $bar", tvBanner.contains(bar))
-        }
-        assertFalse("TV banner must not keep the old music-note symbol", tvBanner.contains("M256,73v92"))
     }
 
     private fun resourcesDir() = File(appRoot, "src/main/res")

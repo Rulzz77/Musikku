@@ -128,6 +128,7 @@ func TestIsSafeRemoteHTTPURL(t *testing.T) {
 		"https://[fe80::1]/avatar.png",
 		"https://[ff02::1]/avatar.png",
 		"https://[2001:db8::1]/avatar.png",
+		"https://[::2001:4860:4860:0:0:8888]/avatar.png",
 		"https://example.com:99999/avatar.png",
 	}
 	for _, raw := range blocked {

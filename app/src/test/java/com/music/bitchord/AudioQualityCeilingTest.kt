@@ -50,21 +50,30 @@ class AudioQualityCeilingTest {
     }
 
     @Test
-    fun `the watch override caps a lossless ceiling`() {
-        val wifi = AppSettings.audioQualityWifi.value
-        val metered = AppSettings.meteredConnection.value
-        val override = AppSettings.streamCeilingOverride.value
-        try {
-            AppSettings.meteredConnection.value = false
-            AppSettings.audioQualityWifi.value = AudioQuality.LOSSLESS
-            AppSettings.streamCeilingOverride.value = AudioQuality.MEDIUM
-            assertEquals(AudioQuality.MEDIUM, AppSettings.effectiveAudioQuality)
-            AppSettings.audioQualityWifi.value = AudioQuality.LOW
-            assertEquals(AudioQuality.LOW, AppSettings.effectiveAudioQuality)
-        } finally {
-            AppSettings.audioQualityWifi.value = wifi
-            AppSettings.meteredConnection.value = metered
-            AppSettings.streamCeilingOverride.value = override
-        }
+    fun `the active network selects its own configured quality ceiling`() {
+        assertEquals(
+            AudioQuality.HIGH,
+            AppSettings.ceilingFor(
+                wifi = AudioQuality.HIGH,
+                cellular = AudioQuality.LOW,
+                metered = false,
+            ),
+        )
+        assertEquals(
+            AudioQuality.LOW,
+            AppSettings.ceilingFor(
+                wifi = AudioQuality.HIGH,
+                cellular = AudioQuality.LOW,
+                metered = true,
+            ),
+        )
+        assertEquals(
+            AudioQuality.HIGH,
+            AppSettings.ceilingFor(
+                wifi = AudioQuality.HIGH,
+                cellular = AudioQuality.LOW,
+                metered = null,
+            ),
+        )
     }
 }

@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.auth.EncryptedPrefs
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.settings.AppSettings
 import io.ktor.client.HttpClient
@@ -57,6 +58,8 @@ import kotlinx.serialization.json.put
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import java.net.URI
+import java.net.UnknownHostException
+import okhttp3.Dns
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -218,6 +221,9 @@ object ListenTogether {
         explicitNulls = false
     }
 
+    private val allowLocalPartyServers =
+        BuildConfig.APPLICATION_ID == "id.musikku.dev"
+
     private val http = HttpClient(OkHttp) {
         engine {
             config {
@@ -230,6 +236,36 @@ object ListenTogether {
                 connectTimeout(15, TimeUnit.SECONDS)
                 pingInterval(20, TimeUnit.SECONDS)
                 retryOnConnectionFailure(true)
+                // Validate every resolved address, not only the hostname text.
+                // OkHttp uses these exact checked addresses for the connection,
+                // preventing a public domain from rebinding to a LAN/metadata IP.
+                dns { hostname ->
+                    val addresses = Dns.SYSTEM.lookup(hostname)
+                    if (!JamInviteLink.isAllowedServerResolution(
+                            hostname,
+                            addresses,
+                            allowLocalPartyServers,
+                        )
+                    ) {
+                        throw UnknownHostException(
+                            "Listen Together server resolved to a private or special-use address",
+                        )
+                    }
+                    addresses
+                }
+                // Redirects are new network exchanges. Keep the URL policy in
+                // force for each hop as well, including HTTPS downgrade attempts.
+                addNetworkInterceptor { chain ->
+                    val url = chain.request().url
+                    val allowedScheme = url.scheme == "https" ||
+                        (allowLocalPartyServers && url.scheme == "http")
+                    if (!allowedScheme || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                        (!allowLocalPartyServers && JamInviteLink.isPrivateOrSpecialHostname(url.host))
+                    ) {
+                        throw java.io.IOException("Listen Together request target is not allowed")
+                    }
+                    chain.proceed(chain.request())
+                }
             }
         }
         install(ContentNegotiation) { json(json) }
@@ -266,8 +302,7 @@ object ListenTogether {
     fun parseAndNormalizeServerUrl(raw: String): ServerUrlValidationResult =
         parseAndNormalizeServerUrl(
             raw,
-            allowCleartext = BuildConfig.APPLICATION_ID == "id.musikku.dev" ||
-                BuildConfig.APPLICATION_ID == "com.dev.bitchord.tv",
+            allowCleartext = allowLocalPartyServers,
         )
 
     /** Testable policy seam; production callers use the manifest-matched overload above. */
@@ -292,6 +327,13 @@ object ListenTogether {
                     return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidPort)
                 }
             }
+            return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidHost)
+        }
+
+        // Never silently discard credentials embedded in an invite/server URL.
+        // Canonicalization below rebuilds the authority from host and port, so
+        // accepting user-info here would turn https://user:pass@host into host.
+        if (uri.rawUserInfo != null) {
             return ServerUrlValidationResult.Invalid(ServerUrlError.InvalidHost)
         }
 
@@ -669,7 +711,13 @@ object ListenTogether {
     private var socketJob: Job? = null
 
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Party tokens and installation identity are credentials. Migrate the
+        // legacy settings, token and device ID before using them.
+        prefs = EncryptedPrefs.open(
+            context.applicationContext,
+            ENCRYPTED_PREFS,
+            PREFS,
+        )
         val rawSaved = prefs.getString(KEY_SERVER, null)?.trim().orEmpty()
         val normalizedSaved = when (val res = parseAndNormalizeServerUrl(rawSaved)) {
             is ServerUrlValidationResult.Valid -> res.normalizedUrl
@@ -1681,6 +1729,7 @@ object ListenTogether {
 
     private const val TAG = "ListenTogether"
     private const val PREFS = "bitchord_listen_together"
+    private const val ENCRYPTED_PREFS = "bitchord_listen_together_secure"
     private const val KEY_SERVER = "server_url"
 
     /** What a redacted address reads as. Not a hostname, so it cannot be resolved back. */

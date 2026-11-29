@@ -122,7 +122,7 @@ jobs:
   # JOB 2: BUILD & PUBLISH
   # ==========================================
   build-release:
-    name: Build and Publish Android + Wear OS
+    name: Build and Publish Android Phone APKs
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
@@ -241,9 +241,9 @@ jobs:
           echo "Release signing configuration prepared."
 
       # ==========================================
-      # 7. BUILD ANDROID + WEAR OS
+      # 7. BUILD ANDROID PHONE APKs
       # ==========================================
-      - name: Build production phone and Wear OS
+      - name: Build production phone APKs
         shell: bash
         run: |
           set -euo pipefail
@@ -261,15 +261,12 @@ jobs:
           set -euo pipefail
 
           SOURCE="app/build/outputs/apk/prod/release"
-          WEAR_SOURCE="wearos/build/outputs/apk/prod/release"
           DEST="release-assets"
 
           mkdir -p "$DEST"
 
           echo "Phone APK output:"
           ls -lh "$SOURCE" || true
-          echo "Wear OS APK output:"
-          ls -lh "$WEAR_SOURCE" || true
 
           copy_apk() {
             # $1 = folder, $2 = glob, $3 = destination file name
@@ -290,7 +287,6 @@ jobs:
           copy_apk "$SOURCE" "*armeabi-v7a*.apk" "MusikKu-armeabi-v7a.apk"
           copy_apk "$SOURCE" "*x86_64*.apk" "MusikKu-x86_64.apk"
           copy_apk "$SOURCE" "*universal*.apk" "MusikKu-universal.apk"
-          copy_apk "$WEAR_SOURCE" "*.apk" "MusikKu-WearOS.apk"
 
           # Validate APK count.
           APK_COUNT=$(find "$DEST" \
@@ -298,8 +294,8 @@ jobs:
             -type f \
             -name "*.apk" | wc -l)
 
-          if [[ "$APK_COUNT" -ne 5 ]]; then
-            echo "::error::Expected 5 APK files, found $APK_COUNT."
+          if [[ "$APK_COUNT" -ne 4 ]]; then
+            echo "::error::Expected 4 phone APK files, found $APK_COUNT."
             exit 1
           fi
 
@@ -375,13 +371,13 @@ jobs:
 
           done
 
-          if [[ "$APK_COUNT" -ne 5 ]]; then
-            echo "::error::Expected 5 APKs, verified $APK_COUNT."
+          if [[ "$APK_COUNT" -ne 4 ]]; then
+            echo "::error::Expected 4 phone APKs, verified $APK_COUNT."
             exit 1
           fi
 
           echo "======================================"
-          echo "All five APK signatures are valid."
+          echo "All four phone APK signatures are valid."
 
       # ==========================================
       # 10. UPLOAD BUILD ARTIFACTS
@@ -389,7 +385,7 @@ jobs:
       - name: Upload APK build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MusikKu-Android-WearOS-APKs
+          name: MusikKu-Android-APKs
           path: release-assets/*.apk
           retention-days: 14
           if-no-files-found: error

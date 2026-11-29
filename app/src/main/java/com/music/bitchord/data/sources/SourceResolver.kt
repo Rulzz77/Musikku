@@ -14,6 +14,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 
 /**
  * Turns a queued track into an openable stream, using whichever source can
@@ -1052,10 +1053,14 @@ object SourceResolver {
                 } else {
                     withTimeoutOrNull(remainingMs(until)) { awaiting() } ?: break
                 }
-                // Anything that crossed the line while that one was being waited
-                // on is already sitting there. Folding those in costs no time at
-                // all and is what lets rank break a tie between two sources that
-                // both answered quickly.
+                // Let sibling completions already queued on this dispatcher
+                // finish before taking the snapshot. Without this hand-off, the
+                // first Deferred can wake the collector between two near-
+                // simultaneous completions and make scheduler order outrank the
+                // configured source rank.
+                yield()
+                // This does not wait for another network response or extend the
+                // race deadline; it only gives already-runnable work one turn.
                 val ready = listOf(first) + running.filter { it !== first && it.isCompleted }
                 running -= ready.toSet()
                 for (done in ready) {

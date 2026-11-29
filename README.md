@@ -47,9 +47,9 @@
 
 **MusikKu** is an independent Android music player that brings online music discovery and local audio playback together with tools for organising playlists, understanding listening habits, and managing an offline library.
 
-> **Current source version:** `0.1.78` (`versionCode 79`). The Download section always links to the latest release that has actually been published.
+> **Current source version:** `0.2.8` (`versionCode 110`). The Download section always links to the latest release that has actually been published.
 
-The Android application is built with **Kotlin and Jetpack Compose**. The repository also contains shared Kotlin modules, Android TV and Wear OS targets, a Go service for Listen Together, and a web player with a companion browser extension.
+The Android application is built with **Kotlin and Jetpack Compose**. The repository also contains shared Kotlin modules, a Go service for Listen Together, and a web player with a companion browser extension.
 
 > MusikKu is an independent project. It is not an official YouTube Music, YouTube, Google, or Spotify application, and it is not affiliated with or endorsed by those services.
 
@@ -71,7 +71,6 @@ The latest stable build is available from GitHub Releases. APK links below alway
 | [**ARMv7**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-armeabi-v7a.apk) | Older 32-bit ARM Android devices |
 | [**Universal**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-universal.apk) | Devices where the correct CPU architecture is unknown; larger download |
 | [**x86_64**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-x86_64.apk) | x86_64 Android devices and emulators |
-| [**Wear OS**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-WearOS.apk) | Compatible Wear OS watches |
 
 **Installation:** download the APK for your device, allow your browser or file manager to install unknown apps when Android asks, then install the package. For the full changelog and all release assets, visit [Releases](https://github.com/Rulzz77/Musikku/releases).
 
@@ -140,18 +139,14 @@ See the guides for [Backup & Restore](docs/BACKUP_RESTORE_2026-11-16.md), [Downl
 
 Flow recommendations depend on the metadata and history available on the device. Listen Together requires a reachable party server.
 
-### Companion projects
+### Supporting services
 
-The repository contains more than the Android phone app:
+The phone app connects to two supporting projects:
 
 | Module | Purpose |
 |---|---|
-| `tv/` | Android TV application |
-| `wearos/` | Wear OS companion application |
 | `backend/` | Go backend for Listen Together |
 | `web/` | Web player and companion browser extension |
-
-The companion projects have their own setup and build steps; see the documentation inside each module before using or deploying them.
 
 ## Build from source
 
@@ -186,19 +181,19 @@ chmod +x gradlew
 **Windows PowerShell**
 
 ```powershell
-.\gradlew.bat :app:assembleProdDebug -Pmusikku.bundleWear=false
+.\gradlew.bat :app:assembleProdDebug
 ```
 
 **Linux / macOS**
 
 ```bash
-./gradlew :app:assembleProdDebug -Pmusikku.bundleWear=false
+./gradlew :app:assembleProdDebug
 ```
 
 To build the separate development application instead:
 
 ```bash
-./gradlew :app:assembleDevDebug -Pmusikku.bundleWear=false
+./gradlew :app:assembleDevDebug
 ```
 
 The APK is normally written to:
@@ -236,8 +231,6 @@ Musikku/
 ├── app/          # Native Android application (Kotlin + Jetpack Compose)
 ├── shared/       # Shared Kotlin business logic and data models
 ├── sharedUi/     # Shared UI components
-├── tv/           # Android TV target
-├── wearos/       # Wear OS companion
 ├── backend/      # Listen Together Go service
 ├── web/          # Web player and browser extension
 ├── docs/         # Feature, design, and implementation notes
@@ -251,10 +244,11 @@ A few important boundaries are intentional:
 
 - **No music hosting:** MusikKu is a player and client. It does not operate a catalogue or host the music that users play.
 - **Third-party dependencies:** online catalogues, lyrics, scrobbling, and other integrations may depend on external services, their availability, account access, and their terms.
+- **Community add-on modules:** Android downloads their index and JavaScript only from public HTTPS hosts. The module runtime blocks loopback/private-network destinations and caps downloaded source, request/response sizes, memory, and execution time. Local HTTP/LAN-hosted module indexes are intentionally unsupported; publish modules over HTTPS instead.
 - **Listen Together:** when you create or join a party, the configured party server receives a random per-installation device ID, a participant ID derived with SHA-256, your party display name, the host’s autoplay preference when creating the party, and shared playback/queue metadata such as video ID, title, artist, thumbnail URL, duration, and playback controls. On Android, the participant ID is derived from the installation ID; the app sends the locally chosen nickname and does not send a Google/YouTube account ID or profile avatar. In the web player, the participant ID is derived from the signed-in YouTube Music login/channel identifiers; the raw identifiers and browser cookies/tokens are not sent to the party server. The web player sends the selected channel’s display name (unless you set a party nickname) and may send its public avatar URL. Unless you configure another server, the Android app’s built-in party-server address is `https://bitchord-listen-together.onrender.com`; the web deployment uses its configured `VITE_PARTY_SERVER_URL`. Choose a server you trust before sharing party activity. The server operator and hosting provider can observe requests and associated network metadata.
 - **No permanent ad-free or service-availability promise:** MusikKu does not guarantee that a third-party service will remain available, change its policies, or provide a particular playback experience.
 - **Smart Playlist metadata:** genre tags and release-year/runtime metadata may be missing for some tracks. Filters only use values actually supplied or cached.
-- **Backup scope:** backups do not bundle downloaded audio bytes, app caches, account credentials, or API secrets. Local-file references may need to be relinked when moving a backup to another device.
+- **Backup scope:** in-app Backup & Restore does not bundle downloaded audio bytes, app caches, account credentials, or API secrets. Android's automatic cloud backup and device-transfer backup deliberately exclude the app's whole settings SharedPreferences file and the WebView Chromium profile (which contains website cookies and login sessions). Android cannot omit only secret keys from those stores; use MusikKu's **Settings → Backup & Restore** before moving to a new phone to carry supported settings, search history, playlists, and listening history. Third-party account sessions must be signed in again on the new device. Local-file references may need to be relinked when moving a backup to another device.
 - **Download recovery:** an interrupted item can be queued again when the app is reopened, but the current downloader does not promise byte-for-byte partial download resumption.
 
 Use music sources and content only where you have the necessary rights and permissions, and follow the applicable third-party service terms and local laws.

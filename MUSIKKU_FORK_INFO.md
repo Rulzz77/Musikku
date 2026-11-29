@@ -26,7 +26,7 @@ The upstream source currently specifies Gradle wrapper 8.11.1, Kotlin plugins 2.
 Suggested first phone build:
 
 ```powershell
-.\gradlew.bat :app:assembleProdDebug -Pmusikku.bundleWear=false
+.\gradlew.bat :app:assembleProdDebug
 ```
 
 ## GPL reminder

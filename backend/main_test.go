@@ -22,6 +22,7 @@ import (
 func setupTestServer() *httptest.Server {
 	// Each test server starts with its own party-creation allowance.
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
+	joinLimiter = newIPRateLimiter(time.Minute, config.JoinRatePerMinute, config.RateLimitMaxEntries)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handleRoot)
 	mux.HandleFunc("GET /healthz", handleHealthz)
@@ -37,6 +38,43 @@ func setupTestServer() *httptest.Server {
 	mux.HandleFunc("GET /ws/parties/{code}", handleWebSocket)
 
 	return httptest.NewServer(corsMiddleware(mux))
+}
+
+func TestJoinEndpointRateLimitsRepeatedAttemptsPerIP(t *testing.T) {
+	server := setupTestServer()
+	defer server.Close()
+	joinLimiter = newIPRateLimiter(time.Minute, 1, 10)
+
+	request := func() int {
+		resp, err := http.Post(server.URL+"/api/parties/ABCDEF/join", "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatalf("POST join: %v", err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if status := request(); status == http.StatusTooManyRequests {
+		t.Fatalf("first attempt unexpectedly rate limited: %d", status)
+	}
+	if status := request(); status != http.StatusTooManyRequests {
+		t.Fatalf("second attempt should be rate limited, got %d", status)
+	}
+}
+
+func TestJoinRateLimiterRejectsBurstPerIP(t *testing.T) {
+	limiter := newIPRateLimiter(time.Minute, 2, 10)
+	if !limiter.Allow("203.0.113.10") {
+		t.Fatal("first join attempt should be allowed")
+	}
+	if !limiter.Allow("203.0.113.10") {
+		t.Fatal("second join attempt should be allowed")
+	}
+	if limiter.Allow("203.0.113.10") {
+		t.Fatal("third join attempt from the same IP should be rate limited")
+	}
+	if !limiter.Allow("203.0.113.11") {
+		t.Fatal("another IP should have an independent budget")
+	}
 }
 
 func TestRESTEndpoints(t *testing.T) {
@@ -559,3 +597,148 @@ func TestWebSocketTokenAsSubprotocol(t *testing.T) {
 		t.Fatalf("expected 401 for a wrong subprotocol token, got %v", err)
 	}
 }
+
+
+func TestRejoinedDeviceCannotUsePreviousWebSocketSession(t *testing.T) {
+	ts := setupTestServer()
+	defer ts.Close()
+
+	createBody, _ := json.Marshal(map[string]string{
+		"userId": "same-user", "deviceId": "same-device", "displayName": "Phone",
+	})
+	createRes, err := http.Post(ts.URL+"/api/parties", "application/json", bytes.NewReader(createBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer createRes.Body.Close()
+	var created map[string]interface{}
+	if err := json.NewDecoder(createRes.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+	code := created["code"].(string)
+	oldToken := created["token"].(string)
+
+	u, _ := url.Parse(ts.URL)
+	u.Scheme = "ws"
+	u.Path = fmt.Sprintf("/ws/parties/%s", code)
+	headers := http.Header{}
+	headers.Set("Authorization", "Bearer "+oldToken)
+	ws, _, err := websocket.DefaultDialer.Dial(u.String(), headers)
+	if err != nil {
+		t.Fatalf("initial WebSocket connection failed: %v", err)
+	}
+	defer ws.Close()
+
+	var welcome map[string]interface{}
+	_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if err := ws.ReadJSON(&welcome); err != nil || welcome["type"] != protocol.FrameWelcome {
+		t.Fatalf("expected welcome frame, got %v (%v)", welcome, err)
+	}
+
+	// Rejoining the same device rotates its token while the old socket is still open.
+	joinBody, _ := json.Marshal(map[string]string{
+		"userId": "same-user", "deviceId": "same-device", "displayName": "Phone",
+	})
+	joinRes, err := http.Post(
+		fmt.Sprintf("%s/api/parties/%s/join", ts.URL, code),
+		"application/json",
+		bytes.NewReader(joinBody),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer joinRes.Body.Close()
+	var joined map[string]interface{}
+	if err := json.NewDecoder(joinRes.Body).Decode(&joined); err != nil {
+		t.Fatal(err)
+	}
+	newToken := joined["token"].(string)
+	if newToken == oldToken {
+		t.Fatal("rejoining the same device must rotate its token")
+	}
+
+	if err := ws.WriteJSON(map[string]interface{}{"type": protocol.FramePing}); err != nil {
+		t.Fatalf("old socket should still accept a frame before server rejects its stale session: %v", err)
+	}
+	var bye map[string]interface{}
+	_ = ws.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		var received map[string]interface{}
+		if err := ws.ReadJSON(&received); err != nil {
+			t.Fatalf("expected stale session to receive a bye frame, got %v", err)
+		}
+		if received["type"] == protocol.FrameBye {
+			bye = received
+			break
+		}
+	}
+	if bye["reason"] != "session_replaced" {
+		t.Fatalf("expected session_replaced bye frame, got %#v", bye)
+	}
+}
+
+func TestClientIPIgnoresProxyHeadersWhenProxyTrustIsDisabled(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = false
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.7:2345"
+	r.Header.Set("CF-Connecting-IP", "203.0.113.44")
+	r.Header.Set("X-Forwarded-For", "198.51.100.99")
+
+	if got := clientIP(r); got != "10.0.0.7" {
+		t.Fatalf("clientIP() = %q, want remote address when proxy trust is disabled", got)
+	}
+}
+
+func TestClientIPPrefersValidatedCloudflareAddressOverForwardedFor(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = true
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.7:2345"
+	r.Header.Set("CF-Connecting-IP", "203.0.113.44")
+	// This first value represents a caller-supplied prefix and must not win.
+	r.Header.Set("X-Forwarded-For", "198.51.100.99, 10.0.0.8")
+
+	if got := clientIP(r); got != "203.0.113.44" {
+		t.Fatalf("clientIP() = %q, want CF-Connecting-IP", got)
+	}
+}
+
+func TestClientIPUsesValidatedForwardedForForOtherTrustedProxies(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = true
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.7:2345"
+	r.Header.Set("X-Forwarded-For", "203.0.113.44, 10.0.0.8")
+
+	if got := clientIP(r); got != "203.0.113.44" {
+		t.Fatalf("clientIP() = %q, want first validated forwarded address", got)
+	}
+}
+
+func TestClientIPFallsBackToRemoteAddressForMalformedProxyHeaders(t *testing.T) {
+	old := config.TrustProxy
+	config.TrustProxy = true
+	t.Cleanup(func() { config.TrustProxy = old })
+
+	for _, headers := range []map[string]string{
+		{"CF-Connecting-IP": "not-an-ip", "X-Forwarded-For": "198.51.100.99"},
+		{"X-Forwarded-For": "not-an-ip"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = "10.0.0.7:2345"
+		for key, value := range headers {
+			r.Header.Set(key, value)
+		}
+		if got := clientIP(r); got != "10.0.0.7" {
+			t.Fatalf("clientIP() = %q for headers %#v, want remote address", got, headers)
+		}
+	}
+}
+

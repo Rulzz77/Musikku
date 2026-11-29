@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -45,6 +46,15 @@ object ArtistSignatureRepository {
 
     private class Entry(val signature: ArtistSignature?)
 
+    // Signature endpoints are independently configured and may share a host
+    // with a user's WebDAV server. Do not let the global WebDAV Basic-auth
+    // network interceptor attach remote-storage credentials to this provider.
+    private val signatureHttpClient by lazy {
+        Http.client.newBuilder().apply {
+            networkInterceptors().clear()
+        }.build()
+    }
+
     private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
             size > CACHE_SIZE
@@ -57,13 +67,49 @@ object ArtistSignatureRepository {
 
     /** Trimmed base without trailing slash, or "" when blank. */
     fun normalizeBaseUrl(raw: String): String =
-        raw.trim().trimEnd('/').take(MAX_BASE_URL_LENGTH)
+        raw.trim().trimEnd('/')
 
-    /** Only http(s) URLs are ever requested. Blank never is. */
+    /**
+     * User-configured endpoint: allow HTTP for an explicitly selected LAN
+     * service, but require a real absolute HTTP(S) URL with no user-info,
+     * fragment or query. It is device-local and never imported from backups.
+     */
     fun isValidBaseUrl(baseUrl: String): Boolean {
         val base = normalizeBaseUrl(baseUrl)
-        if (base.isEmpty()) return false
-        return base.startsWith("http://") || base.startsWith("https://")
+        if (base.isEmpty() || base.length > MAX_BASE_URL_LENGTH) return false
+        return runCatching {
+            val uri = java.net.URI(base)
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            (scheme == "http" || scheme == "https") &&
+                !uri.isOpaque &&
+                uri.userInfo == null &&
+                !uri.host.isNullOrBlank() &&
+                uri.port in -1..65535 &&
+                uri.query == null &&
+                uri.fragment == null &&
+                uri.normalize().rawPath == uri.rawPath &&
+                !hasTraversalPath(uri.rawPath)
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Reject dot-segment traversal even when it is percent-encoded. URI.normalize()
+     * preserves a leading "../" segment, and some HTTP servers decode nested
+     * percent escapes before resolving a path.
+     */
+    private fun hasTraversalPath(rawPath: String?): Boolean {
+        var path = rawPath.orEmpty()
+        repeat(8) {
+            val decoded = runCatching {
+                URLDecoder.decode(path.replace("+", "%2B"), Charsets.UTF_8.name())
+            }.getOrElse { return true }
+            if (decoded.split('/').any { it == "." || it == ".." }) return true
+            if (decoded == path) return false
+            path = decoded
+        }
+        // A deeply nested encoded dot still needs decoding by a downstream
+        // server to become a traversal segment, so fail closed after the bound.
+        return Regex("(?i)%(?:25)*(?:2e)").containsMatchIn(path)
     }
 
     /** Effective base, or null when the provider is off/unconfigured. */
@@ -111,7 +157,7 @@ object ArtistSignatureRepository {
             val base = normalizeBaseUrl(baseUrl)
             if (!isValidBaseUrl(base)) return@runCatching false
             val request = Request.Builder().url("$base/v1/health").get().build()
-            Http.client.newCall(request).execute().use { it.isSuccessful }
+            signatureHttpClient.newCall(request).execute().use { it.isSuccessful }
         }.getOrDefault(false)
     }
 
@@ -228,7 +274,7 @@ object ArtistSignatureRepository {
 
     private fun get(url: String): String? {
         val request = Request.Builder().url(url).get().build()
-        Http.client.newCall(request).execute().use { response ->
+        signatureHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             return response.body?.string()
         }

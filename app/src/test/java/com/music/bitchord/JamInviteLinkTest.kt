@@ -10,6 +10,7 @@ import com.music.bitchord.data.listentogether.health
 import com.music.bitchord.data.listentogether.isFallback
 import com.music.bitchord.data.listentogether.latencyMs
 import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -118,6 +119,115 @@ class JamInviteLinkTest {
         val invite = JamInviteLink.parseInvite("https://bitchord.kushagrasingh.in/invite/ABC123?server=https%3A%2F%2Fcustom.example.com")
         assertEquals("ABC123", invite?.code)
         assertEquals("https://custom.example.com", invite?.serverUrl)
+    }
+
+    @Test
+    fun `rejects invalid explicit server parameters rather than silently using the default`() {
+        assertNull(
+            JamInviteLink.parseInvite(
+                "https://bitchord.kushagrasingh.in/invite/ABC123?server=ftp%3A%2F%2Fparty.example.com",
+            ),
+        )
+        assertNull(
+            JamInviteLink.parseInvite(
+                "https://bitchord.kushagrasingh.in/invite/ABC123?server=https%3A%2F%2Fuser%3Apass%40party.example.com",
+            ),
+        )
+        assertNull(JamInviteLink.parseInvite("bitchord://user@party/ABC123"))
+    }
+
+    @Test
+    fun `production invite targets reject loopback LAN and special use hosts`() {
+        listOf(
+            "https://localhost",
+            "https://127.0.0.1",
+            "https://10.0.0.8",
+            "https://172.20.0.2",
+            "https://192.168.1.8",
+            "https://[::1]",
+            "https://[fc00::1]",
+            "https://[fe80::1]",
+            "https://[ff02::1]",
+            "https://[2001:db8::1]",
+            "https://party.local",
+        ).forEach { target ->
+            assertNull(
+                "$target must not be used as a production invite destination",
+                JamInviteLink.sanitizeServerUrl(target, allowLocal = false),
+            )
+        }
+        assertEquals(
+            "https://party.example.com",
+            JamInviteLink.sanitizeServerUrl("https://party.example.com", allowLocal = false),
+        )
+    }
+
+    @Test
+    fun `production party DNS policy rejects private and special use answers`() {
+        val publicAddress = InetAddress.getByName("1.1.1.1")
+        val privateAddress = InetAddress.getByName("192.168.1.20")
+        val metadataAddress = InetAddress.getByName("169.254.169.254")
+
+        assertTrue(
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(publicAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(privateAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            "A mixed public/private DNS answer must fail closed",
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(publicAddress, privateAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            "Cloud metadata/link-local destinations must fail closed",
+            JamInviteLink.isAllowedServerResolution(
+                "party.example.com",
+                listOf(metadataAddress),
+                allowLocal = false,
+            ),
+        )
+        assertFalse(
+            "Reserved local hostnames must not be accepted in production",
+            JamInviteLink.isAllowedServerResolution(
+                "party.local",
+                listOf(publicAddress),
+                allowLocal = false,
+            ),
+        )
+        assertTrue(
+            "Development builds may still reach private test servers",
+            JamInviteLink.isAllowedServerResolution(
+                "party.local",
+                listOf(privateAddress),
+                allowLocal = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `development invite targets allow local servers but never multicast or invalid schemes`() {
+        assertEquals(
+            "http://127.0.0.1:8080",
+            JamInviteLink.sanitizeServerUrl("http://127.0.0.1:8080", allowLocal = true),
+        )
+        assertEquals(
+            "https://192.168.1.8:8443",
+            JamInviteLink.sanitizeServerUrl("https://192.168.1.8:8443", allowLocal = true),
+        )
+        assertNull(JamInviteLink.sanitizeServerUrl("https://[ff02::1]", allowLocal = true))
+        assertNull(JamInviteLink.sanitizeServerUrl("ftp://party.example.com", allowLocal = true))
     }
 
     @Test

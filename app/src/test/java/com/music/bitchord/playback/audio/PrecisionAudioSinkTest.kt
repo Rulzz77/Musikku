@@ -1112,13 +1112,22 @@ class PrecisionAudioSinkTest {
             .build()
         sink.configure(AudioSink.AudioSinkConfig.Builder(format).build())
 
-        // Set high preamp (+6 dB ~= 2x gain)
-        eq.setTuning(enabled = true, com.music.bitchord.playback.EqCurve(FloatArray(10), FloatArray(10), 6.0f), balance = 0f)
+        // A +12 dB bell with -6 dB automatic make-up produces a +6 dB
+        // net response at 1 kHz: a 0.25f sine peak should become about 0.50f.
+        val gains = FloatArray(10).apply { this[3] = 12f }
+        val qs = FloatArray(10) { 0.707f }
+        eq.setTuning(
+            enabled = true,
+            com.music.bitchord.playback.EqCurve.of(gains, qs),
+            balance = 0f,
+        )
 
         val frameCount = 2048
         val inputBuffer = ByteBuffer.allocateDirect(frameCount * 2 * 4).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in 0 until frameCount * 2) {
-            inputBuffer.putFloat(0.25f)
+        for (frame in 0 until frameCount) {
+            val sample = (0.25 * kotlin.math.sin(2.0 * kotlin.math.PI * 1_000.0 * frame / 48_000.0)).toFloat()
+            inputBuffer.putFloat(sample)
+            inputBuffer.putFloat(sample)
         }
         inputBuffer.flip()
 
@@ -1126,13 +1135,12 @@ class PrecisionAudioSinkTest {
 
         val delegateBuffer = fakeDelegate.lastHandledBuffer
         assertNotNull(delegateBuffer)
-        // Check steady-state samples at the end of the block after glide settles
-        delegateBuffer!!.position((frameCount - 1) * 2 * 4)
-        val leftSample = delegateBuffer.getFloat()
-        val rightSample = delegateBuffer.getFloat()
-        // With +6dB preamp (~1.995x), 0.25f becomes ~0.50f
-        assertEquals(0.5f, leftSample, 0.05f)
-        assertEquals(0.5f, rightSample, 0.05f)
+        val samples = delegateBuffer!!.duplicate().order(ByteOrder.LITTLE_ENDIAN).apply { position(0) }
+        var peak = 0f
+        while (samples.remaining() >= 8) {
+            peak = maxOf(peak, kotlin.math.abs(samples.getFloat()), kotlin.math.abs(samples.getFloat()))
+        }
+        assertEquals("The float sink must preserve the real EQ response", 0.5f, peak, 0.05f)
     }
 
     @Test
@@ -1150,14 +1158,22 @@ class PrecisionAudioSinkTest {
             .build()
         sink.configure(AudioSink.AudioSinkConfig.Builder(format).build())
 
-        // Set high preamp (+6 dB ~= 2x gain)
-        eq.setTuning(enabled = true, com.music.bitchord.playback.EqCurve(FloatArray(10), FloatArray(10), 6.0f), balance = 0f)
+        // The same real +12 dB 1 kHz bell with -6 dB automatic make-up
+        // yields a +6 dB net response, so a 0.25 sine peak becomes about 0.50.
+        val gains = FloatArray(10).apply { this[3] = 12f }
+        val qs = FloatArray(10) { 0.707f }
+        eq.setTuning(
+            enabled = true,
+            com.music.bitchord.playback.EqCurve.of(gains, qs),
+            balance = 0f,
+        )
 
         val frameCount = 2048
         val inputBuffer = ByteBuffer.allocateDirect(frameCount * 2 * 2).order(ByteOrder.LITTLE_ENDIAN)
-        // 8192 = 0.25f in PCM16
-        for (i in 0 until frameCount * 2) {
-            inputBuffer.putShort(8192.toShort())
+        for (frame in 0 until frameCount) {
+            val sample = (8192.0 * kotlin.math.sin(2.0 * kotlin.math.PI * 1_000.0 * frame / 48_000.0)).toInt()
+            inputBuffer.putShort(sample.toShort())
+            inputBuffer.putShort(sample.toShort())
         }
         inputBuffer.flip()
 
@@ -1165,13 +1181,12 @@ class PrecisionAudioSinkTest {
 
         val delegateBuffer = fakeDelegate.lastHandledBuffer
         assertNotNull(delegateBuffer)
-        // Check steady-state samples at the end of the block in PCM16
-        delegateBuffer!!.position((frameCount - 1) * 2 * 2)
-        val leftSample = delegateBuffer.getShort()
-        val rightSample = delegateBuffer.getShort()
-        // 8192 with +6dB preamp (~2x) becomes ~16384 in PCM16
-        assertEquals(16384f, leftSample.toFloat(), 1500f)
-        assertEquals(16384f, rightSample.toFloat(), 1500f)
+        val samples = delegateBuffer!!.duplicate().order(ByteOrder.LITTLE_ENDIAN).apply { position(0) }
+        var peak = 0
+        while (samples.remaining() >= 4) {
+            peak = maxOf(peak, kotlin.math.abs(samples.getShort().toInt()), kotlin.math.abs(samples.getShort().toInt()))
+        }
+        assertEquals("The PCM16 sink must preserve the real EQ response", 16_384.0, peak.toDouble(), 1_500.0)
     }
 
     @Test

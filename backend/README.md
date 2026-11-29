@@ -109,7 +109,7 @@ matching Kotlin's naming keeps `@SerialName` off every field.
 | `GET /healthz` | Render's health check. |
 | `GET /api/time` | `{"serverMs":…}` — a clock sample before the socket exists. |
 | `POST /api/parties` | Create a party and join it as host. Body: `userId`, `deviceId`, `displayName`, `avatarUrl?`. → `201` with `code`, `token`, `you`, `party`. Creation is capped per IP and by the service-wide party limit. |
-| `POST /api/parties/{code}/join` | Same body. `404` unknown code, `409` full, `422` no identity. The code is normalised first, so lower case, spaces, and `O`/`I`/`L` typed for `0`/`1` all work. |
+| `POST /api/parties/{code}/join` | Same body. `404` unknown code, `409` full, `422` no identity, `429` when the client IP exceeds the join-attempt limit. The code is normalised first, so lower case, spaces, and `O`/`I`/`L` typed for `0`/`1` all work. |
 | `GET /api/parties/{code}` | Full snapshot. Needs `Authorization: Bearer <token>`. |
 | `POST /api/parties/{code}/leave` | Give up the slot. Needs the bearer token. |
 
@@ -289,6 +289,13 @@ service by hand — which is one screen:
 - **Start Command** `./server`
 - **Health check path** `/healthz`
 - **Instances** 1
+- **Environment variable** `JAM_TRUST_PROXY=true` (Render's Cloudflare edge supplies the trusted `CF-Connecting-IP` header).
+
+The rate limiters need the real visitor IP, not Render's shared proxy address.
+For Render, enable `JAM_TRUST_PROXY=true`; the server prefers the validated
+`CF-Connecting-IP` value. For another reverse proxy, enable this only when
+that proxy overwrites or sanitizes `X-Forwarded-For` so its first address is
+the actual client IP. Do not blindly trust an incoming client-supplied header.
 
 Then point the app at `https://<service>.onrender.com`, by adding this to
 `local.properties` at the repository root:
@@ -334,12 +341,13 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_FRAME_RATE_PER_SECOND` | `30` | Per-member WebSocket frame ceiling, including ping and sync frames. |
 | `JAM_MAX_PARTIES` | `50` | Maximum concurrent parties. Conservative default for Render Free (250 sockets at five devices each). |
 | `JAM_CREATE_RATE_PER_MINUTE` | `2` | Maximum new parties per client IP per minute. |
+| `JAM_JOIN_RATE_PER_MINUTE` | `20` | Maximum join attempts per client IP per minute. |
 | `JAM_RATE_LIMIT_MAX_ENTRIES` | `10000` | Maximum tracked client IPs before new creations are rejected, preventing the limiter itself from growing without bound. |
 | `JAM_REQUEST_MAX_BYTES` | `16384` | Maximum REST request size. |
 | `JAM_WEBSOCKET_MAX_BYTES` | `16384` | Maximum incoming WebSocket message size. |
 | `JAM_CONNECTION_IDLE_MS` | `900000` | Close a WebSocket that sends no message for 15 minutes. |
 | `JAM_ALLOWED_ORIGINS` | *(none)* | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
-| `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
+| `JAM_TRUST_PROXY` | `false` | Trust `CF-Connecting-IP` first; otherwise use the first `X-Forwarded-For` value only when the reverse proxy overwrites/sanitizes that header. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |
 

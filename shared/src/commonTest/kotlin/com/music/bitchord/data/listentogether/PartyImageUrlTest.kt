@@ -65,6 +65,7 @@ class PartyImageUrlTest {
             "https://[ff02::1]/image.png",
             "https://[2001:db8::1]/image.png",
             "https://[2001:0::1]/image.png",
+            "https://[::2001:4860:4860:0:0:8888]/image.png",
             "https://[1:2]/image.png",
             "https://[2001:4860:4860:0:0:0:0:xyz]/image.png",
         ).forEach { assertFalse(isSafePartyImageUrl(it), "unexpectedly accepted: $it") }

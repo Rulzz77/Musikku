@@ -33,25 +33,13 @@ buildscript {
     }
 }
 /*
- * The version of the phone app and of the watch app that ships inside it, in
- * one place. The watch has to move with the phone: it is installed and updated
- * from the phone's own APK (see app/build.gradle.kts), and Android refuses an
- * update whose versionCode is lower than the one installed.
- *
- * No "v" in the name — the in-app updater reads it as a number; the "v" is the
- * release tag's alone.
+ * Phone app version. The in-app updater reads the version name as a number;
+ * the "v" belongs to the release tag, not this value.
  */
 extra["musikkuVersionCode"] = 110
 extra["musikkuVersionName"] = "0.2.8"
 extra["musikkuBetaSuffix"] = ""
 
-/*
- * The phone and watch variants must have matching application IDs for the
- * Wearable Data Layer to authenticate the companion pair. Keep both variants
- * here so :app and :wearos cannot silently drift apart again.
- */
-extra["musikkuApplicationId"] = "id.musikku.player"
-extra["musikkuDevApplicationId"] = "id.musikku.dev"
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
  * "beta3", ...) and blank it out before cutting the real release. Marks the

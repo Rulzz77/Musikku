@@ -16,8 +16,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -29,8 +29,8 @@ jobs:
 
   deploy:
     needs: test
-    # Enable only after the VM's forced-command hook has been migrated from the upstream BitChord checkout.
-    if: github.event_name != 'pull_request' && vars.MUSIKKU_ORACLE_HOOK_MIGRATED == 'true'
+    # Enable only after the VM's forced-command hook has been migrated to MusikKu and the operator explicitly opts in.
+    if: github.event_name != 'pull_request' && vars.MUSIKKU_ORACLE_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy to the Oracle VM

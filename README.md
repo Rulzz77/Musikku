@@ -49,7 +49,7 @@
 
 > **Current source version:** `0.2.8` (`versionCode 110`). The Download section always links to the latest release that has actually been published.
 
-The Android application is built with **Kotlin and Jetpack Compose**. The repository also contains shared Kotlin modules, Android TV and Wear OS targets, a Go service for Listen Together, and a web player with a companion browser extension.
+The Android application is built with **Kotlin and Jetpack Compose**. The repository also contains shared Kotlin modules, a Go service for Listen Together, and a web player with a companion browser extension.
 
 > MusikKu is an independent project. It is not an official YouTube Music, YouTube, Google, or Spotify application, and it is not affiliated with or endorsed by those services.
 
@@ -71,9 +71,8 @@ The latest stable build is available from GitHub Releases. APK links below alway
 | [**ARMv7**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-armeabi-v7a.apk) | Older 32-bit ARM Android devices |
 | [**Universal**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-universal.apk) | Devices where the correct CPU architecture is unknown; larger download |
 | [**x86_64**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-x86_64.apk) | x86_64 Android devices and emulators |
-| [**Wear OS**](https://github.com/Rulzz77/Musikku/releases/latest/download/MusikKu-WearOS.apk) | Compatible Wear OS watches |
 
-**Installation:** download the APK for your device, allow your browser or file manager to install unknown apps when Android asks, then install the package. When upgrading the Wear OS companion from older builds that used the `com.music.bitchord` package, uninstall that old watch app once before installing the corrected companion APK; the current watch package now matches the phone so the Wearable Data Layer can connect. For the full changelog and all release assets, visit [Releases](https://github.com/Rulzz77/Musikku/releases).
+**Installation:** download the APK for your device, allow your browser or file manager to install unknown apps when Android asks, then install the package. For the full changelog and all release assets, visit [Releases](https://github.com/Rulzz77/Musikku/releases).
 
 ## Features
 
@@ -140,18 +139,14 @@ See the guides for [Backup & Restore](docs/BACKUP_RESTORE_2026-11-16.md), [Downl
 
 Flow recommendations depend on the metadata and history available on the device. Listen Together requires a reachable party server.
 
-### Companion projects
+### Supporting services
 
-The repository contains more than the Android phone app:
+The phone app connects to two supporting projects:
 
 | Module | Purpose |
 |---|---|
-| `tv/` | Android TV application |
-| `wearos/` | Wear OS companion application |
 | `backend/` | Go backend for Listen Together |
 | `web/` | Web player and companion browser extension |
-
-The companion projects have their own setup and build steps; see the documentation inside each module before using or deploying them.
 
 ## Build from source
 
@@ -186,19 +181,19 @@ chmod +x gradlew
 **Windows PowerShell**
 
 ```powershell
-.\gradlew.bat :app:assembleProdDebug -Pmusikku.bundleWear=false
+.\gradlew.bat :app:assembleProdDebug
 ```
 
 **Linux / macOS**
 
 ```bash
-./gradlew :app:assembleProdDebug -Pmusikku.bundleWear=false
+./gradlew :app:assembleProdDebug
 ```
 
 To build the separate development application instead:
 
 ```bash
-./gradlew :app:assembleDevDebug -Pmusikku.bundleWear=false
+./gradlew :app:assembleDevDebug
 ```
 
 The APK is normally written to:
@@ -236,8 +231,6 @@ Musikku/
 ├── app/          # Native Android application (Kotlin + Jetpack Compose)
 ├── shared/       # Shared Kotlin business logic and data models
 ├── sharedUi/     # Shared UI components
-├── tv/           # Android TV target
-├── wearos/       # Wear OS companion
 ├── backend/      # Listen Together Go service
 ├── web/          # Web player and browser extension
 ├── docs/         # Feature, design, and implementation notes

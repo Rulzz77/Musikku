@@ -421,7 +421,9 @@ class WebDavTest {
         )
         val siblings = listOf(img("IMG_1234.jpg"), img("cover.jpg"), img("back.jpg"))
         assertEquals(
-            "https://cloud.example.com/music/Album/cover.jpg",
+            // WebDAV paths can be case-sensitive; keep the exact folder case
+            // supplied by the server rather than lowercasing "Music".
+            "https://cloud.example.com/Music/Album/cover.jpg",
             WebDavRepository.artworkFor("https://cloud.example.com/Music/Album/song.mp3", siblings),
         )
     }

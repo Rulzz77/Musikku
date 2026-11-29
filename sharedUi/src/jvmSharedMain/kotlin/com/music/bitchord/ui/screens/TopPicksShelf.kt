@@ -47,6 +47,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.ScrollableState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.ui.AppUi
@@ -659,7 +660,16 @@ private fun CardMotion(
     if (source == null || !LocalArtworkImages.current) return
     // Looked up whether or not the clip may play yet, so the answer is to hand
     // when it may, and the row knows which cards have one to give the slot to.
-    val clip by produceState<CanvasArtwork?>(null, source.key) { value = source.lookup() }
+    val clip by produceState<CanvasArtwork?>(null, source.key) {
+        value = try {
+            source.lookup()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Optional motion artwork must never take down the still Home card.
+            null
+        }
+    }
     val slot = LocalClipSlot.current
     val reportFound by rememberUpdatedState(slot?.onClipFound)
     val found = clip != null

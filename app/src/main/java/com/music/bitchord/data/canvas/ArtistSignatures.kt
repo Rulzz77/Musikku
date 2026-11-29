@@ -57,7 +57,7 @@ object ArtistSignatureRepository {
 
     /** Trimmed base without trailing slash, or "" when blank. */
     fun normalizeBaseUrl(raw: String): String =
-        raw.trim().trimEnd('/').take(MAX_BASE_URL_LENGTH)
+        raw.trim().trimEnd('/')
 
     /**
      * User-configured endpoint: allow HTTP for an explicitly selected LAN

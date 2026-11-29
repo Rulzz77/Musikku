@@ -7,7 +7,7 @@ import org.junit.Test
 class LastFMEndpointSecurityTest {
 
     @Test
-    fun `only official HTTPS Last.fm and Libre FM endpoints are accepted`() {
+    fun `only official HTTPS Last FM and Libre FM endpoints are accepted`() {
         listOf(
             "https://ws.audioscrobbler.com/2.0/",
             "https://ws.audioscrobbler.com",

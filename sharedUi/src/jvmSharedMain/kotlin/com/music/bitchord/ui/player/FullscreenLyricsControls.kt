@@ -275,6 +275,7 @@ internal fun FullscreenCoverTransport(
                 onClick = onCycleRepeat,
                 active = repeatMode != RepeatModes.OFF,
                 modifier = glyphModifier,
+                label = if (repeatMode == RepeatModes.ONE) "1" else null,
             )
         }
     }

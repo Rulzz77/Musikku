@@ -81,7 +81,13 @@ var nonPublicIPv4Ranges = []netip.Prefix{
 }
 
 var nonPublicIPv6Ranges = []netip.Prefix{
+	netip.MustParsePrefix("2001:0::/32"),
+	netip.MustParsePrefix("2001:2::/48"),
+	netip.MustParsePrefix("2001:10::/28"),
+	netip.MustParsePrefix("2001:20::/28"),
 	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
 }
 
 // IsSafeRemoteHTTPURL accepts absolute HTTP(S) URLs suitable for displaying
@@ -109,7 +115,9 @@ func IsSafeRemoteHTTPURL(raw string) bool {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") ||
 		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan") ||
 		strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".home") ||
-		strings.HasSuffix(host, ".localdomain") {
+		strings.HasSuffix(host, ".home.arpa") || strings.HasSuffix(host, ".localdomain") ||
+		strings.HasSuffix(host, ".test") || strings.HasSuffix(host, ".example") ||
+		strings.HasSuffix(host, ".invalid") {
 		return false
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {

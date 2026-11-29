@@ -454,8 +454,8 @@ class WebDavTest {
             server.start()
             val rootXml = multistatus(
                 collection("Music"),
-                file("song.mp3", "audio/mpeg"),
-                file("cover.jpg", "image/jpeg"),
+                file("Music/song.mp3", "audio/mpeg"),
+                file("Music/cover.jpg", "image/jpeg"),
                 collection("Music/Live"),
             )
             val liveXml = multistatus(file("Music/Live/take.flac", "audio/flac"))

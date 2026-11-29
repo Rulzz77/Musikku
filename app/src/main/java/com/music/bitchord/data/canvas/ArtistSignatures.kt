@@ -46,6 +46,15 @@ object ArtistSignatureRepository {
 
     private class Entry(val signature: ArtistSignature?)
 
+    // Signature endpoints are independently configured and may share a host
+    // with a user's WebDAV server. Do not let the global WebDAV Basic-auth
+    // network interceptor attach remote-storage credentials to this provider.
+    private val signatureHttpClient by lazy {
+        Http.client.newBuilder().apply {
+            networkInterceptors().clear()
+        }.build()
+    }
+
     private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
             size > CACHE_SIZE
@@ -148,7 +157,7 @@ object ArtistSignatureRepository {
             val base = normalizeBaseUrl(baseUrl)
             if (!isValidBaseUrl(base)) return@runCatching false
             val request = Request.Builder().url("$base/v1/health").get().build()
-            Http.client.newCall(request).execute().use { it.isSuccessful }
+            signatureHttpClient.newCall(request).execute().use { it.isSuccessful }
         }.getOrDefault(false)
     }
 
@@ -265,7 +274,7 @@ object ArtistSignatureRepository {
 
     private fun get(url: String): String? {
         val request = Request.Builder().url(url).get().build()
-        Http.client.newCall(request).execute().use { response ->
+        signatureHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             return response.body?.string()
         }

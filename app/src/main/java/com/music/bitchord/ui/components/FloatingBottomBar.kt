@@ -256,6 +256,7 @@ fun FloatingBottomBar(
             .lightweightLiquidGlass(
                 shape = pillShape,
                 fallbackColor = container,
+                surfaceOpacity = 0.78f,
             )
             .padding(horizontal = PILL_INSET, vertical = PILL_INSET),
     ) {

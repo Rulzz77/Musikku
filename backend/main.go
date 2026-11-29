@@ -165,16 +165,39 @@ func (l *ipRateLimiter) Allow(ip string) bool {
 }
 
 func clientIP(r *http.Request) string {
+	remoteIP := func() string {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err == nil {
+			return host
+		}
+		return r.RemoteAddr
+	}
+
 	if config.TrustProxy {
-		if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); forwarded != "" {
-			return forwarded
+		// Cloudflare overwrites CF-Connecting-IP at its edge. Prefer this
+		// single validated address over X-Forwarded-For, whose leftmost value
+		// may have been supplied by the caller before trusted proxies appended
+		// their own hops.
+		if raw := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); raw != "" {
+			if parsed := net.ParseIP(raw); parsed != nil {
+				return parsed.String()
+			}
+			// A malformed trusted-proxy header must not make us trust a
+			// potentially caller-controlled X-Forwarded-For value instead.
+			return remoteIP()
+		}
+
+		// Generic reverse-proxy fallback. Operators enabling JAM_TRUST_PROXY
+		// must ensure their proxy overwrites/sanitizes X-Forwarded-For so its
+		// first value is the actual client address.
+		if raw := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); raw != "" {
+			if parsed := net.ParseIP(raw); parsed != nil {
+				return parsed.String()
+			}
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return r.RemoteAddr
+
+	return remoteIP()
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst interface{}) bool {

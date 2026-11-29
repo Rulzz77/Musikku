@@ -13,6 +13,7 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
@@ -46,12 +47,17 @@ jobs:
       - run: chmod +x gradlew
 
       - name: Tests
-        run: ./gradlew :shared:jvmTest testDevDebugUnitTest
+        timeout-minutes: 25
+        run: >-
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
+          :shared:jvmTest testDevDebugUnitTest
 
       # APK splitting packages several ABI outputs in parallel. The default
       # worker count plus a 4 GiB heap can exhaust the runner while packaging;
       # keep the task graph bounded and give the Gradle daemon enough heap.
       - name: Build the dev APK
+        timeout-minutes: 30
         run: >-
           ./gradlew --no-daemon --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
@@ -63,13 +69,22 @@ jobs:
           name: musikku-dev-debug
           path: app/build/outputs/apk/dev/debug/*.apk
 
-      # Debug APKs do not exercise R8. Build benchmark and production phone
-      # variants too, so shrinking/resource optimisation is tested before release.
-      - name: Build R8 and production release variants
+      # Debug APKs do not exercise R8. Run each minified variant separately:
+      # a failure or stall is then isolated to one variant rather than leaving a
+      # combined Gradle task graph opaque. R8 stays enabled for both variants.
+      - name: Build dev benchmark with R8
+        timeout-minutes: 35
         run: >-
-          ./gradlew --no-daemon --max-workers=2
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :app:assembleDevBenchmark :app:assembleProdRelease
+          :app:assembleDevBenchmark
+
+      - name: Build production release with R8
+        timeout-minutes: 35
+        run: >-
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
+          :app:assembleProdRelease
 
 
       - name: Upload test reports

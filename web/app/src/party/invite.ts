@@ -42,9 +42,22 @@ function isPrivateHost(hostname: string): boolean {
       (a === 203 && b === 0 && c === 113);
   }
   if (host.includes(':')) {
+    const groups = host.split(':');
+    const first = Number.parseInt(groups.find(Boolean) ?? '', 16);
+    const firstIndex = groups.findIndex(Boolean);
+    const second = Number.parseInt(groups[firstIndex + 1] || '0', 16);
+    const third = Number.parseInt(groups[firstIndex + 2] || '0', 16);
     return host.startsWith('::') || host.startsWith('fc') || host.startsWith('fd') ||
       host.startsWith('ff') || /^fe[89a-f]/.test(host) ||
-      host.startsWith('2001:db8:');
+      first < 0x2000 || first > 0x3fff ||
+      first === 0x2002 || first === 0x3fff ||
+      (first === 0x2001 && (
+        second === 0x0000 ||
+        (second === 0x0002 && third === 0x0000) ||
+        (second >= 0x0010 && second <= 0x001f) ||
+        (second >= 0x0020 && second <= 0x002f) ||
+        second === 0x0db8
+      ));
   }
   return false;
 }

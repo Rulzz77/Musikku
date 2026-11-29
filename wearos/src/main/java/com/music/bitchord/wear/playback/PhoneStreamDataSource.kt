@@ -10,7 +10,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
 import java.io.BufferedInputStream
@@ -112,29 +111,21 @@ class PhoneStreamDataSource(context: Context) : BaseDataSource(true) {
         private const val BUFFER = 64 * 1024
 
         /**
-         * The stream must go back to the exact phone PhoneLink selected. Picking
-         * the first nearby capability here can send a watch-speaker read to a
-         * different paired phone than the one that sent the speaker command.
-         * Do not cache this: a phone selection can change while the watch app is
-         * open, and a stale node would keep routing audio to the old phone.
+         * The stream must go back to the exact phone PhoneLink selected. Never
+         * choose another reachable phone when this node is temporarily offline:
+         * that would pair the command path with one phone and the audio stream
+         * with another. ChannelClient itself reports an unavailable node.
          */
-        internal fun selectedPhoneStreamNode(selectedNode: String?, reachableNodes: Collection<String>): String? =
-            selectedNode?.takeIf { it.isNotBlank() && it in reachableNodes }
+        internal fun selectedPhoneStreamNode(selectedNode: String?): String? =
+            selectedNode?.takeIf { it.isNotBlank() }
 
-        /** Blocking: loader threads only. */
+        /** Read the single source of truth owned by PhoneLink; SharedPreferences is cached in-process. */
         fun phoneNode(context: Context): String? {
             val app = context.applicationContext
-            val selected = app.getSharedPreferences(P.PREFS_PHONE_SELECTION, Context.MODE_PRIVATE)
-                .getString(P.PREF_SELECTED_PHONE_NODE, null)
-                ?: return null
-            val info = runCatching {
-                Tasks.await(
-                    Wearable.getCapabilityClient(app)
-                        .getCapability(P.CAPABILITY_PHONE, CapabilityClient.FILTER_REACHABLE),
-                    10, TimeUnit.SECONDS,
-                )
-            }.getOrNull() ?: return null
-            return selectedPhoneStreamNode(selected, info.nodes.map { it.id })
+            return selectedPhoneStreamNode(
+                app.getSharedPreferences(P.PREFS_PHONE_SELECTION, Context.MODE_PRIVATE)
+                    .getString(P.PREF_SELECTED_PHONE_NODE, null),
+            )
         }
     }
 }

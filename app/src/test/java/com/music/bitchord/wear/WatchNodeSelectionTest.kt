@@ -1,7 +1,9 @@
 package com.music.bitchord.wear
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WatchNodeSelectionTest {
@@ -47,7 +49,7 @@ class WatchNodeSelectionTest {
         assertFalse(isSpeakerSessionOwner(true, null, "watch-a"))
         assertFalse(isSpeakerSessionOwner(false, "watch-a", "watch-a"))
     }
-    
+
     @Test
     fun `returns null when no watch is reachable`() {
         assertNull(preferredWatchNode(emptyList(), currentNode = "watch-old"))

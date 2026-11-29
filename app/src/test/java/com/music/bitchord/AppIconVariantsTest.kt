@@ -38,15 +38,25 @@ class AppIconVariantsTest {
         val artworkContents = mutableListOf<String>()
         val foregroundResources = variantIds.map { id ->
             val drawable = File(resources, "drawable/ic_variant_$id.xml")
+            val foreground = File(resources, "drawable/ic_variant_${id}_foreground.xml")
+            val background = File(resources, "drawable/ic_variant_${id}_background.xml")
             val adaptiveIcon = File(resources, "mipmap-anydpi/ic_$id.xml")
 
-            assertTrue("Missing artwork for $id", drawable.isFile)
+            assertTrue("Missing preview artwork for $id", drawable.isFile)
+            assertTrue("Missing foreground layer for $id", foreground.isFile)
+            assertTrue("Missing background layer for $id", background.isFile)
             assertTrue("Missing adaptive icon for $id", adaptiveIcon.isFile)
 
             val artwork = drawable.readText()
+            val foregroundArtwork = foreground.readText()
+            val backgroundArtwork = background.readText()
             val adaptiveXml = adaptiveIcon.readText()
-            val expectedForeground = "@drawable/ic_variant_$id"
+            val expectedForeground = "@drawable/ic_variant_${id}_foreground"
+            val expectedBackground = "@drawable/ic_variant_${id}_background"
             assertTrue("$id does not reference its own foreground artwork", adaptiveXml.contains(expectedForeground))
+            assertTrue("$id does not reference its own background artwork", adaptiveXml.contains(expectedBackground))
+            assertTrue("$id foreground should contain only the equalizer, not a nested background tile", !foregroundArtwork.contains("M27,5 H81"))
+            assertTrue("$id background should fill the full adaptive icon canvas", backgroundArtwork.contains("M0,0h108v108h-108z"))
             artworkContents += artwork
             assertTrue("$id preview does not use its own artwork", appIconSource.contains("R.drawable.ic_variant_$id"))
             expectedForeground
@@ -81,7 +91,12 @@ class AppIconVariantsTest {
         val launcherAssets = listOf(
             "drawable/ic_variant_default.xml",
             "drawable/ic_variant_monochrome.xml",
-        ) + variantIds.map { "drawable/ic_variant_$it.xml" } + listOf(
+        ) + variantIds.flatMap { id ->
+            listOf(
+                "drawable/ic_variant_$id.xml",
+                "drawable/ic_variant_${id}_foreground.xml",
+            )
+        } + listOf(
             "drawable/ic_launcher_foreground.xml",
             "drawable/ic_musikku_launcher.xml",
             "drawable/ic_musikku_launcher_round.xml",

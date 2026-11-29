@@ -222,8 +222,7 @@ object ListenTogether {
     }
 
     private val allowLocalPartyServers =
-        BuildConfig.APPLICATION_ID == "id.musikku.dev" ||
-            BuildConfig.APPLICATION_ID == "com.dev.bitchord.tv"
+        BuildConfig.APPLICATION_ID == "id.musikku.dev"
 
     private val http = HttpClient(OkHttp) {
         engine {

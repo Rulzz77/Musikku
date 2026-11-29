@@ -118,6 +118,12 @@ object Backup {
             // any later persistence step fails.
             val previousListening = ListeningStats.exportAll()
             val previousSettings = AppSettings.exportPrefs()
+            // These passwords are intentionally absent from backup files. Keep
+            // an in-memory rollback copy because importing a different remote
+            // endpoint clears the old credential before the rest of the
+            // cross-store restore has finished.
+            val previousWebDavPassword = AppSettings.webdavPassword.value
+            val previousSmbPassword = AppSettings.smbPassword.value
             val previousSpotifyPlaylists = LocalPlaylistStore.playlists.value.toList()
             val previousRemoteImports = LocalPlaylistStore.remoteSpotifyImportsSnapshot()
             val previousDevicePlaylists = OfflinePlaylists.playlists.value.toList()
@@ -168,6 +174,13 @@ object Backup {
                 }
                 if (settingsAttempted) {
                     runCatching { AppSettings.importPrefs(previousSettings) }
+                        .exceptionOrNull()?.let(rollbackFailures::add)
+                    // Restore the old endpoint first, then restore its password.
+                    // If either write fails, report the incomplete rollback
+                    // instead of silently leaving the user disconnected.
+                    runCatching { AppSettings.setWebDavPassword(previousWebDavPassword) }
+                        .exceptionOrNull()?.let(rollbackFailures::add)
+                    runCatching { AppSettings.setSmbPassword(previousSmbPassword) }
                         .exceptionOrNull()?.let(rollbackFailures::add)
                 }
                 if (rollbackFailures.isNotEmpty()) {

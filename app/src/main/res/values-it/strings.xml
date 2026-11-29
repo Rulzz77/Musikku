@@ -817,7 +817,7 @@
     <string name="listen_together_invite_title">Invita amici al tuo party</string>
     <string name="listen_together_share_link">Condividi link</string>
     <string name="listen_together_scan_qr">Scansiona codice QR</string>
-    <string name="listen_together_camera_permission_denied">Per scansionare un invito è necessario consentire l'accesso alla fotocamera. Puoi anche inserire manualmente il codice di sei caratteri.</string>
+    <string name="listen_together_camera_permission_denied">Per scansionare un invito è necessario consentire l\'accesso alla fotocamera. Puoi anche inserire manualmente il codice di sei caratteri.</string>
     <string name="listen_together_scan_qr_subtitle">Fallo scansionare agli amici per entrare.</string>
     <string name="listen_together_invite">Invita</string>
     <string name="listen_together_host_only">Solo io controllo la musica</string>

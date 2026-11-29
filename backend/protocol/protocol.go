@@ -143,18 +143,15 @@ func IsSafeRemoteHTTPURL(raw string) bool {
 }
 
 func isNumericHostname(host string) bool {
-	hasDigit := false
+	if strings.HasPrefix(strings.ToLower(host), "0x") {
+		return true
+	}
 	for _, r := range host {
-		if r >= '0' && r <= '9' {
-			hasDigit = true
-			continue
-		}
-		if r != '.' && r != 'x' && r != 'X' &&
-			!(r >= 'a' && r <= 'f') && !(r >= 'A' && r <= 'F') {
+		if (r < '0' || r > '9') && r != '.' {
 			return false
 		}
 	}
-	return hasDigit
+	return true
 }
 
 // JoinRequest is the identity submitted when creating or joining a party.

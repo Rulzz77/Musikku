@@ -1115,6 +1115,7 @@
     <string name="listen_together_not_now">Để sau</string>
     <string name="listen_together_preview_footer">Mọi người trong bữa tiệc sẽ thấy tên và ảnh đại diện của bạn.</string>
     <string name="listen_together_scan_qr">Quét mã QR</string>
+    <string name="listen_together_camera_permission_denied">Cần quyền truy cập máy ảnh để quét lời mời. Bạn cũng có thể nhập thủ công mã gồm sáu ký tự.</string>
     <string name="listen_together_scan_qr_subtitle">Để bạn bè quét mã này và tham gia.</string>
     <string name="listen_together_share_link">Chia sẻ liên kết</string>
     <string name="listen_together_host_only">Chỉ tôi điều khiển nhạc</string>

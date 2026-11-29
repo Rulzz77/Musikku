@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -176,7 +177,13 @@ object Speaker {
             spec.startsWith("=") -> spec.drop(1).toIntOrNull() ?: return
             else -> now + (spec.removePrefix("+").toIntOrNull() ?: return)
         }.coerceIn(0, max)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        runCatching {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }.onFailure {
+            // A device policy (for example, a DND-linked change) can reject a
+            // volume request. Do not let a failed crown gesture crash playback.
+            Log.w("MusikKuWear", "watch media-volume change was rejected", it)
+        }
     }
 
     // ---- Telling the phone ----

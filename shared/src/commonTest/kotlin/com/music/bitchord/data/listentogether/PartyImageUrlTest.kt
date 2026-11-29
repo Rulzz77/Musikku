@@ -12,6 +12,7 @@ class PartyImageUrlTest {
         assertTrue(isSafePartyImageUrl("https://cdn.example.com:8443/avatar.webp?size=96"))
         assertTrue(isSafePartyImageUrl("http://images.example.net/cover.png"))
         assertTrue(isSafePartyImageUrl("https://[2606:4700:4700::1111]/image.png"))
+        assertTrue(isSafePartyImageUrl("https://face.bad/avatar.png"))
         assertTrue(isSafePartyImageUrl("https://192.0.1.1/image.png"))
     }
 
@@ -63,6 +64,9 @@ class PartyImageUrlTest {
             "https://[fec0::1]/image.png",
             "https://[ff02::1]/image.png",
             "https://[2001:db8::1]/image.png",
+            "https://[2001:0::1]/image.png",
+            "https://[1:2]/image.png",
+            "https://[2001:4860:4860:0:0:0:0:xyz]/image.png",
         ).forEach { assertFalse(isSafePartyImageUrl(it), "unexpectedly accepted: $it") }
     }
 }

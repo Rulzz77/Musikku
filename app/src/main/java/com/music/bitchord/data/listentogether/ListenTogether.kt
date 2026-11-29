@@ -58,6 +58,8 @@ import kotlinx.serialization.json.put
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import java.net.URI
+import java.net.UnknownHostException
+import okhttp3.Dns
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -219,6 +221,10 @@ object ListenTogether {
         explicitNulls = false
     }
 
+    private val allowLocalPartyServers =
+        BuildConfig.APPLICATION_ID == "id.musikku.dev" ||
+            BuildConfig.APPLICATION_ID == "com.dev.bitchord.tv"
+
     private val http = HttpClient(OkHttp) {
         engine {
             config {
@@ -231,6 +237,36 @@ object ListenTogether {
                 connectTimeout(15, TimeUnit.SECONDS)
                 pingInterval(20, TimeUnit.SECONDS)
                 retryOnConnectionFailure(true)
+                // Validate every resolved address, not only the hostname text.
+                // OkHttp uses these exact checked addresses for the connection,
+                // preventing a public domain from rebinding to a LAN/metadata IP.
+                dns { hostname ->
+                    val addresses = Dns.SYSTEM.lookup(hostname)
+                    if (!JamInviteLink.isAllowedServerResolution(
+                            hostname,
+                            addresses,
+                            allowLocalPartyServers,
+                        )
+                    ) {
+                        throw UnknownHostException(
+                            "Listen Together server resolved to a private or special-use address",
+                        )
+                    }
+                    addresses
+                }
+                // Redirects are new network exchanges. Keep the URL policy in
+                // force for each hop as well, including HTTPS downgrade attempts.
+                addNetworkInterceptor { chain ->
+                    val url = chain.request().url
+                    val allowedScheme = url.scheme == "https" ||
+                        (allowLocalPartyServers && url.scheme == "http")
+                    if (!allowedScheme || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                        (!allowLocalPartyServers && JamInviteLink.isPrivateOrSpecialHostname(url.host))
+                    ) {
+                        throw java.io.IOException("Listen Together request target is not allowed")
+                    }
+                    chain.proceed(chain.request())
+                }
             }
         }
         install(ContentNegotiation) { json(json) }
@@ -267,8 +303,7 @@ object ListenTogether {
     fun parseAndNormalizeServerUrl(raw: String): ServerUrlValidationResult =
         parseAndNormalizeServerUrl(
             raw,
-            allowCleartext = BuildConfig.APPLICATION_ID == "id.musikku.dev" ||
-                BuildConfig.APPLICATION_ID == "com.dev.bitchord.tv",
+            allowCleartext = allowLocalPartyServers,
         )
 
     /** Testable policy seam; production callers use the manifest-matched overload above. */

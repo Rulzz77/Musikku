@@ -20,7 +20,7 @@ interface RemoteSpeaker {
     val playbackState: Int
     val positionMs: Long
 
-    /** [C.TIME_UNSET] when the receiver does not know yet. */
+    /** Unknown until the receiver reports its duration. */
     val durationMs: Long
 
     /** 0..100. */

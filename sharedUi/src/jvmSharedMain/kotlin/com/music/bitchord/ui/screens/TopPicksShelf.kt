@@ -137,12 +137,21 @@ private const val TOP_PICK_RATIO = 0.82f
 private const val TOP_PICK_FRACTION = 0.56f
 
 /** Shorter editorial lead card: the next shelf should not disappear below the player. */
-private const val TOP_PICK_HERO_HEIGHT = 204.dp
+private val TOP_PICK_HERO_HEIGHT = 204.dp
+
+/** Full square sleeve, contained at the end of the wide hero instead of cropped to its width. */
+private val TOP_PICK_HERO_COVER_SIZE = 152.dp
 
 /** Held back on a tablet, so a card doesn't blow up into a poster. */
 private val TOP_PICK_MAX_WIDTH = 280.dp
 
 private val TopPickShape = RoundedCornerShape(16.dp)
+private val TopPickHeroShape = RoundedCornerShape(
+    topStart = 34.dp,
+    topEnd = 20.dp,
+    bottomEnd = 34.dp,
+    bottomStart = 20.dp,
+)
 
 private fun topPickWidth(available: Dp): Dp = minOf(available * TOP_PICK_FRACTION, TOP_PICK_MAX_WIDTH)
 
@@ -233,7 +242,7 @@ fun LazyListScope.topPicksSkeleton() {
                     .fillMaxWidth()
                     .padding(horizontal = PAGE_GUTTER)
                     .height(TOP_PICK_HERO_HEIGHT),
-                shape = TopPickShape,
+                shape = TopPickHeroShape,
             )
             Spacer(Modifier.height(16.dp))
             BoxWithConstraints {
@@ -320,8 +329,8 @@ private fun TopPickCard(
     Box(
         modifier = modifier
             .then(if (hero) Modifier.height(TOP_PICK_HERO_HEIGHT) else Modifier.aspectRatio(TOP_PICK_RATIO))
-            .clip(TopPickShape)
-            .thumbnailBorder(TopPickShape)
+            .clip(if (hero) TopPickHeroShape else TopPickShape)
+            .thumbnailBorder(if (hero) TopPickHeroShape else TopPickShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .longPressMenuClickable(onClick = { onClick(pick, text.title) }, onLongClick = longPress)
             .contextClick(longPress),
@@ -361,6 +370,7 @@ private fun TopPickCard(
                             AppUi.host.releaseMotion(release.title, release.artistName.orEmpty())
                         }
                     },
+                    hero = hero,
                 )
                 eyebrowColor = PhotoEyebrow
                 branded = false
@@ -402,9 +412,9 @@ private fun TopPickCard(
                     .aspectRatio(730f / 484f),
             )
         }
-        if (hero) {
-            // A wider card needs a softer full-width scrim so both vivid mood
-            // artwork and bright release covers keep their captions legible.
+        if (hero && pick.kind !in setOf(TopPickKind.LATEST_RELEASE, TopPickKind.NEW_RELEASE_MIX)) {
+            // Photo and illustrated heroes use a vertical scrim. Release heroes
+            // draw their own horizontal scrim behind a contained square sleeve.
             Box(
                 Modifier
                     .fillMaxSize()
@@ -417,7 +427,15 @@ private fun TopPickCard(
                     ),
             )
         }
-        CardCaption(text, eyebrowColor, Modifier.align(Alignment.BottomStart), hero = hero)
+        val captionWidth = if (
+            hero && pick.kind in setOf(TopPickKind.LATEST_RELEASE, TopPickKind.NEW_RELEASE_MIX)
+        ) 0.54f else 1f
+        CardCaption(
+            text,
+            eyebrowColor,
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(captionWidth),
+            hero = hero,
+        )
     }
 }
 
@@ -492,12 +510,67 @@ private val PhotoEyebrow = Color.White.copy(alpha = 0.62f)
  * once found, dissolving into the blur the same way the still does.
  */
 @Composable
-private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSource? = null) {
+private fun ReleaseArt(
+    url: String?,
+    modifier: Modifier,
+    motion: CardMotionSource? = null,
+    hero: Boolean = false,
+) {
     // How much of the still the clip has covered. Two faded layers stacked
     // would leave the still showing through the clip's own fade, so the still
     // steps out as the clip comes in.
     var covered by remember { mutableFloatStateOf(0f) }
-    Box(modifier.background(Color.Black)) {
+
+    if (hero) {
+        Box(modifier.background(Color.Black)) {
+            // The blurred sleeve fills the banner, but the actual album cover
+            // stays square and fully visible at the trailing edge.
+            AsyncImage(
+                model = rememberBlurredBackdrop(url.croppedAt(BACKDROP_SOURCE_PX).whenArtworkReady()),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 0.72f },
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.82f),
+                            0.48f to Color.Black.copy(alpha = 0.48f),
+                            1f to Color.Black.copy(alpha = 0.12f),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(14.dp)
+                    .size(TOP_PICK_HERO_COVER_SIZE)
+                    .clip(RoundedCornerShape(20.dp))
+                    .thumbnailBorder(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                AsyncImage(
+                    model = url.croppedAt(HEADER_ART_PX).whenArtworkReady(),
+                    contentDescription = null,
+                    // Album sleeves are square: Fit ensures the entire cover remains visible.
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = 1f - covered },
+                )
+                CardMotion(
+                    motion,
+                    Modifier.fillMaxSize(),
+                    onCover = { covered = it },
+                )
+            }
+        }
+    } else {
+        Box(modifier.background(Color.Black)) {
         AsyncImage(
             model = rememberBlurredBackdrop(url.croppedAt(BACKDROP_SOURCE_PX).whenArtworkReady()),
             contentDescription = null,
@@ -548,6 +621,7 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
             bottomFade = 0.22f,
             onCover = { covered = it },
         )
+        }
     }
 }
 

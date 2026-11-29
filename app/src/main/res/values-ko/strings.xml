@@ -988,6 +988,7 @@
     <string name="listen_together_invite_title">친구들을 파티에 초대하기</string>
     <string name="listen_together_share_link">링크 공유</string>
     <string name="listen_together_scan_qr">QR 코드 스캔</string>
+    <string name="listen_together_camera_permission_denied">초대를 스캔하려면 카메라 접근 권한이 필요합니다. 6자리 코드를 직접 입력할 수도 있습니다.</string>
     <string name="listen_together_scan_qr_subtitle">친구가 이걸 스캔해 참여하도록 하세요.</string>
     <string name="listen_together_invite">초대</string>
     <string name="listen_together_host_only">나만 음악 제어</string>

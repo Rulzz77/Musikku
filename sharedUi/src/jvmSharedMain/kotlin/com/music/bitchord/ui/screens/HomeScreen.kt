@@ -462,11 +462,11 @@ private fun HomeTitle(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = PAGE_GUTTER, vertical = 14.dp),
+            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val logoModifier = Modifier
-            .height(48.dp)
+            .height(42.dp)
             .aspectRatio(LOGO_ASPECT)
         if (festiveLogo) {
             GoldenLogo(
@@ -482,7 +482,7 @@ private fun HomeTitle(
                 modifier = logoModifier,
             )
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),

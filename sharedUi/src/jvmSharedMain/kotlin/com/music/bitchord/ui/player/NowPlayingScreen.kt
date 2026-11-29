@@ -346,10 +346,8 @@ private const val FULLSCREEN_AMBIENT_DRIFT_MS = 22_000
 /** A moderate cadence avoids repeated TextureView readbacks on every few frames. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 280L
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 64
-/** Blur is rendered into this small tile before it is scaled to the whole screen. */
-private const val FULLSCREEN_CANVAS_AMBIENT_SOURCE_WIDTH_DP = 72f
-private const val FULLSCREEN_CANVAS_AMBIENT_SOURCE_HEIGHT_DP = 40.5f
-private const val FULLSCREEN_CANVAS_AMBIENT_BLUR_DP = 2
+/** One blur is applied after the small frames crossfade across the full dialog. */
+private const val FULLSCREEN_CANVAS_AMBIENT_BLUR_DP = 22
 private const val FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS = 160
 private val FULLSCREEN_CANVAS_AMBIENT_COLOR_FILTER = ColorFilter.colorMatrix(
     ColorMatrix().apply { setToSaturation(2.2f) },
@@ -362,17 +360,17 @@ private fun FullscreenCanvasAmbientFrame(
     frame: ImageBitmap,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        val sourceWidth = FULLSCREEN_CANVAS_AMBIENT_SOURCE_WIDTH_DP.dp
-        val sourceHeight = FULLSCREEN_CANVAS_AMBIENT_SOURCE_HEIGHT_DP.dp
-        val scaleX = maxWidth / sourceWidth * 1.18f
-        val scaleY = maxHeight / sourceHeight * 1.18f
-
-        // Crossfade only the tiny blurred tile. The full-screen scrims below are
-        // drawn once, instead of compositing two full-screen blurred surfaces.
+    Box(modifier = modifier) {
+        // The sampled Canvas frame is intentionally tiny, but its ambient image
+        // must still cover BOTH the artwork and lyrics panes. Draw each sample at
+        // the dialog's full bounds, crossfade those inexpensive images together,
+        // then blur the combined surface exactly once. Blurring a tiny tile before
+        // scaling it left the tile's finite edge visible as a rectangular seam.
         Crossfade(
             targetState = frame,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(FULLSCREEN_CANVAS_AMBIENT_BLUR_DP.dp),
             animationSpec = tween(
                 FULLSCREEN_CANVAS_AMBIENT_CROSSFADE_MS,
                 easing = LinearEasing,
@@ -382,18 +380,9 @@ private fun FullscreenCanvasAmbientFrame(
             Image(
                 bitmap = currentFrame,
                 contentDescription = null,
-                contentScale = ContentScale.FillBounds,
+                contentScale = ContentScale.Crop,
                 colorFilter = FULLSCREEN_CANVAS_AMBIENT_COLOR_FILTER,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    // Blur at the small source size, then enlarge the already blurred
-                    // tile. This avoids running a 28dp RenderEffect over every screen pixel.
-                    .graphicsLayer {
-                        this.scaleX = scaleX
-                        this.scaleY = scaleY
-                    }
-                    .blur(FULLSCREEN_CANVAS_AMBIENT_BLUR_DP.dp)
-                    .size(sourceWidth, sourceHeight),
+                modifier = Modifier.fillMaxSize(),
             )
         }
 

@@ -465,8 +465,18 @@ class WebDavTest {
                         if (request.path?.contains("Live") == true) liveXml else rootXml,
                     )
             }
+            val rootEntries = WebDavClient.parseMultistatus(rootXml, server.url("/Music").toString())
+            assertTrue(
+                "The PROPFIND parser must retain the child folder: $rootEntries",
+                rootEntries.any { it.isCollection && it.displayName == "Live" },
+            )
             val listing = WebDavClient.listLibrary(server.url("/Music").toString(), "", "").getOrThrow()
-            assertEquals(2, listing.audio.size)
+            val requestedPaths = (0 until server.requestCount).map { server.takeRequest()?.path }
+            assertEquals(
+                "WebDAV traversal should include the Live folder; requests=$requestedPaths",
+                2,
+                listing.audio.size,
+            )
             assertEquals(1, listing.images.size)
             assertEquals("cover.jpg", listing.images.single().displayName)
         }

@@ -1,19 +1,12 @@
 package com.music.bitchord.playback.cast
 
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 
 /**
- * Something other than this phone playing the phone's queue: a Cast receiver,
- * or the BitChord watch app as the speaker.
- *
- * The model is [CastPlayback]'s, and every receiver keeps to it: the phone's
- * player stays the owner of the *queue* and is held paused, the receiver owns
- * the *clock*, and the session player reports the receiver's state in place of
- * the paused local one — so the app, the notification, the widgets and the
- * watch all show what is actually playing. The phone moving to another track
- * loads it on the receiver; the receiver moving on moves the phone.
+ * A Cast receiver playing the phone's queue. The phone remains the owner of
+ * the queue and is held paused while the receiver owns the clock; the session
+ * player reports the receiver's state in place of the paused local one.
  */
 interface RemoteSpeaker {
     var sink: CastSink?
@@ -87,24 +80,4 @@ class Speakers(private val all: List<RemoteSpeaker>) : RemoteSpeaker {
     override fun onLocalQueueChanged() = all.forEach { it.onLocalQueueChanged() }
     override fun onLocalRepeatChanged(repeatMode: Int) = all.forEach { it.onLocalRepeatChanged(repeatMode) }
     override fun onLocalStartedPlaying(player: Player) = all.forEach { it.onLocalStartedPlaying(player) }
-}
-
-/** A receiver that never is one — the TV build's watch speaker. */
-object NoSpeaker : RemoteSpeaker {
-    override var sink: CastSink? = null
-    override val active = false
-    override val playWhenReady = false
-    override val isPlaying = false
-    override val playbackState = Player.STATE_IDLE
-    override val positionMs = 0L
-    override val durationMs = C.TIME_UNSET
-    override val deviceVolume = 0
-    override fun play() = Unit
-    override fun pause() = Unit
-    override fun seekTo(positionMs: Long) = Unit
-    override fun setVolume(fraction: Float) = Unit
-    override fun onLocalTransition(item: MediaItem?, reason: Int) = Unit
-    override fun onLocalQueueChanged() = Unit
-    override fun onLocalRepeatChanged(repeatMode: Int) = Unit
-    override fun onLocalStartedPlaying(player: Player) = Unit
 }

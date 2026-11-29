@@ -271,8 +271,8 @@ object WebDavClient {
                 isExpandEntityReferences = false
                 // JAXP 1.5 properties are not implemented by every Android
                 // parser version; the entity features above are the hard guard.
-                runCatching { setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "") }
-                runCatching { setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
+                runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+                runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
             }
             val builder = factory.newDocumentBuilder().apply {
                 setEntityResolver { _, _ -> throw SAXException("External XML entities are disabled") }

@@ -134,7 +134,9 @@ internal object QuickJsExecutor {
                 if (
                     host == "localhost" || host.endsWith(".localhost") ||
                     host.endsWith(".local") || host.endsWith(".lan") ||
-                    host.endsWith(".internal") || host.endsWith(".home")
+                    host.endsWith(".internal") || host.endsWith(".home") ||
+                    host.endsWith(".home.arpa") || host.endsWith(".localdomain") ||
+                    host.endsWith(".test") || host.endsWith(".example") || host.endsWith(".invalid")
                 ) {
                     throw UnknownHostException("Local network hosts are not available to modules")
                 }
@@ -162,9 +164,20 @@ internal object QuickJsExecutor {
                 val mappedIpv4 = InetAddress.getByAddress(bytes.drop(12).map { it.toByte() }.toByteArray())
                 return isBlockedModuleAddress(mappedIpv4)
             }
-            // IPv6 unique-local fc00::/7 and the documentation-only 2001:db8::/32.
-            return (bytes[0] and 0xfe) == 0xfc ||
-                (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8)
+            // Only global-unicast 2000::/3 is allowed; exclude transition,
+            // benchmarking, ORCHID and documentation-only ranges as well.
+            if ((bytes[0] and 0xe0) != 0x20) return true
+            val first = ((bytes[0].toInt() and 0x0f) shl 8) or (bytes[1].toInt() and 0xff)
+            val second = ((bytes[2].toInt() and 0xff) shl 8) or (bytes[3].toInt() and 0xff)
+            val third = ((bytes[4].toInt() and 0xff) shl 8) or (bytes[5].toInt() and 0xff)
+            first == 0x2002 || first == 0x3fff ||
+                (first == 0x2001 && (
+                    second == 0x0000 ||
+                        second == 0x0002 && third == 0x0000 ||
+                        second in 0x0010..0x001f ||
+                        second in 0x0020..0x002f ||
+                        second == 0x0db8
+                    ))
         }
         if (bytes.size != 4) return true
         val (a, b, c, _) = bytes
@@ -192,7 +205,9 @@ internal object QuickJsExecutor {
         require(
             host != "localhost" && !host.endsWith(".localhost") &&
                 !host.endsWith(".local") && !host.endsWith(".lan") &&
-                !host.endsWith(".internal") && !host.endsWith(".home")
+                !host.endsWith(".internal") && !host.endsWith(".home") &&
+                !host.endsWith(".home.arpa") && !host.endsWith(".localdomain") &&
+                !host.endsWith(".test") && !host.endsWith(".example") && !host.endsWith(".invalid")
         ) { "Local network hosts are not available to modules" }
         return parsed.toString()
     }

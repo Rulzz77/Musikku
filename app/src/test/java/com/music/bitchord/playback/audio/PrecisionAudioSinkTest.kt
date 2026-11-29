@@ -1186,7 +1186,7 @@ class PrecisionAudioSinkTest {
         while (samples.remaining() >= 4) {
             peak = maxOf(peak, kotlin.math.abs(samples.getShort().toInt()), kotlin.math.abs(samples.getShort().toInt()))
         }
-        assertEquals("The PCM16 sink must preserve the real EQ response", 16_384, peak, 1_500)
+        assertEquals("The PCM16 sink must preserve the real EQ response", 16_384.0, peak.toDouble(), 1_500.0)
     }
 
     @Test

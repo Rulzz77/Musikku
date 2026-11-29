@@ -141,6 +141,7 @@ fun GlassNavBar(
         Modifier.lightweightLiquidGlass(
             shape = pillShape,
             fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
+            surfaceOpacity = 0.62f,
         )
     }
 

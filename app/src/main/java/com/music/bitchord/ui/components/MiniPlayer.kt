@@ -399,6 +399,7 @@ fun MiniPlayer(
             .lightweightLiquidGlass(
                 shape = shape,
                 fallbackColor = MaterialTheme.colorScheme.surfaceVariant,
+                surfaceOpacity = 0.62f,
             )
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is

@@ -455,29 +455,86 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
 
     private suspend fun sendNow(command: String, arg: String = ""): Boolean {
         repeat(2) { attempt ->
-            val node = phoneNode ?: findPhone()?.also { selectPhoneNode(it) }
-            if (node == null) {
-                _link.value = Link.NoPhone
-                return false
+            var selection = synchronized(phoneSelectionLock) {
+                phoneNode?.let { it to phoneSelectionGeneration.get() }
             }
-            val sent = runCatching {
-                messageClient.sendMessage(node, "${P.PATH_COMMAND}/$command", arg.toByteArray()).await()
-            }.onFailure { Log.w(TAG, "send $command (attempt $attempt): ${it.message}") }.isSuccess
-            if (sent) {
-                val stillSelected = synchronized(phoneSelectionLock) {
-                    if (phoneNode == node) {
-                        _link.value = Link.Connected
-                        true
-                    } else {
-                        false
+            if (selection == null) {
+                val discovered = findPhone()
+                if (discovered == null) {
+                    synchronized(phoneSelectionLock) {
+                        if (phoneNode == null) _link.value = Link.NoPhone
+                    }
+                    return false
+                }
+                selection = synchronized(phoneSelectionLock) {
+                    // A capability callback may have selected a newer node
+                    // while discovery was suspended. Prefer that node rather
+                    // than overwriting it with an older lookup result.
+                    phoneNode?.let { it to phoneSelectionGeneration.get() }
+                        ?: (discovered to selectPhoneNode(discovered))
+                }
+            }
+
+            val (node, generation) = selection ?: return@repeat
+            // Check ownership and dispatch the command under the same lock as
+            // phone selection. This closes the gap where a crown/button event
+            // could be routed to the previous phone after a switch.
+            val task = synchronized(phoneSelectionLock) {
+                if (!isCurrentPhoneSelection(
+                        phoneNode,
+                        node,
+                        phoneSelectionGeneration.get(),
+                        generation,
+                    )
+                ) {
+                    null
+                } else {
+                    messageClient.sendMessage(
+                        node,
+                        "${P.PATH_COMMAND}/$command",
+                        arg.toByteArray(),
+                    )
+                }
+            } ?: return@repeat
+
+            val sent = runCatching { task.await() }
+                .onFailure { Log.w(TAG, "send $command (attempt $attempt): ${it.message}") }
+                .isSuccess
+            val stillSelected = synchronized(phoneSelectionLock) {
+                if (!isCurrentPhoneSelection(
+                        phoneNode,
+                        node,
+                        phoneSelectionGeneration.get(),
+                        generation,
+                    )
+                ) {
+                    false
+                } else {
+                    if (sent) _link.value = Link.Connected
+                    sent
+                }
+            }
+            if (stillSelected) return true
+
+            // Only clear a failed node if it is still the node this command
+            // targeted. Never clear or mark offline a replacement phone.
+            if (!sent) {
+                synchronized(phoneSelectionLock) {
+                    if (isCurrentPhoneSelection(
+                            phoneNode,
+                            node,
+                            phoneSelectionGeneration.get(),
+                            generation,
+                        )
+                    ) {
+                        selectPhoneNode(null)
                     }
                 }
-                if (stillSelected) return true
             }
-            // The node may have changed (phone rebooted, re-paired): look again once.
-            if (phoneNode == node) selectPhoneNode(null)
         }
-        _link.value = Link.NoPhone
+        synchronized(phoneSelectionLock) {
+            if (phoneNode == null) _link.value = Link.NoPhone
+        }
         return false
     }
 

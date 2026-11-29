@@ -788,6 +788,7 @@
     <string name="listen_together_invite_title">Zaproś znajomych na imprezę</string>
     <string name="listen_together_share_link">Udostępnij link</string>
     <string name="listen_together_scan_qr">Zeskanuj kod QR</string>
+    <string name="listen_together_camera_permission_denied">Aby zeskanować zaproszenie, potrzebny jest dostęp do aparatu. Możesz też ręcznie wpisać kod składający się z sześciu znaków.</string>
     <string name="listen_together_scan_qr_subtitle">Znajomi mogą go zeskanować, by dołączyć.</string>
     <string name="listen_together_invite">Zaproś</string>
     <string name="listen_together_host_only">Tylko ja steruję muzyką</string>

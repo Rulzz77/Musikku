@@ -757,6 +757,7 @@
     <string name="listen_together_invite_title">הזמינו חברים למסיבה שלכם</string>
     <string name="listen_together_share_link">שיתוף קישור</string>
     <string name="listen_together_scan_qr">סריקת קוד QR</string>
+    <string name="listen_together_camera_permission_denied">נדרשת גישה למצלמה כדי לסרוק הזמנה. אפשר גם להזין ידנית את הקוד בן ששת התווים.</string>
     <string name="listen_together_scan_qr_subtitle">חברים יכולים לסרוק את זה כדי להצטרף.</string>
     <string name="listen_together_invite">הזמנה</string>
     <string name="listen_together_host_only">רק אני שולט/ת במוזיקה</string>

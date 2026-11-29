@@ -752,6 +752,7 @@
     <string name="listen_together_invite_title">Freunde zu deiner Party einladen</string>
     <string name="listen_together_share_link">Link teilen</string>
     <string name="listen_together_scan_qr">QR-Code scannen</string>
+    <string name="listen_together_camera_permission_denied">Der Kamerazugriff ist erforderlich, um eine Einladung zu scannen. Du kannst den sechsstelligen Code auch manuell eingeben.</string>
     <string name="listen_together_scan_qr_subtitle">Freunde können diesen Code scannen, um beizutreten.</string>
     <string name="listen_together_invite">Einladen</string>
     <string name="listen_together_host_only">Nur ich steuere die Musik</string>

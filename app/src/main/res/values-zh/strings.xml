@@ -732,6 +732,7 @@
     <string name="listen_together_invite_title">邀请朋友加入你的派对</string>
     <string name="listen_together_share_link">分享链接</string>
     <string name="listen_together_scan_qr">扫描二维码</string>
+    <string name="listen_together_camera_permission_denied">扫描邀请需要相机权限。你也可以手动输入六位邀请码。</string>
     <string name="listen_together_scan_qr_subtitle">让朋友扫描此码即可加入。</string>
     <string name="listen_together_invite">邀请</string>
     <string name="listen_together_host_only">只有我能控制音乐</string>

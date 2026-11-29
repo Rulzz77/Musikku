@@ -738,6 +738,7 @@
     <string name="listen_together_invite_title">Ajak teman ke pestamu</string>
     <string name="listen_together_share_link">Bagikan link</string>
     <string name="listen_together_scan_qr">Pindai kode QR</string>
+    <string name="listen_together_camera_permission_denied">Izin kamera diperlukan untuk memindai undangan. Kamu juga bisa memasukkan kode 6 karakter secara manual.</string>
     <string name="listen_together_scan_qr_subtitle">Biarkan teman memindai ini untuk ikut.</string>
     <string name="listen_together_invite">Undang</string>
     <string name="listen_together_host_only">Hanya aku yang mengatur musik</string>

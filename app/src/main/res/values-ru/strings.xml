@@ -778,6 +778,7 @@
     <string name="listen_together_invite_title">Пригласите друзей на вечеринку</string>
     <string name="listen_together_share_link">Поделиться ссылкой</string>
     <string name="listen_together_scan_qr">Сканировать QR-код</string>
+    <string name="listen_together_camera_permission_denied">Для сканирования приглашения нужен доступ к камере. Вы также можете вручную ввести код из шести символов.</string>
     <string name="listen_together_scan_qr_subtitle">Друзья могут отсканировать его, чтобы присоединиться.</string>
     <string name="listen_together_invite">Пригласить</string>
     <string name="listen_together_host_only">Только я управляю музыкой</string>

@@ -778,6 +778,7 @@
     <string name="listen_together_invite_title">ชวนเพื่อนมาปาร์ตี้ของคุณ</string>
     <string name="listen_together_share_link">แชร์ลิงก์</string>
     <string name="listen_together_scan_qr">สแกนคิวอาร์โค้ด</string>
+    <string name="listen_together_camera_permission_denied">ต้องอนุญาตให้เข้าถึงกล้องเพื่อสแกนคำเชิญ หรือจะป้อนรหัส 6 ตัวด้วยตนเองก็ได้</string>
     <string name="listen_together_scan_qr_subtitle">ให้เพื่อนสแกนเพื่อเข้าร่วม</string>
     <string name="listen_together_invite">เชิญ</string>
     <string name="listen_together_host_only">ฉันควบคุมเพลงเพียงผู้เดียว</string>

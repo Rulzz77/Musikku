@@ -152,40 +152,66 @@ internal fun TopPicksShelf(
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
 ) {
+    val supportingPicks = remember(picks) { picks.drop(1) }
     val rowState = rememberLazyListState()
-    // Which cards turned out to have a clip, by index, and which one plays.
-    val hasClip = remember(picks) { mutableStateMapOf<Int, Boolean>() }
-    var owner by remember(picks) { mutableIntStateOf(-1) }
+    // Which supporting cards turned out to have a clip, by index, and which one plays.
+    val hasClip = remember(supportingPicks) { mutableStateMapOf<Int, Boolean>() }
+    var owner by remember(supportingPicks) { mutableIntStateOf(-1) }
     // Handed on only once a swipe has come to rest: passing it card to card
     // mid-swipe would start a decoder for every card the row slid past.
     LaunchedEffect(rowState, hasClip) {
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 28.dp)) {
         SectionHeader(stringResource(Res.string.top_picks_for_you))
-        BoxWithConstraints {
-            val cardWidth = topPickWidth(maxWidth)
-            PausedWhileScrolling(rowState) {
-                ShelfRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    state = rowState,
-                ) {
-                    itemsIndexed(picks, key = { index, pick -> "$index:${pick.kind}:${pick.title}" }) { index, pick ->
-                        CompositionLocalProvider(
-                            LocalClipSlot provides ClipSlot(
-                                mayPlay = index == owner,
-                                onClipFound = { found -> hasClip[index] = found },
-                            ),
-                        ) {
-                            TopPickCard(
-                                pick = pick,
-                                listenerName = listenerName,
-                                onClick = onClick,
-                                onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
-                                modifier = Modifier.width(cardWidth),
-                            )
+
+        // One recommendation gets the wide editorial treatment. The rest stay
+        // in the familiar, swipeable shelf below it, so the Home feed has a
+        // clear focal point without losing any of its existing discovery paths.
+        CompositionLocalProvider(
+            LocalClipSlot provides ClipSlot(mayPlay = false, onClipFound = {}),
+        ) {
+            TopPickCard(
+                pick = picks.first(),
+                listenerName = listenerName,
+                onClick = onClick,
+                onLongPress = onLongPress?.takeIf { picks.first().kind == TopPickKind.LATEST_RELEASE },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PAGE_GUTTER),
+                hero = true,
+            )
+        }
+
+        if (supportingPicks.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            BoxWithConstraints {
+                val cardWidth = topPickWidth(maxWidth)
+                PausedWhileScrolling(rowState) {
+                    ShelfRow(
+                        contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        state = rowState,
+                    ) {
+                        itemsIndexed(
+                            supportingPicks,
+                            key = { index, pick -> "more:$index:${pick.kind}:${pick.title}" },
+                        ) { index, pick ->
+                            CompositionLocalProvider(
+                                LocalClipSlot provides ClipSlot(
+                                    mayPlay = index == owner,
+                                    onClipFound = { found -> hasClip[index] = found },
+                                ),
+                            ) {
+                                TopPickCard(
+                                    pick = pick,
+                                    listenerName = listenerName,
+                                    onClick = onClick,
+                                    onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
+                                    modifier = Modifier.width(cardWidth),
+                                )
+                            }
                         }
                     }
                 }
@@ -197,8 +223,16 @@ internal fun TopPicksShelf(
 /** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
 fun LazyListScope.topPicksSkeleton() {
     item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(Modifier.padding(bottom = 28.dp)) {
             SectionHeaderSkeleton()
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PAGE_GUTTER)
+                    .height(228.dp),
+                shape = TopPickShape,
+            )
+            Spacer(Modifier.height(16.dp))
             BoxWithConstraints {
                 val cardWidth = topPickWidth(maxWidth)
                 LazyRow(
@@ -276,12 +310,13 @@ private fun TopPickCard(
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
     modifier: Modifier,
+    hero: Boolean = false,
 ) {
     val text = cardText(pick, listenerName)
     val longPress = onLongPress?.let { { it(pick) } }
     Box(
         modifier = modifier
-            .aspectRatio(TOP_PICK_RATIO)
+            .then(if (hero) Modifier.height(228.dp) else Modifier.aspectRatio(TOP_PICK_RATIO))
             .clip(TopPickShape)
             .thumbnailBorder(TopPickShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -364,16 +399,40 @@ private fun TopPickCard(
                     .aspectRatio(730f / 484f),
             )
         }
-        CardCaption(text, eyebrowColor, Modifier.align(Alignment.BottomStart))
+        if (hero) {
+            // A wider card needs a softer full-width scrim so both vivid mood
+            // artwork and bright release covers keep their captions legible.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.12f to Color.Transparent,
+                            0.42f to Color.Black.copy(alpha = 0.10f),
+                            1f to Color.Black.copy(alpha = 0.76f),
+                        ),
+                    ),
+            )
+        }
+        CardCaption(text, eyebrowColor, Modifier.align(Alignment.BottomStart), hero = hero)
     }
 }
 
 @Composable
-private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier) {
+private fun CardCaption(
+    text: CardText,
+    eyebrowColor: Color,
+    modifier: Modifier,
+    hero: Boolean = false,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            .padding(
+                start = if (hero) 22.dp else 16.dp,
+                end = if (hero) 22.dp else 16.dp,
+                bottom = if (hero) 20.dp else 16.dp,
+            ),
     ) {
         Text(
             text = text.eyebrow,
@@ -384,11 +443,19 @@ private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier)
         )
         Text(
             text = text.title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            style = if (hero) {
+                MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 23.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            } else {
+                MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

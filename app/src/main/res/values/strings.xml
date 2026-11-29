@@ -1054,6 +1054,7 @@
     <string name="listen_together_invite_title">Invite friends to your party</string>
     <string name="listen_together_share_link">Share link</string>
     <string name="listen_together_scan_qr">Scan QR code</string>
+    <string name="listen_together_camera_permission_denied">Camera access is needed to scan an invite. You can also enter the six-character code manually.</string>
     <string name="listen_together_scan_qr_subtitle">Let friends scan this to join.</string>
     <string name="listen_together_invite">Invite</string>
     <string name="listen_together_host_only">Only I control the music</string>

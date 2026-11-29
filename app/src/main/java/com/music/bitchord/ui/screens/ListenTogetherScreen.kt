@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.music.bitchord.ui.icons.SfIcons
 import android.content.Intent
 import android.text.format.DateFormat
@@ -251,14 +255,36 @@ fun ListenTogetherScreen(
             }
         }
     }
-    val startQrScan: () -> Unit = {
+    val launchQrScanner: () -> Unit = {
         val options = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             setPrompt(context.getString(R.string.listen_together_scan_qr))
             setBeepEnabled(false)
-            setOrientationLocked(false)
+            // CaptureActivity is forced to portrait in the app manifest;
+            // lock that orientation so the camera preview cannot rotate mid-scan.
+            setOrientationLocked(true)
         }
         qrScanLauncher.launch(options)
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchQrScanner()
+        } else {
+            failure = context.getString(R.string.listen_together_camera_permission_denied)
+        }
+    }
+    val startQrScan: () -> Unit = {
+        val hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasCameraPermission) {
+            launchQrScanner()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     // A membership outlives the process; the socket does not. Opening it when

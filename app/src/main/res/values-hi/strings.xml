@@ -752,6 +752,7 @@
     <string name="listen_together_invite_title">दोस्तों को अपनी पार्टी में बुलाएँ</string>
     <string name="listen_together_share_link">लिंक शेयर करें</string>
     <string name="listen_together_scan_qr">QR कोड स्कैन करें</string>
+    <string name="listen_together_camera_permission_denied">निमंत्रण स्कैन करने के लिए कैमरे की अनुमति ज़रूरी है। आप छह अक्षरों वाला कोड मैन्युअल रूप से भी दर्ज कर सकते हैं।</string>
     <string name="listen_together_scan_qr_subtitle">शामिल होने के लिए दोस्त इसे स्कैन करें।</string>
     <string name="listen_together_invite">आमंत्रित करें</string>
     <string name="listen_together_host_only">संगीत सिर्फ़ मैं कंट्रोल करूँ</string>

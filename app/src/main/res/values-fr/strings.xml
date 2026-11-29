@@ -753,6 +753,7 @@
     <string name="listen_together_invite_title">Invitez des amis à votre session</string>
     <string name="listen_together_share_link">Partager le lien</string>
     <string name="listen_together_scan_qr">Scanner le code QR</string>
+    <string name="listen_together_camera_permission_denied">L’accès à la caméra est nécessaire pour scanner une invitation. Vous pouvez aussi saisir manuellement le code à six caractères.</string>
     <string name="listen_together_scan_qr_subtitle">Vos amis peuvent le scanner pour rejoindre.</string>
     <string name="listen_together_invite">Inviter</string>
     <string name="listen_together_host_only">Vous seul contrôlez la musique</string>

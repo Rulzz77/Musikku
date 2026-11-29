@@ -40,6 +40,15 @@ class WatchNodeSelectionTest {
     }
 
     @Test
+    fun `only the pinned watch owns an active speaker session`() {
+        assertTrue(isSpeakerSessionOwner(true, "watch-a", "watch-a"))
+        assertFalse(isSpeakerSessionOwner(true, "watch-a", "watch-b"))
+        assertFalse(isSpeakerSessionOwner(true, "watch-a", null))
+        assertFalse(isSpeakerSessionOwner(true, null, "watch-a"))
+        assertFalse(isSpeakerSessionOwner(false, "watch-a", "watch-a"))
+    }
+    
+    @Test
     fun `returns null when no watch is reachable`() {
         assertNull(preferredWatchNode(emptyList(), currentNode = "watch-old"))
     }

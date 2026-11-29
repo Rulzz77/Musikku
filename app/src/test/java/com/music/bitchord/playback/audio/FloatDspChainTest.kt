@@ -66,7 +66,8 @@ class FloatDspChainTest {
         val qs = FloatArray(EqLayout.SLOTS) { 0.707f }
         val targetSlot = 3 // 1000 Hz bell (slot 3 in EqLayout)
         gains[targetSlot] = boostDb
-        eq.setTuning(enabled = true, EqCurve(gains, qs, 0f), balance = 0f)
+        val curve = EqCurve.of(gains, qs)
+        eq.setTuning(enabled = true, curve, balance = 0f)
         eq.flush()
 
         // Generate 1 kHz sine wave
@@ -90,9 +91,12 @@ class FloatDspChainTest {
             if (amp > peakOut) peakOut = amp
         }
 
-        val expectedGainLinear = Math.pow(10.0, (boostDb / 20.0)).toFloat()
+        // EqCurve.of applies half of the measured peak boost as automatic
+        // make-up attenuation. A +6 dB bell therefore raises its centre by
+        // roughly +3 dB overall while preserving the relative EQ shape.
+        val expectedGainLinear = Math.pow(10.0, ((boostDb + curve.preampDb) / 20.0)).toFloat()
         val expectedPeak = inputAmp * expectedGainLinear
-        assertEquals("1 kHz center must be amplified by ~+6 dB", expectedPeak, peakOut, 0.08f)
+        assertEquals("1 kHz centre must include automatic makeup gain", expectedPeak, peakOut, 0.04f)
     }
 
     @Test
@@ -378,25 +382,30 @@ class FloatDspChainTest {
         chain.configure(sampleRate, 2)
 
         chain.spatial.enabled = false
-        // Flat EQ with +3 dB preamp
+        // A real +12 dB 1 kHz bell receives -6 dB automatic make-up, leaving
+        // a +6 dB net peak. The Float32 EQ stage must retain that overs intact.
         val gains = FloatArray(EqLayout.SLOTS)
         val qs = FloatArray(EqLayout.SLOTS) { 0.707f }
-        chain.equalizer.setTuning(enabled = true, EqCurve(gains, qs, preampDb = 3.0f), balance = 0f)
+        gains[3] = 12f
+        chain.equalizer.setTuning(enabled = true, EqCurve.of(gains, qs), balance = 0f)
         chain.flush()
 
-        val frames = 64
+        val frames = 4096
         val block = AudioBlock(channelCount = 2, capacityFrames = frames)
-        // Feed 0.9f; +3 dB preamp will lift it to ~1.27f (exceeding nominal 1.0f)
-        for (i in 0 until frames * 2) {
-            block.samples[i] = 0.9f
+        for (frame in 0 until frames) {
+            val sample = (0.9 * sin(2.0 * PI * 1_000.0 * frame / sampleRate)).toFloat()
+            block.samples[frame * 2] = sample
+            block.samples[frame * 2 + 1] = sample
         }
         block.reset(frames)
 
         chain.equalizer.process(block)
 
-        // Must NOT be clipped to 1.0f
-        val sample = block.samples[frames * 2 - 2]
-        assertTrue("Headroom must be preserved above 1.0f (got $sample)", sample > 1.1f)
+        var peak = 0f
+        for (frame in frames / 2 until frames) {
+            peak = maxOf(peak, abs(block.samples[frame * 2]))
+        }
+        assertTrue("EQ headroom must remain above 1.0f before the final limiter (got $peak)", peak > 1.1f)
     }
 
     /** ...and the end of the chain catches whatever is still over, with normalization off. */
@@ -408,16 +417,17 @@ class FloatDspChainTest {
         chain.spatial.enabled = false
         val gains = FloatArray(EqLayout.SLOTS)
         val qs = FloatArray(EqLayout.SLOTS) { 0.707f }
-        chain.equalizer.setTuning(enabled = true, EqCurve(gains, qs, preampDb = 3.0f), balance = 0f)
+        gains[3] = 12f
+        chain.equalizer.setTuning(enabled = true, EqCurve.of(gains, qs), balance = 0f)
         chain.transition.open()
         chain.flush()
 
-        val frames = 512
+        val frames = 4096
         val block = AudioBlock(channelCount = 2, capacityFrames = frames)
-        for (f in 0 until frames) {
-            val s = 0.9f * sin(2.0 * PI * 100.0 * f / sampleRate).toFloat()
-            block.samples[f * 2] = s
-            block.samples[f * 2 + 1] = s
+        for (frame in 0 until frames) {
+            val sample = (0.9 * sin(2.0 * PI * 1_000.0 * frame / sampleRate)).toFloat()
+            block.samples[frame * 2] = sample
+            block.samples[frame * 2 + 1] = sample
         }
         block.reset(frames)
 

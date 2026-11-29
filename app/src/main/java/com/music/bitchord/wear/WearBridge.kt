@@ -186,7 +186,14 @@ object WearBridge {
 
     /** A message from a watch is proof one is reachable, whatever the last capability answer was. */
     internal fun onWatchSeen(context: Context, sourceNodeId: String? = null) {
-        if (!sourceNodeId.isNullOrBlank()) watchNode = sourceNodeId
+        if (!sourceNodeId.isNullOrBlank()) {
+            val activeSpeaker = speaker?.takeIf { it.active }
+            // A second paired watch may still control the phone, but it must
+            // not steal the default recipient while another watch is the speaker.
+            if (activeSpeaker == null || activeSpeaker.acceptsWatchNode(sourceNodeId)) {
+                watchNode = sourceNodeId
+            }
+        }
         watchReachable = true
         ensureListening(context.applicationContext)
     }
@@ -687,9 +694,13 @@ class WearCommandService : WearableListenerService() {
         val command = path.substringAfterLast('/')
         val arg = event.data?.let { String(it, Charsets.UTF_8) }.orEmpty()
         val activeSpeaker = WearBridge.speaker?.takeIf { it.active }
-        if (activeSpeaker != null &&
-            (command == P.CMD_VOLUME || command == P.CMD_SPEAKER_STATUS) &&
-            !activeSpeaker.acceptsWatchNode(event.sourceNodeId)
+        if (command == P.CMD_SPEAKER_STATUS &&
+            (activeSpeaker == null || !activeSpeaker.acceptsWatchNode(event.sourceNodeId))
+        ) {
+            return
+        }
+        if (command == P.CMD_VOLUME &&
+            activeSpeaker != null && !activeSpeaker.acceptsWatchNode(event.sourceNodeId)
         ) {
             return
         }
@@ -904,7 +915,7 @@ internal class WatchSpeaker(
 
     override var sink: CastSink? = null
 
-    override var active = false
+    @Volatile override var active = false
         private set
 
     private class Status(
@@ -933,7 +944,7 @@ internal class WatchSpeaker(
     /** What the watch holds, the playing track first. */
     private var onWatch: List<String> = emptyList()
     /** The physical watch that owns this speaker session, fixed until stop. */
-    private var targetWatchNode: String? = null
+    @Volatile private var targetWatchNode: String? = null
 
     fun acceptsWatchNode(sourceNode: String?): Boolean =
         isSpeakerSessionOwner(active, targetWatchNode, sourceNode)

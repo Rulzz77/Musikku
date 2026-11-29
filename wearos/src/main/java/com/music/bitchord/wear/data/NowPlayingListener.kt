@@ -30,6 +30,16 @@ internal fun isSelectedNowPlayingEvent(
         eventHost == selectedNode &&
         eventPath == P.PATH_NOW_PLAYING
 
+/** Speaker control messages must come from the same phone as PhoneLink's state. */
+internal fun isSelectedPhoneSpeakerMessage(
+    selectedNode: String?,
+    sourceNode: String?,
+    eventPath: String?,
+): Boolean =
+    !selectedNode.isNullOrBlank() &&
+        sourceNode == selectedNode &&
+        eventPath?.startsWith(P.PATH_SPEAKER + "/") == true
+
 /**
  * Puts BitChord's own icon on the watch face while the phone plays.
  *
@@ -48,7 +58,13 @@ class NowPlayingListener : WearableListenerService() {
         val path = event.path ?: return
         when {
             path == P.PATH_WATCH_INFO_REQUEST -> SelfUpdate.publishInfo(this)
-            path.startsWith(P.PATH_SPEAKER + "/") -> Speaker.handle(this, path.substringAfterLast('/'), event.data)
+            path.startsWith(P.PATH_SPEAKER + "/") -> {
+                val selectedNode = getSharedPreferences(P.PREFS_PHONE_SELECTION, Context.MODE_PRIVATE)
+                    .getString(P.PREF_SELECTED_PHONE_NODE, null)
+                    ?: return
+                if (!isSelectedPhoneSpeakerMessage(selectedNode, event.sourceNodeId, path)) return
+                Speaker.handle(this, path.substringAfterLast('/'), event.data)
+            }
         }
     }
 

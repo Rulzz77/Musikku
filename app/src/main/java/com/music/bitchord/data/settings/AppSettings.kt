@@ -236,7 +236,9 @@ internal fun smbCredentialBindingChanged(
 ): Boolean {
     val oldAddress = com.music.bitchord.data.smb.SmbConfig.splitHostPort(oldHost.orEmpty())
     val newAddress = com.music.bitchord.data.smb.SmbConfig.splitHostPort(newHost.orEmpty())
-    return oldAddress != newAddress ||
+    // An empty/unconfigured host is never a safe place to retain credentials.
+    return oldAddress.first.isBlank() || newAddress.first.isBlank() ||
+        oldAddress != newAddress ||
         oldUsername.orEmpty().trim() != newUsername.orEmpty().trim()
 }
 
@@ -2251,8 +2253,17 @@ object AppSettings {
         prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, value).apply()
     }
 
+    private fun clearWebDavPasswordIfBindingChanges(newUrl: String, newUsername: String) {
+        if (!this::authStore.isInitialized) return
+        if (webDavCredentialBindingChanged(webdavUrl.value, webdavUsername.value, newUrl, newUsername)) {
+            authStore.webdavPassword = null
+            webdavPassword.value = ""
+        }
+    }
+
     fun setWebDavUrl(value: String) {
         val normalized = value.trim().trimEnd('/')
+        clearWebDavPasswordIfBindingChanges(normalized, webdavUsername.value)
         webdavUrl.value = normalized
         prefs.edit().putString(KEY_WEBDAV_URL, normalized).apply()
         publishWebDavAuth()
@@ -2260,6 +2271,7 @@ object AppSettings {
 
     fun setWebDavUsername(value: String) {
         val normalized = value.trim()
+        clearWebDavPasswordIfBindingChanges(webdavUrl.value, normalized)
         webdavUsername.value = normalized
         prefs.edit().putString(KEY_WEBDAV_USERNAME, normalized).apply()
         publishWebDavAuth()
@@ -2278,8 +2290,17 @@ object AppSettings {
         setWebDavPassword("")
     }
 
+    private fun clearSmbPasswordIfBindingChanges(newHost: String, newUsername: String) {
+        if (!this::authStore.isInitialized) return
+        if (smbCredentialBindingChanged(smbHost.value, smbUsername.value, newHost, newUsername)) {
+            authStore.smbPassword = null
+            smbPassword.value = ""
+        }
+    }
+
     fun setSmbHost(value: String) {
         val normalized = value.trim()
+        clearSmbPasswordIfBindingChanges(normalized, smbUsername.value)
         smbHost.value = normalized
         prefs.edit().putString(KEY_SMB_HOST, normalized).apply()
         publishSmbAuth()
@@ -2301,6 +2322,7 @@ object AppSettings {
 
     fun setSmbUsername(value: String) {
         val normalized = value.trim()
+        clearSmbPasswordIfBindingChanges(smbHost.value, normalized)
         smbUsername.value = normalized
         prefs.edit().putString(KEY_SMB_USERNAME, normalized).apply()
         publishSmbAuth()

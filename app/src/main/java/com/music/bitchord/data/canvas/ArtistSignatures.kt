@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -77,8 +78,29 @@ object ArtistSignatureRepository {
                 uri.port in -1..65535 &&
                 uri.query == null &&
                 uri.fragment == null &&
-                uri.normalize().rawPath == uri.rawPath
+                uri.normalize().rawPath == uri.rawPath &&
+                !hasTraversalPath(uri.rawPath)
         }.getOrDefault(false)
+    }
+
+    /**
+     * Reject dot-segment traversal even when it is percent-encoded. URI.normalize()
+     * preserves a leading "../" segment, and some HTTP servers decode nested
+     * percent escapes before resolving a path.
+     */
+    private fun hasTraversalPath(rawPath: String?): Boolean {
+        var path = rawPath.orEmpty()
+        repeat(8) {
+            val decoded = runCatching {
+                URLDecoder.decode(path.replace("+", "%2B"), Charsets.UTF_8.name())
+            }.getOrElse { return true }
+            if (decoded.split('/').any { it == "." || it == ".." }) return true
+            if (decoded == path) return false
+            path = decoded
+        }
+        // A deeply nested encoded dot still needs decoding by a downstream
+        // server to become a traversal segment, so fail closed after the bound.
+        return Regex("(?i)%(?:25)*(?:2e)").containsMatchIn(path)
     }
 
     /** Effective base, or null when the provider is off/unconfigured. */

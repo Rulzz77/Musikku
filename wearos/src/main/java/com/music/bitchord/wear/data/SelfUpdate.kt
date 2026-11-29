@@ -98,9 +98,11 @@ object SelfUpdate {
         // Play services writes the file in its own background process. The
         // listener's onInputClosed callback is the transfer completion signal;
         // don't block this service callback behind a short timeout on the Task.
-        Wearable.getChannelClient(app).receiveFile(channel, Uri.fromFile(file), false)
-            .addOnFailureListener { Log.w(TAG, "update receive failed", it) }
-            .addOnCanceledListener { Log.w(TAG, "update receive was cancelled") }
+        runCatching {
+            Wearable.getChannelClient(app).receiveFile(channel, Uri.fromFile(file), false)
+                .addOnFailureListener { Log.w(TAG, "update receive failed", it) }
+                .addOnCanceledListener { Log.w(TAG, "update receive was cancelled") }
+        }.onFailure { Log.w(TAG, "could not start update receive", it) }
     }
 
     /** The transfer [receive] started has ended; hand a complete file to the installer. */

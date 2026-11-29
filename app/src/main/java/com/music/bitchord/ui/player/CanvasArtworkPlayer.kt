@@ -878,11 +878,16 @@ private fun createRightEdgeFade(fraction: Float, bounds: IntSize): LinearGradien
         0f,
         width,
         0f,
-        intArrayOf(
-            android.graphics.Color.argb(255, 0, 0, 0),
-            android.graphics.Color.argb(0, 0, 0, 0),
-        ),
-        floatArrayOf(0f, 1f),
+        IntArray(FADE_CURVE_STOPS + 1) { i ->
+            val t = i / FADE_CURVE_STOPS.toFloat()
+            android.graphics.Color.argb(
+                (255f * (1f - smootherStep(t))).roundToInt(),
+                0,
+                0,
+                0,
+            )
+        },
+        FloatArray(FADE_CURVE_STOPS + 1) { i -> i / FADE_CURVE_STOPS.toFloat() },
         Shader.TileMode.CLAMP,
     )
 }

@@ -110,7 +110,19 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew --no-daemon --max-workers=2 :app:connectedDevDebugAndroidTest
+          script: |
+            set +e
+            ./gradlew --no-daemon --max-workers=2 :app:connectedDevDebugAndroidTest
+            test_status=$?
+
+            diagnostics_dir="$GITHUB_WORKSPACE/android-emulator-diagnostics"
+            mkdir -p "$diagnostics_dir"
+            adb logcat -b all -d -v threadtime > "$diagnostics_dir/logcat.txt" 2>&1 || true
+            adb shell dumpsys activity exit-info id.musikku.dev > "$diagnostics_dir/app-exit-info.txt" 2>&1 || true
+            adb shell dumpsys activity exit-info id.musikku.dev.test > "$diagnostics_dir/test-exit-info.txt" 2>&1 || true
+            adb devices -l > "$diagnostics_dir/adb-devices.txt" 2>&1 || true
+
+            exit "$test_status"
 
       - name: Upload instrumentation test reports
         if: always()
@@ -120,6 +132,7 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
+            android-emulator-diagnostics/
           if-no-files-found: ignore
 
   backend:

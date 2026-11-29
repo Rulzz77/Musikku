@@ -370,24 +370,38 @@ object WearBridge {
 
     @Volatile private var watchNode: String? = null
 
-    /** A message to the watch app, with whether it got there. */
+    /** A message to the currently selected watch, with whether it got there. */
     internal fun sendToWatch(context: Context, path: String, payload: ByteArray, result: (Boolean) -> Unit) {
         val app = context.applicationContext
         scope.launch {
+            // Pin this operation to one watch. Retrying against a different
+            // reachable watch would make the phone's active speaker state jump
+            // between two physical devices if the original watch disconnects.
+            val node = watchNode ?: runCatching {
+                val nodes = Tasks.await(
+                    Wearable.getCapabilityClient(app).getCapability(P.CAPABILITY_WATCH, CapabilityClient.FILTER_REACHABLE),
+                    5, TimeUnit.SECONDS,
+                ).nodes
+                onWatchNodes(nodes)
+                watchNode
+            }.getOrNull()
+            if (node == null) return@launch result(false)
+
             repeat(2) {
-                val node = watchNode ?: runCatching {
-                    Tasks.await(
-                        Wearable.getCapabilityClient(app).getCapability(P.CAPABILITY_WATCH, CapabilityClient.FILTER_REACHABLE),
-                        5, TimeUnit.SECONDS,
-                    ).nodes.let { nodes -> (nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull())?.id }
-                }.getOrNull()?.also { watchNode = it }
-                if (node != null) {
-                    val sent = runCatching {
-                        Tasks.await(Wearable.getMessageClient(app).sendMessage(node, path, payload), 10, TimeUnit.SECONDS)
-                    }.isSuccess
-                    if (sent) return@launch result(true)
-                }
-                watchNode = null
+                val sent = runCatching {
+                    Tasks.await(Wearable.getMessageClient(app).sendMessage(node, path, payload), 10, TimeUnit.SECONDS)
+                }.isSuccess
+                if (sent) return@launch result(true)
+            }
+
+            // Refresh the fallback for a *future* user action, not this one.
+            // The current speaker session must never migrate to another watch.
+            runCatching {
+                val nodes = Tasks.await(
+                    Wearable.getCapabilityClient(app).getCapability(P.CAPABILITY_WATCH, CapabilityClient.FILTER_REACHABLE),
+                    5, TimeUnit.SECONDS,
+                ).nodes
+                onWatchNodes(nodes)
             }
             result(false)
         }

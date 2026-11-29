@@ -289,6 +289,13 @@ service by hand — which is one screen:
 - **Start Command** `./server`
 - **Health check path** `/healthz`
 - **Instances** 1
+- **Environment variable** `JAM_TRUST_PROXY=true` (Render's Cloudflare edge supplies the trusted `CF-Connecting-IP` header).
+
+The rate limiters need the real visitor IP, not Render's shared proxy address.
+For Render, enable `JAM_TRUST_PROXY=true`; the server prefers the validated
+`CF-Connecting-IP` value. For another reverse proxy, enable this only when
+that proxy overwrites or sanitizes `X-Forwarded-For` so its first address is
+the actual client IP. Do not blindly trust an incoming client-supplied header.
 
 Then point the app at `https://<service>.onrender.com`, by adding this to
 `local.properties` at the repository root:
@@ -340,7 +347,7 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_WEBSOCKET_MAX_BYTES` | `16384` | Maximum incoming WebSocket message size. |
 | `JAM_CONNECTION_IDLE_MS` | `900000` | Close a WebSocket that sends no message for 15 minutes. |
 | `JAM_ALLOWED_ORIGINS` | *(none)* | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
-| `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
+| `JAM_TRUST_PROXY` | `false` | Trust `CF-Connecting-IP` first; otherwise use the first `X-Forwarded-For` value only when the reverse proxy overwrites/sanitizes that header. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |
 

@@ -384,7 +384,8 @@ object WearBridge {
         result: (Boolean) -> Unit,
     ) {
         val app = context.applicationContext
-        if (nodeId.isNullOrBlank()) {
+        val targetNode = nodeId?.takeIf { it.isNotBlank() }
+        if (targetNode == null) {
             result(false)
             return
         }
@@ -393,7 +394,7 @@ object WearBridge {
             // watch may be available, but it must explicitly start its own one.
             repeat(2) {
                 val sent = runCatching {
-                    Tasks.await(Wearable.getMessageClient(app).sendMessage(nodeId, path, payload), 10, TimeUnit.SECONDS)
+                    Tasks.await(Wearable.getMessageClient(app).sendMessage(targetNode, path, payload), 10, TimeUnit.SECONDS)
                 }.isSuccess
                 if (sent) return@launch result(true)
             }

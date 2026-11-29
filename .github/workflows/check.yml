@@ -82,12 +82,10 @@ jobs:
 
   android-instrumented:
     name: Android · emulator instrumentation
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
-    env:
-      # GitHub-hosted Linux runner has no KVM/hardware acceleration.
-      # Newer Android Emulator releases require explicit opt-in to TCG.
-      ANDROID_I_WANT_MY_TCG: "yes"
+    # Standard Linux runners do not expose KVM. The public repository can use
+    # the Intel macOS hosted runner with native Hypervisor.framework acceleration.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -104,14 +102,15 @@ jobs:
       - name: Run Android instrumentation tests on Pixel emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 30
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          cores: 2
-          ram-size: 2048M
-          heap-size: 256M
-          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          emulator-boot-timeout: 600
+          disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set +e

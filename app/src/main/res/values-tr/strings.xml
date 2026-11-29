@@ -799,6 +799,7 @@
     <string name="listen_together_invite_title">Arkadaşlarını partine davet et</string>
     <string name="listen_together_share_link">Bağlantıyı paylaş</string>
     <string name="listen_together_scan_qr">QR kodu tara</string>
+    <string name="listen_together_camera_permission_denied">Bir daveti taramak için kamera erişimi gerekir. Altı karakterli kodu manuel olarak da girebilirsin.</string>
     <string name="listen_together_scan_qr_subtitle">Arkadaşların katılmak için bunu tarasın.</string>
     <string name="listen_together_invite">Davet et</string>
     <string name="listen_together_host_only">Müziği yalnızca ben kontrol ederim</string>

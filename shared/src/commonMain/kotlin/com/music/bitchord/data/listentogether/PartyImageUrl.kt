@@ -103,7 +103,7 @@ private fun isSafePartyIpv6Host(host: String): Boolean {
         host.startsWith("fe80:") || host.startsWith("fe90:") ||
         host.startsWith("fea0:") || host.startsWith("feb0:") ||
         host.startsWith("fe8") || host.startsWith("fe9") ||
-        host.startsWith("fea") || host.startsWith("feb")
+        host.startsWith("fea") || host.startsWith("feb") || host.startsWith("fec")
     ) return false
     if (host.any { it !in '0'..'9' && it !in 'a'..'f' && it != ':' }) return false
     if (host.split(':').all { it.isEmpty() || it == "0" }) return false

@@ -107,4 +107,22 @@ do
   grep -q 'M30 39V74' "$file" || fail "The equalizer SVG mark is missing from $file."
 done
 
+# Keep the Wear OS Data Layer intent filters aligned with the shared protocol.
+# A mismatch here leaves background playback, speaker control, or APK updates
+# silently undelivered even though the Kotlin code and APK compile.
+wear_manifest="wearos/src/main/AndroidManifest.xml"
+wear_protocol="wearos/protocol/com/music/bitchord/wear/WearProtocol.kt"
+watch_installer="app/src/main/java/com/music/bitchord/wear/WatchInstaller.kt"
+phone_manifest="app/src/main/AndroidManifest.xml"
+
+grep -Fq 'const val PATH_NOW_PLAYING = "/bitchord/now_playing"' "$wear_protocol" || fail "Wear protocol now-playing path changed; update both manifest filters."
+grep -Fq 'android:path="/bitchord/now_playing"' "$wear_manifest" || fail "Wear OS now-playing listener filter does not match WearProtocol."
+grep -Fq 'android:pathPrefix="/bitchord/speaker"' "$wear_manifest" || fail "Wear OS speaker listener filter does not match WearProtocol."
+grep -Fq 'android:pathPrefix="/bitchord/watch"' "$wear_manifest" || fail "Wear OS watch-update message filter does not match WearProtocol."
+grep -Fq 'android:pathPrefix="/bitchord/watch/apk"' "$wear_manifest" || fail "Wear OS APK channel filter does not match WearProtocol."
+grep -Fq 'android:scheme="bitchord-wear"' "$wear_manifest" || fail "Wear OS update deep-link scheme does not match WatchInstaller."
+grep -Fq 'Uri.parse("bitchord-wear://${app.packageName}/update")' "$watch_installer" || fail "WatchInstaller update deep link changed; update the Wear OS intent filter."
+grep -Fq 'android:pathPrefix="/bitchord/command"' "$phone_manifest" || fail "Phone command listener filter does not match WearProtocol."
+grep -Fq 'android:pathPrefix="/bitchord/stream"' "$phone_manifest" || fail "Phone stream listener filter does not match WearProtocol."
+
 echo "MusikKu branding and icon audit passed."

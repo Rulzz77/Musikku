@@ -80,6 +80,8 @@ var nonPublicIPv4Ranges = []netip.Prefix{
 	netip.MustParsePrefix("203.0.113.0/24"),
 }
 
+var publicIPv6Range = netip.MustParsePrefix("2000::/3")
+
 var nonPublicIPv6Ranges = []netip.Prefix{
 	netip.MustParsePrefix("2001:0::/32"),
 	netip.MustParsePrefix("2001:2::/48"),
@@ -134,6 +136,12 @@ func IsSafeRemoteHTTPURL(raw string) bool {
 				}
 			}
 		} else {
+			// IsGlobalUnicast also includes some reserved IPv6 space. Remote
+			// images are intentionally restricted to 2000::/3 before the
+			// narrower transition/documentation exclusions below.
+			if !publicIPv6Range.Contains(addr) {
+				return false
+			}
 			for _, prefix := range nonPublicIPv6Ranges {
 				if prefix.Contains(addr) {
 					return false

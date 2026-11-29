@@ -813,7 +813,7 @@ internal fun CircleGlyph(
                 Text(
                     text = repeatLabel,
                     color = tint,
-                    fontSize = 13.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { this.contentDescription = contentDescription },
                 )

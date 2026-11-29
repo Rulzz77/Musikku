@@ -2395,6 +2395,10 @@ fun NowPlayingScreen(
     // keeps the regular player lyrics layout unchanged.
     if (lyricsFullscreenVisible) {
         PlayerFullscreenDialog(onDismissRequest = exitLyricsFullscreen) {
+            // Fullscreen lyrics owns a separate Dialog window. Apply the same
+            // player preference to that window as well as the portrait host.
+            StatusBarIcons(dark = false)
+            HideStatusBar(hideStatusBar)
             Box(
                 modifier = Modifier
                     .fillMaxSize()

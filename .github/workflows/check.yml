@@ -46,7 +46,7 @@ jobs:
       - run: chmod +x gradlew
 
       - name: Tests
-        run: ./gradlew :shared:jvmTest testDevDebugUnitTest :wearos:testDevDebugUnitTest
+        run: ./gradlew :shared:jvmTest testDevDebugUnitTest
 
       # APK splitting packages several ABI outputs in parallel. The default
       # worker count plus a 4 GiB heap can exhaust the runner while packaging;
@@ -63,26 +63,14 @@ jobs:
           name: musikku-dev-debug
           path: app/build/outputs/apk/dev/debug/*.apk
 
-      # Debug APKs do not exercise R8. The benchmark variant uses the same
-      # shrinking/resource optimisation as release but remains signed with the
-      # debug key. ProdRelease also builds and bundles the matching Wear APK.
+      # Debug APKs do not exercise R8. Build benchmark and production phone
+      # variants too, so shrinking/resource optimisation is tested before release.
       - name: Build R8 and production release variants
         run: >-
           ./gradlew --no-daemon --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleDevBenchmark :app:assembleProdRelease
 
-      - name: Build the Wear OS dev APK
-        run: >-
-          ./gradlew --no-daemon --max-workers=2
-          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :wearos:assembleDevDebug
-
-      - name: Upload the Wear OS dev APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: musikku-wear-dev-debug
-          path: wearos/build/outputs/apk/dev/debug/*.apk
 
       - name: Upload test reports
         if: failure()

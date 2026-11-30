@@ -21,6 +21,9 @@
     <string name="settings">Settings</string>
     <string name="search">Search</string>
     <string name="clear_search">Clear search</string>
+    <string name="voice_search">Voice search</string>
+    <string name="voice_search_prompt">Say an artist, song, or album</string>
+    <string name="voice_search_unavailable">Voice search is not available on this device</string>
     <string name="library">Library</string>
     <string name="home">Home</string>
     <string name="play">Play</string>

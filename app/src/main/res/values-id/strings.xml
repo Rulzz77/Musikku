@@ -250,6 +250,7 @@
     <string name="system">Sistem</string>
     <string name="light">Terang</string>
     <string name="dark">Gelap</string>
+    <string name="theme_pink">Merah muda</string>
     <string name="full_screen_cover_art_subtitle">Membuat sampul memenuhi tepi pemutar alih-alih berbentuk persegi</string>
     <string name="full_screen_detail_cover">Sampul album/playlist layar penuh</string>
     <string name="full_screen_detail_cover_subtitle">Membuat sampul album dan playlist memenuhi tepi halaman alih-alih berbingkai</string>

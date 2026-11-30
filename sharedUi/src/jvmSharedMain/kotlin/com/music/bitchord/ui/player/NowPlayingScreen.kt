@@ -417,6 +417,9 @@ private fun FullscreenCanvasTopAmbientHaze(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
+                // Let the colour veil disappear downwards and into the same
+                // right-edge blend as the Canvas texture beneath it. Masking
+                // both axes keeps the clipped blur from drawing its own seam.
                 drawRect(
                     brush = Brush.verticalGradient(
                         colorStops = arrayOf(
@@ -424,6 +427,17 @@ private fun FullscreenCanvasTopAmbientHaze(
                             0.62f to Color.White.copy(alpha = 0.72f),
                             1f to Color.Transparent,
                         ),
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
+                            val t = i / FADE_CURVE_STOPS.toFloat()
+                            (1f - FULLSCREEN_CANVAS_EDGE_FADE_FRACTION +
+                                FULLSCREEN_CANVAS_EDGE_FADE_FRACTION * t) to
+                                Color.White.copy(alpha = 1f - smootherStep(t))
+                        },
                     ),
                     blendMode = BlendMode.DstIn,
                 )

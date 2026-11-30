@@ -39,6 +39,6 @@
 
 **MusikKu** is an independent Android music player for discovering online music, playing audio from your device, and keeping a personal music library organised.
 
-The app is built with **Kotlin and Jetpack Compose**. The current source version is `0.2.15` (`versionCode 117`).
+The app is built with **Kotlin and Jetpack Compose**. The current source version is `0.2.16` (`versionCode 118`).
 
 > MusikKu is an independent project. It is not an official YouTube Music, YouTube, Google, or Spotify application, and it is not affiliated with or endorsed by those services.

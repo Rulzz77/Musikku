@@ -110,11 +110,13 @@ class LocalizationTest {
     }
 
     @Test
-    fun supportedLanguages_containsVietnamese() {
-        val viLanguage = SUPPORTED_LANGUAGES.firstOrNull { it.tag == "vi" }
-        assertNotNull("Vietnamese language must be in SUPPORTED_LANGUAGES", viLanguage)
-        assertEquals(R.string.vietnamese, viLanguage?.nameRes)
-        assertEquals(R.string.vietnamese, languageDisplayNameRes("vi"))
+    fun supportedLanguages_containsOnlyEnglishAndIndonesian() {
+        assertEquals(listOf("en", "id"), SUPPORTED_LANGUAGES.map { it.tag })
+        assertEquals(R.string.english, languageDisplayNameRes("en"))
+        assertEquals(R.string.indonesian, languageDisplayNameRes("id"))
+        assertEquals(R.string.indonesian, languageDisplayNameRes("in"))
+        // Previously supported locales now resolve to the English fallback.
+        assertEquals(R.string.english, languageDisplayNameRes("vi"))
     }
 
     @Test
@@ -140,13 +142,6 @@ class LocalizationTest {
             if (name != null) configuredLocales.add(name)
         }
 
-        assertTrue("locales_config.xml must include 'vi'", configuredLocales.contains("vi"))
-
-        for (lang in SUPPORTED_LANGUAGES) {
-            assertTrue(
-                "locales_config.xml must include '${lang.tag}'",
-                configuredLocales.contains(lang.tag),
-            )
-        }
+        assertEquals(SUPPORTED_LANGUAGES.map { it.tag }, configuredLocales)
     }
 }

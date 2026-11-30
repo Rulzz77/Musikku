@@ -62,6 +62,8 @@ fun SearchField(
     /** What the empty field says it is for — the one part that changes per screen. */
     placeholder: String = stringResource(Res.string.search_hint),
     modifier: Modifier = Modifier,
+    /** Optional trailing action, used by the phone search field for voice input. */
+    voiceAction: (@Composable () -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -132,6 +134,7 @@ fun SearchField(
                     .focusRequester(focusRequester),
             )
         }
+        voiceAction?.invoke()
         // Emptying the field is also how the recent searches are got back to,
         // so it needs to be one tap rather than a held backspace.
         if (query.isNotEmpty()) {

@@ -20,6 +20,9 @@
     <string name="settings">Pengaturan</string>
     <string name="search">Cari</string>
     <string name="clear_search">Hapus pencarian</string>
+    <string name="voice_search">Telusuri dengan suara</string>
+    <string name="voice_search_prompt">Ucapkan nama artis, lagu, atau album</string>
+    <string name="voice_search_unavailable">Pencarian suara tidak tersedia di perangkat ini</string>
     <string name="library">Perpustakaan</string>
     <string name="home">Beranda</string>
     <string name="play">Putar</string>

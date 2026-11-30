@@ -346,7 +346,7 @@ private const val FULLSCREEN_AMBIENT_DRIFT_MS = 22_000
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
-private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
+private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.24f
 
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(
@@ -380,18 +380,23 @@ private fun FullscreenLyricsAmbientBackdrop(
         seed = null,
         clipKey = trackKey,
     )
-    ArtworkMeshBackdrop(
-        mesh = mesh,
-        modifier = modifier.graphicsLayer {
-            scaleX = 1.20f
-            scaleY = 1.20f
-            val phase = drift.value
-            translationX = kotlin.math.sin(phase) * size.width * 0.036f
-            translationY = kotlin.math.cos(phase * 0.86f) * size.height * 0.032f
-            rotationZ = kotlin.math.sin(phase * 0.53f) * 1.15f
-        },
-        fallback = Color(0xFF17141D),
-    )
+    // Keep the moving colour field behind the video subdued. The actual
+    // Canvas pane is drawn later in the dialog and stays crisp above this layer.
+    Box(modifier = modifier.background(Color(0xFF111018))) {
+        ArtworkMeshBackdrop(
+            mesh = mesh,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = 0.78f
+                scaleX = 1.12f
+                scaleY = 1.12f
+                val phase = drift.value
+                translationX = kotlin.math.sin(phase) * size.width * 0.024f
+                translationY = kotlin.math.cos(phase * 0.86f) * size.height * 0.020f
+                rotationZ = kotlin.math.sin(phase * 0.53f) * 0.70f
+            },
+            fallback = Color(0xFF17141D),
+        )
+    }
 }
 
 /** The configurable backdrop used only by the dedicated fullscreen lyrics reader. */

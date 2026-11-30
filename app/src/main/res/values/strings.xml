@@ -21,6 +21,9 @@
     <string name="settings">Settings</string>
     <string name="search">Search</string>
     <string name="clear_search">Clear search</string>
+    <string name="voice_search">Voice search</string>
+    <string name="voice_search_prompt">Say an artist, song, or album</string>
+    <string name="voice_search_unavailable">Voice search is not available on this device</string>
     <string name="library">Library</string>
     <string name="home">Home</string>
     <string name="play">Play</string>
@@ -254,7 +257,7 @@
     <string name="cancel_all">Cancel all</string>
     <string name="language">Language</string>
     <string name="app_language">App language</string>
-    <string name="app_language_description">Choose the language used by MusikKu.</string>
+    <string name="app_language_description">Choose English or Indonesian for MusikKu.</string>
     <!-- Hidden tester-code field: tap the App language title 10 times. Not translated: testers only. -->
     <string name="tester_code_title" translatable="false">Tester code</string>
     <string name="tester_code_message" translatable="false">For MusikKu testers. Lets addon verification work on this phone with an unlocked bootloader.</string>
@@ -447,6 +450,7 @@
     <string name="system">System</string>
     <string name="light">Light</string>
     <string name="dark">Dark</string>
+    <string name="theme_pink">Pink</string>
     <string name="full_screen_cover_art_subtitle">Runs the cover to the edges of the player instead of a square sleeve</string>
     <string name="full_screen_detail_cover">Full-screen album/playlist cover</string>
     <string name="full_screen_detail_cover_subtitle">Runs album and playlist covers to the edges of the page instead of a framed sleeve</string>

@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.ui.components.SUPPORTED_LANGUAGES
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +65,11 @@ class LocaleStringsTest(private val tag: String) {
             "zh-TW" -> "zh-rTW"
             else -> tag
         }
+    }
+
+    @Test
+    fun onlyEnglishAndIndonesianAreOffered() {
+        assertEquals(listOf("en", "id"), SUPPORTED_LANGUAGES.map { it.tag })
     }
 
     @Test

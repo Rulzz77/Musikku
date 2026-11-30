@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.settings.AppFont
+import com.music.bitchord.data.settings.ThemeMode
 
 // Apple Music's signature red. No longer the primary accent, but kept for the
 // spots (Replay's rank badge) that want that specific red regardless of theme.
@@ -76,6 +77,42 @@ private val LightColors = lightColorScheme(
     inverseOnSurface = Color(0xFFF0F1F8),
     inversePrimary = Color(0xFFC4B8FF),
 )
+
+/** A softer rose palette with the same deep surfaces as the standard dark theme. */
+private val PinkColors = darkColorScheme(
+    primary = Color(0xFFFF83B5),
+    onPrimary = Color(0xFF4B102A),
+    primaryContainer = Color(0xFF6B2C47),
+    onPrimaryContainer = Color(0xFFFFD9E7),
+    secondary = Color(0xFFE7B3C9),
+    onSecondary = Color(0xFF3D1D2B),
+    secondaryContainer = Color(0xFF563344),
+    onSecondaryContainer = Color(0xFFFFD9E7),
+    tertiary = Color(0xFFD8B5FF),
+    onTertiary = Color(0xFF35134E),
+    tertiaryContainer = Color(0xFF50316B),
+    onTertiaryContainer = Color(0xFFF0DCFF),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    background = Color(0xFF130B11),
+    onBackground = Color(0xFFFFF0F5),
+    surface = Color(0xFF1C121A),
+    onSurface = Color(0xFFFFF0F5),
+    surfaceVariant = Color(0xFF34232F),
+    onSurfaceVariant = Color(0xFFD7B8C8),
+    outline = Color(0xFF805B70),
+    outlineVariant = Color(0xFF513A48),
+    inverseSurface = Color(0xFFF3E5EC),
+    inverseOnSurface = Color(0xFF33242D),
+    inversePrimary = Color(0xFF9D315D),
+)
+
+/** Pink is a dark appearance; System follows Android while Light and Dark are explicit. */
+internal fun resolveDarkTheme(mode: ThemeMode, systemDarkTheme: Boolean): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> systemDarkTheme
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK, ThemeMode.PINK -> true
+}
 
 /**
  * Use the Android system sans-serif family instead of bundling Apple's SF Pro.
@@ -146,10 +183,15 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
 fun BitChordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     font: AppFont = AppFont.DEFAULT,
+    pinkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = when {
+            pinkTheme -> PinkColors
+            darkTheme -> DarkColors
+            else -> LightColors
+        },
         typography = when (font) {
             AppFont.DEFAULT -> BitChordTypography
             AppFont.LEGACY -> LegacyTypography

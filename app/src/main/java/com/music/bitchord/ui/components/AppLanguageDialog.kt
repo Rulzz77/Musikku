@@ -49,35 +49,16 @@ import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import java.util.Locale
 
-/** Language tag paired with its display-name string.
- *
- * Tags carry a region (`zh-CN` / `zh-TW`, not bare `zh-Hans` / `zh-Hant`):
- * Android Views understand script qualifiers (`values-b+zh+Hant`) but the
- * shared Compose resources only match language + region, so a region-less
- * script tag shows Traditional in Settings and Simplified on the player.
- * [LocaleTags.normalizeAppTag] maps both forms to the same script downstream.
- */
+/** Language tag paired with the display name shown in the app-language picker. */
 data class AppLanguage(val tag: String, val nameRes: Int)
 
+/**
+ * Only languages with complete, maintained translations across Android and
+ * shared UI resources are offered here.
+ */
 val SUPPORTED_LANGUAGES = listOf(
     AppLanguage("en", R.string.english),
-    AppLanguage("es", R.string.spanish),
-    AppLanguage("fr", R.string.french),
-    AppLanguage("de", R.string.german),
-    AppLanguage("pl", R.string.polish),
-    AppLanguage("pt", R.string.portuguese),
     AppLanguage("id", R.string.indonesian),
-    AppLanguage("hi", R.string.hindi),
-    AppLanguage("ja", R.string.japanese),
-    AppLanguage("ru", R.string.russian),
-    AppLanguage("zh-CN", R.string.chinese_simplified),
-    AppLanguage("zh-TW", R.string.chinese_traditional),
-    AppLanguage("he", R.string.hebrew),
-    AppLanguage("it", R.string.italian),
-    AppLanguage("tr", R.string.turkish),
-    AppLanguage("th", R.string.thai),
-    AppLanguage("vi", R.string.vietnamese),
-    AppLanguage("ko", R.string.korean),
 )
 
 fun languageDisplayNameRes(languageTag: String): Int {
@@ -123,11 +104,17 @@ fun AppLanguageDialog(
     }
 
     val shape = RoundedCornerShape(ALERT_CORNER)
-    // Full script tag (zh-Hant / zh-Hans preserved); legacy bare "zh" reads as Simplified.
-    val currentLanguage = com.music.bitchord.data.LocaleTags.normalizeAppTag(
+    // Older installs may still have a locale selected from the previous
+    // language list. Those catalogs now fall back to English, so show English
+    // as selected until the user chooses one of the maintained languages.
+    val requestedLanguage = com.music.bitchord.data.LocaleTags.normalizeAppTag(
         AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
             ?: Locale.getDefault().toLanguageTag(),
     )
+    val currentLanguage = SUPPORTED_LANGUAGES
+        .firstOrNull { com.music.bitchord.data.LocaleTags.normalizeAppTag(it.tag) == requestedLanguage }
+        ?.let { com.music.bitchord.data.LocaleTags.normalizeAppTag(it.tag) }
+        ?: "en"
 
     Box(
         modifier = modifier
@@ -199,9 +186,8 @@ fun AppLanguageDialog(
             }
 
             // Capped and scrolled rather than laid out at full height, same as
-            // [TranslationLanguageDialog] — sixteen rows is short enough not
-            // to need that dialog's filter field, but still taller than the
-            // card should get to stay centred on a phone.
+            // [TranslationLanguageDialog]. The two maintained choices fit
+            // comfortably without a separate filter field.
             LazyColumn(modifier = Modifier.heightIn(max = LANGUAGE_LIST_MAX_HEIGHT)) {
                 items(SUPPORTED_LANGUAGES, key = { it.tag }) { language ->
                     AlertRule()

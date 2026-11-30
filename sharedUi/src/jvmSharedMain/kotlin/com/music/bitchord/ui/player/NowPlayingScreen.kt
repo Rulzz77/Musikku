@@ -347,7 +347,9 @@ private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
-private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.24f
+private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.34f
+/** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
+private const val FULLSCREEN_CANVAS_TOP_EDGE_FADE_FRACTION = 0.18f
 /** A small moving colour veil over the top edge of the fullscreen Canvas pane. */
 private const val FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT = 0.22f
 private const val FULLSCREEN_CANVAS_TOP_HAZE_ALPHA = 0.22f
@@ -415,6 +417,9 @@ private fun FullscreenCanvasTopAmbientHaze(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
+                // Let the colour veil disappear downwards and into the same
+                // right-edge blend as the Canvas texture beneath it. Masking
+                // both axes keeps the clipped blur from drawing its own seam.
                 drawRect(
                     brush = Brush.verticalGradient(
                         colorStops = arrayOf(
@@ -422,6 +427,17 @@ private fun FullscreenCanvasTopAmbientHaze(
                             0.62f to Color.White.copy(alpha = 0.72f),
                             1f to Color.Transparent,
                         ),
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
+                            val t = i / FADE_CURVE_STOPS.toFloat()
+                            (1f - FULLSCREEN_CANVAS_EDGE_FADE_FRACTION +
+                                FULLSCREEN_CANVAS_EDGE_FADE_FRACTION * t) to
+                                Color.White.copy(alpha = 1f - smootherStep(t))
+                        },
                     ),
                     blendMode = BlendMode.DstIn,
                 )
@@ -2525,6 +2541,11 @@ fun NowPlayingScreen(
                                 refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                 frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                 rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,
+                                topEdgeFade = if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {
+                                    FULLSCREEN_CANVAS_TOP_EDGE_FADE_FRACTION
+                                } else {
+                                    0f
+                                },
                                 nowPlaying = true,
                             )
                             if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {

@@ -429,6 +429,8 @@ class CanvasVideoSpec(
     val bottomFadeEndPx: Float?,
     /** Share of the right edge that dissolves into the player's backdrop. */
     val rightEdgeFade: Float,
+    /** Share of the top edge that dissolves into the player's ambient backdrop. */
+    val topEdgeFade: Float,
     val pausedForTransition: Boolean,
     val resumeDelayMs: Long,
     val startPositionMs: Long,
@@ -482,6 +484,8 @@ fun CanvasArtworkPlayer(
     bottomFadeEndPx: Float? = null,
     /** Fraction of the clip width dissolved into the artwork backdrop at its right edge. */
     rightEdgeFade: Float = 0f,
+    /** Fraction of the clip height softly dissolved from its top edge. */
+    topEdgeFade: Float = 0f,
     pausedForTransition: Boolean = false,
     /** How long the clip holds still after [pausedForTransition] lifts before it plays on. */
     resumeDelayMs: Long = 0L,
@@ -518,6 +522,7 @@ fun CanvasArtworkPlayer(
             bottomFade = bottomFade,
             bottomFadeEndPx = bottomFadeEndPx,
             rightEdgeFade = rightEdgeFade,
+            topEdgeFade = topEdgeFade,
             pausedForTransition = pausedForTransition,
             resumeDelayMs = resumeDelayMs,
             startPositionMs = startPositionMs,

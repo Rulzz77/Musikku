@@ -353,6 +353,8 @@ private const val FULLSCREEN_CANVAS_TOP_EDGE_FADE_FRACTION = 0.18f
 /** A small moving colour veil over the top edge of the fullscreen Canvas pane. */
 private const val FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT = 0.22f
 private const val FULLSCREEN_CANVAS_TOP_HAZE_ALPHA = 0.22f
+/** Ambient meshes need only a faint text scrim; keep the sampled artwork colours bright. */
+private const val FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH = 0.20f
 private const val FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP = 24f
 
 @Composable
@@ -378,11 +380,11 @@ private fun FullscreenLyricsAmbientBackdrop(
 
     // The palette follows the artwork, while this independent slow drift makes
     // the ambient light travel across it rather than simply changing with frames.
-    Box(modifier = modifier.background(Color(0xFF111018))) {
+    Box(modifier = modifier.background(Color(0xFF25212D))) {
         ArtworkMeshBackdrop(
             mesh = mesh,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = 0.80f
+                alpha = 0.88f
                 scaleX = 1.20f
                 scaleY = 1.18f
                 val phase = ambientDrift.value
@@ -394,7 +396,8 @@ private fun FullscreenLyricsAmbientBackdrop(
                         kotlin.math.sin(phase * 0.31f) * size.height * 0.014f
                 rotationZ = kotlin.math.sin(phase * 0.39f) * 1.10f
             },
-            fallback = Color(0xFF17141D),
+            fallback = Color(0xFF2A2532),
+            scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
         )
     }
 }
@@ -460,6 +463,7 @@ private fun FullscreenCanvasTopAmbientHaze(
                 }
                 .blur(FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP.dp),
             fallback = Color.Transparent,
+            scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
         )
     }
 }

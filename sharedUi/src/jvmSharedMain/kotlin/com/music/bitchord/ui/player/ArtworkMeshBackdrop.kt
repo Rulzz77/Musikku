@@ -412,8 +412,10 @@ fun ArtworkMeshBackdrop(
     seam: () -> Dp = { 0.dp },
     /** What the surface is before any artwork has been read. */
     fallback: Color = FallbackBackdrop,
+    /** Reduces the default dark text scrim for ambient surfaces that should show more artwork colour. */
+    scrimStrength: Float = 1f,
 ) {
-    ArtworkMeshBackdrop(mesh, modifier, seam, fallback, mix = null)
+    ArtworkMeshBackdrop(mesh, modifier, seam, fallback, mix = null, scrimStrength = scrimStrength)
 }
 
 @Composable
@@ -421,6 +423,7 @@ internal fun ArtworkMeshBackdrop(
     mesh: ArtworkMesh?, modifier: Modifier, seam: () -> Dp, fallback: Color = FallbackBackdrop,
     mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean = false,
     directSelection: Pair<Long, QueueEntryIdentity>? = null, directStill: Boolean = false,
+    scrimStrength: Float = 1f,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
@@ -505,11 +508,12 @@ internal fun ArtworkMeshBackdrop(
         // more. The old backdrop needed a heavier one because it lightened
         // every colour it drew to a fixed band; these are the sleeve's own,
         // and a sleeve that ends dark should leave a dark screen.
+        val scrim = scrimStrength.coerceIn(0f, 1f)
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = 0.06f),
-                    Color.Black.copy(alpha = 0.30f),
+                    Color.Black.copy(alpha = 0.06f * scrim),
+                    Color.Black.copy(alpha = 0.30f * scrim),
                 ),
             ),
         )

@@ -411,6 +411,7 @@ private fun FullscreenLyricsAmbientBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
     ambientDrift: Animatable<Float, AnimationVector1D>,
+    hasCanvas: Boolean,
     onMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -429,17 +430,22 @@ private fun FullscreenLyricsAmbientBackdrop(
     // The moving mesh ends at the lyric-column boundary. A softly animated,
     // single colour sampled from the same mesh keeps the lyric side from falling
     // back to an almost-black slab, without putting moving blur behind the words.
-    val targetSurfaceColor = remember(mesh) { fullscreenAmbientLyricsSurfaceColor(mesh) }
+    // The artwork tint and central lyric glow are a Canvas-only treatment.
+    // Without a motion Canvas, preserve the normal dynamic-cover backdrop.
+    val targetSurfaceColor = remember(mesh, hasCanvas) {
+        if (hasCanvas) fullscreenAmbientLyricsSurfaceColor(mesh) else Color(0xFF25212D)
+    }
     val surfaceColor by animateColorAsState(
         targetValue = targetSurfaceColor,
         animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
         label = "fullscreenLyricsAmbientSurface",
     )
     Box(modifier = modifier.background(surfaceColor)) {
-        // A restrained, soft-focus colour glow sits behind the lyric column,
-        // centred around the currently read line. It samples the artwork tint
-        // but never blurs or dims the lyric glyphs themselves.
-        Box(
+        if (hasCanvas) {
+            // A restrained, soft-focus colour glow sits behind the lyric column,
+            // centred around the currently read line. It samples the artwork tint
+            // but never blurs or dims the lyric glyphs themselves.
+            Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
@@ -467,7 +473,8 @@ private fun FullscreenLyricsAmbientBackdrop(
                         size = Size(lyricWidth, size.height),
                     )
                 },
-        )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -578,6 +585,7 @@ private fun LyricsViewBackdrop(
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
     ambientDrift: Animatable<Float, AnimationVector1D>,
+    hasCanvas: Boolean,
     onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -591,6 +599,7 @@ private fun LyricsViewBackdrop(
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
                 ambientDrift = ambientDrift,
+                hasCanvas = hasCanvas,
                 onMeshAvailable = onAmbientMeshAvailable,
                 modifier = modifier,
             )
@@ -2601,6 +2610,7 @@ fun NowPlayingScreen(
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
                     ambientDrift = fullscreenAmbientDrift,
+                    hasCanvas = canvas != null,
                     onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )

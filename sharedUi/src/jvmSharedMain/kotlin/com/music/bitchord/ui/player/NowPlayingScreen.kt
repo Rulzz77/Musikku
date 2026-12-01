@@ -357,7 +357,7 @@ private const val FULLSCREEN_CANVAS_TOP_HAZE_ALPHA = 0.22f
 private const val FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH = 0.20f
 /** Fade the moving ambient mesh out before the first lyric text begins. */
 private const val FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION = 0.34f
-private const val FULLSCREEN_AMBIENT_LYRICS_FADE_END_FRACTION = 0.47f
+private const val FULLSCREEN_AMBIENT_LYRICS_FADE_END_FRACTION = 0.46f
 private val FULLSCREEN_AMBIENT_LYRICS_FADE_MASK = Brush.horizontalGradient(
     colorStops = arrayOf(
         0f to Color.White,
@@ -393,19 +393,10 @@ private fun FullscreenLyricsAmbientBackdrop(
     )
     SideEffect { onMeshAvailable(mesh) }
 
-    // The artwork-derived mesh belongs to the left artwork pane. Let it
-    // dissolve out before the lyric column starts, rather than carrying the
-    // moving blur underneath the words. The lyric side keeps a calm dark
-    // colour field, with no visible panel edge or rectangular mask.
-    Box(
-        modifier = modifier.background(
-            Brush.horizontalGradient(
-                0f to Color(0xFF25212D),
-                0.46f to Color(0xFF1C1C29),
-                1f to Color(0xFF151923),
-            ),
-        ),
-    ) {
+    // Keep the original fullscreen ambient surface. Only the artwork-derived
+    // mesh is faded; the blur reaches zero opacity exactly at the 46% split
+    // where the lyric column begins, leaving the lyrics side on the same calm base.
+    Box(modifier = modifier.background(Color(0xFF25212D))) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

@@ -53,6 +53,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -346,8 +348,8 @@ private val PortraitClipScrim = Brush.verticalGradient(
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
 /** Let each colour-mesh transition finish before the next Canvas sample arrives. */
-private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
-private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
+private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 250L
+private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 80
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
 private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.34f
 /** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
@@ -427,6 +429,22 @@ private fun FullscreenLyricsAmbientBackdrop(
     )
     SideEffect { onMeshAvailable(mesh) }
 
+    // Follow the actual moving Canvas, not a single palette average. The frame
+    // is reduced and blurred off the UI thread, and temporally blended with the
+    // previous one so colour changes flow instead of stepping or flashing.
+    var canvasAmbientBlur by remember(trackKey, hasCanvas) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(canvasFrame, hasCanvas) {
+        if (!hasCanvas) {
+            canvasAmbientBlur = null
+            return@LaunchedEffect
+        }
+        val frame = canvasFrame ?: return@LaunchedEffect
+        val previous = canvasAmbientBlur
+        canvasAmbientBlur = withContext(Dispatchers.Default) {
+            frame.toCanvasAmbientBlur(previous)
+        }
+    }
+
     // The moving mesh ends at the lyric-column boundary. A softly animated,
     // single colour sampled from the same mesh keeps the lyric side from falling
     // back to an almost-black slab, without putting moving blur behind the words.
@@ -441,38 +459,52 @@ private fun FullscreenLyricsAmbientBackdrop(
         label = "fullscreenLyricsAmbientSurface",
     )
     Box(modifier = modifier.background(surfaceColor)) {
-        if (hasCanvas) {
-            // A restrained, soft-focus colour glow sits behind the lyric column,
-            // centred around the currently read line. It samples the artwork tint
-            // but never blurs or dims the lyric glyphs themselves.
-            Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    val lyricStart = size.width * 0.46f
-                    val lyricWidth = size.width - lyricStart
-                    val phase = ambientDrift.value
-                    val glowCenter = Offset(
-                        x = lyricStart + lyricWidth * (0.52f + kotlin.math.sin(phase * 0.19f) * 0.025f),
-                        y = size.height * (0.49f + kotlin.math.cos(phase * 0.17f) * 0.035f),
-                    )
-                    val glowCore = surfaceColor.copy(alpha = 0.26f)
-                    val glowBrush = Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0f to glowCore,
-                            0.42f to glowCore.copy(alpha = 0.16f),
-                            0.78f to glowCore.copy(alpha = 0.045f),
-                            1f to Color.Transparent,
-                        ),
-                        center = glowCenter,
-                        radius = maxOf(size.height * 0.78f, lyricWidth * 0.56f),
-                    )
-                    drawRect(
-                        brush = glowBrush,
-                        topLeft = Offset(lyricStart, 0f),
-                        size = Size(lyricWidth, size.height),
-                    )
-                },
+        if (hasCanvas && canvasAmbientBlur != null) {
+            // The real Canvas frame is shown only as a soft ambient field behind
+            // the lyrics. The left Canvas view remains its original, crisp video.
+            // Horizontal and radial masks keep the effect strongest near the
+            // middle of the lyric column and feather it out before the edges.
+            Image(
+                bitmap = canvasAmbientBlur!!,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = 0.72f
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.46f to Color.Transparent,
+                                    0.58f to Color.White,
+                                    1f to Color.White,
+                                ),
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                        val phase = ambientDrift.value
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.White,
+                                    0.52f to Color.White.copy(alpha = 0.88f),
+                                    0.82f to Color.White.copy(alpha = 0.34f),
+                                    1f to Color.Transparent,
+                                ),
+                                center = Offset(
+                                    x = size.width * (0.73f + kotlin.math.sin(phase * 0.17f) * 0.012f),
+                                    y = size.height * (0.50f + kotlin.math.cos(phase * 0.13f) * 0.025f),
+                                ),
+                                radius = maxOf(size.height * 0.72f, size.width * 0.38f),
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
             )
         }
         Box(

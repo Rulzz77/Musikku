@@ -355,6 +355,21 @@ private const val FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT = 0.22f
 private const val FULLSCREEN_CANVAS_TOP_HAZE_ALPHA = 0.22f
 /** Ambient meshes need only a faint text scrim; keep the sampled artwork colours bright. */
 private const val FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH = 0.20f
+/** Fade the moving ambient mesh out before the first lyric text begins. */
+private const val FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION = 0.34f
+private const val FULLSCREEN_AMBIENT_LYRICS_FADE_END_FRACTION = 0.47f
+private val FULLSCREEN_AMBIENT_LYRICS_FADE_MASK = Brush.horizontalGradient(
+    colorStops = arrayOf(
+        0f to Color.White,
+        FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION to Color.White,
+    ) + Array(FADE_CURVE_STOPS) { index ->
+        val progress = (index + 1) / FADE_CURVE_STOPS.toFloat()
+        val x = FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION +
+            (FULLSCREEN_AMBIENT_LYRICS_FADE_END_FRACTION -
+                FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION) * progress
+        x to Color.White.copy(alpha = 1f - smootherStep(progress))
+    },
+)
 private const val FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP = 24f
 
 @Composable
@@ -378,27 +393,50 @@ private fun FullscreenLyricsAmbientBackdrop(
     )
     SideEffect { onMeshAvailable(mesh) }
 
-    // The palette follows the artwork, while this independent slow drift makes
-    // the ambient light travel across it rather than simply changing with frames.
-    Box(modifier = modifier.background(Color(0xFF25212D))) {
-        ArtworkMeshBackdrop(
-            mesh = mesh,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = 0.88f
-                scaleX = 1.20f
-                scaleY = 1.18f
-                val phase = ambientDrift.value
-                translationX =
-                    kotlin.math.sin(phase) * size.width * 0.046f +
-                        kotlin.math.cos(phase * 0.47f) * size.width * 0.017f
-                translationY =
-                    kotlin.math.cos(phase * 0.73f) * size.height * 0.034f +
-                        kotlin.math.sin(phase * 0.31f) * size.height * 0.014f
-                rotationZ = kotlin.math.sin(phase * 0.39f) * 1.10f
-            },
-            fallback = Color(0xFF2A2532),
-            scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
-        )
+    // The artwork-derived mesh belongs to the left artwork pane. Let it
+    // dissolve out before the lyric column starts, rather than carrying the
+    // moving blur underneath the words. The lyric side keeps a calm dark
+    // colour field, with no visible panel edge or rectangular mask.
+    Box(
+        modifier = modifier.background(
+            Brush.horizontalGradient(
+                0f to Color(0xFF25212D),
+                0.46f to Color(0xFF1C1C29),
+                1f to Color(0xFF151923),
+            ),
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = FULLSCREEN_AMBIENT_LYRICS_FADE_MASK,
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            ArtworkMeshBackdrop(
+                mesh = mesh,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 0.88f
+                    scaleX = 1.20f
+                    scaleY = 1.18f
+                    val phase = ambientDrift.value
+                    translationX =
+                        kotlin.math.sin(phase) * size.width * 0.046f +
+                            kotlin.math.cos(phase * 0.47f) * size.width * 0.017f
+                    translationY =
+                        kotlin.math.cos(phase * 0.73f) * size.height * 0.034f +
+                            kotlin.math.sin(phase * 0.31f) * size.height * 0.014f
+                    rotationZ = kotlin.math.sin(phase * 0.39f) * 1.10f
+                },
+                fallback = Color(0xFF2A2532),
+                scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
+            )
+        }
     }
 }
 

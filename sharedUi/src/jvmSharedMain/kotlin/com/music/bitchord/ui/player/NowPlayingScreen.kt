@@ -8,13 +8,11 @@ import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.Constraints
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
-import com.music.bitchord.ui.graphics.argbPixels
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,8 +51,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -94,7 +90,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
@@ -348,11 +343,9 @@ private val PortraitClipScrim = Brush.verticalGradient(
  * moving between samples without a second full-screen blur or live video layer.
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
-/** Small live-frame reads for the Canvas-derived ambient glow, about four times per second. */
-private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 250L
-private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 80
-/** Keep the artwork mesh on its original slower cadence so its crossfade can settle. */
-private const val FULLSCREEN_CANVAS_MESH_REFRESH_MS = 1_200L
+/** Let each colour-mesh transition finish before the next Canvas sample arrives. */
+private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
+private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
 private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.34f
 /** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
@@ -362,62 +355,14 @@ private const val FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT = 0.22f
 private const val FULLSCREEN_CANVAS_TOP_HAZE_ALPHA = 0.22f
 /** Ambient meshes need only a faint text scrim; keep the sampled artwork colours bright. */
 private const val FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH = 0.20f
-/** Fade the moving ambient mesh out before the first lyric text begins. */
-private const val FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION = 0.34f
-private const val FULLSCREEN_AMBIENT_LYRICS_FADE_END_FRACTION = 0.46f
-private val FULLSCREEN_AMBIENT_LYRICS_FADE_MASK = Brush.horizontalGradient(
-    colorStops = arrayOf(
-        0f to Color.White,
-        FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION to Color.White,
-    ) + Array(FADE_CURVE_STOPS) { index ->
-        val progress = (index + 1) / FADE_CURVE_STOPS.toFloat()
-        val x = FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION +
-            (FULLSCREEN_AMBIENT_LYRICS_FADE_END_FRACTION -
-                FULLSCREEN_AMBIENT_LYRICS_FADE_START_FRACTION) * progress
-        x to Color.White.copy(alpha = 1f - smootherStep(progress))
-    },
-)
 private const val FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP = 24f
-
-/** Keep the lyric column visually tied to its artwork without moving blur under the words. */
-private const val FULLSCREEN_AMBIENT_LYRICS_SURFACE_TINT = 0.30f
-private val FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE = Color(0xFF35303A)
-
-private fun fullscreenAmbientLyricsSurfaceColor(mesh: ArtworkMesh?): Color {
-    val pixels = mesh?.image?.argbPixels() ?: return FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE
-    if (pixels.isEmpty()) return FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE
-
-    var red = 0L
-    var green = 0L
-    var blue = 0L
-    pixels.forEach { pixel ->
-        red += (pixel shr 16) and 0xFF
-        green += (pixel shr 8) and 0xFF
-        blue += pixel and 0xFF
-    }
-    val scale = 1f / (pixels.size * 255f)
-    val artworkColor = Color(
-        red = red * scale,
-        green = green * scale,
-        blue = blue * scale,
-    )
-    val tint = FULLSCREEN_AMBIENT_LYRICS_SURFACE_TINT
-    val base = FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE
-    return Color(
-        red = base.red + (artworkColor.red - base.red) * tint,
-        green = base.green + (artworkColor.green - base.green) * tint,
-        blue = base.blue + (artworkColor.blue - base.blue) * tint,
-    )
-}
 
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
-    canvasAmbientFrame: ImageBitmap?,
     ambientDrift: Animatable<Float, AnimationVector1D>,
-    hasCanvas: Boolean,
     onMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -433,115 +378,27 @@ private fun FullscreenLyricsAmbientBackdrop(
     )
     SideEffect { onMeshAvailable(mesh) }
 
-    // Follow the actual moving Canvas, not a single palette average. The frame
-    // is reduced and blurred off the UI thread, and temporally blended with the
-    // previous one so colour changes flow instead of stepping or flashing.
-    var canvasAmbientBlur by remember(trackKey, hasCanvas) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(canvasAmbientFrame, hasCanvas) {
-        if (!hasCanvas) {
-            canvasAmbientBlur = null
-            return@LaunchedEffect
-        }
-        val frame = canvasAmbientFrame ?: return@LaunchedEffect
-        val previous = canvasAmbientBlur
-        canvasAmbientBlur = withContext(Dispatchers.Default) {
-            frame.toCanvasAmbientBlur(previous)
-        }
-    }
-
-    // The moving mesh ends at the lyric-column boundary. A softly animated,
-    // single colour sampled from the same mesh keeps the lyric side from falling
-    // back to an almost-black slab, without putting moving blur behind the words.
-    // The artwork tint and central lyric glow are a Canvas-only treatment.
-    // Without a motion Canvas, preserve the normal dynamic-cover backdrop.
-    val targetSurfaceColor = remember(mesh, hasCanvas) {
-        if (hasCanvas) fullscreenAmbientLyricsSurfaceColor(mesh) else Color(0xFF25212D)
-    }
-    val surfaceColor by animateColorAsState(
-        targetValue = targetSurfaceColor,
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-        label = "fullscreenLyricsAmbientSurface",
-    )
-    Box(modifier = modifier.background(surfaceColor)) {
-        if (hasCanvas && canvasAmbientBlur != null) {
-            // The real Canvas frame is shown only as a soft ambient field behind
-            // the lyrics. The left Canvas view remains its original, crisp video.
-            // Horizontal and radial masks keep the effect strongest near the
-            // middle of the lyric column and feather it out before the edges.
-            Image(
-                bitmap = canvasAmbientBlur!!,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = 0.72f
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.46f to Color.Transparent,
-                                    0.58f to Color.White,
-                                    1f to Color.White,
-                                ),
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                        val phase = ambientDrift.value
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.White,
-                                    0.52f to Color.White.copy(alpha = 0.88f),
-                                    0.82f to Color.White.copy(alpha = 0.34f),
-                                    1f to Color.Transparent,
-                                ),
-                                center = Offset(
-                                    x = size.width * (0.73f + kotlin.math.sin(phase * 0.17f) * 0.012f),
-                                    y = size.height * (0.50f + kotlin.math.cos(phase * 0.13f) * 0.025f),
-                                ),
-                                radius = maxOf(size.height * 0.72f, size.width * 0.38f),
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = FULLSCREEN_AMBIENT_LYRICS_FADE_MASK,
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
-        ) {
-            ArtworkMeshBackdrop(
-                mesh = mesh,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    alpha = 0.88f
-                    scaleX = 1.20f
-                    scaleY = 1.18f
-                    val phase = ambientDrift.value
-                    translationX =
-                        kotlin.math.sin(phase) * size.width * 0.046f +
-                            kotlin.math.cos(phase * 0.47f) * size.width * 0.017f
-                    translationY =
-                        kotlin.math.cos(phase * 0.73f) * size.height * 0.034f +
-                            kotlin.math.sin(phase * 0.31f) * size.height * 0.014f
-                    rotationZ = kotlin.math.sin(phase * 0.39f) * 1.10f
-                },
-                fallback = Color(0xFF2A2532),
-                scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
-            )
-        }
+    // The palette follows the artwork, while this independent slow drift makes
+    // the ambient light travel across it rather than simply changing with frames.
+    Box(modifier = modifier.background(Color(0xFF25212D))) {
+        ArtworkMeshBackdrop(
+            mesh = mesh,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = 0.88f
+                scaleX = 1.20f
+                scaleY = 1.18f
+                val phase = ambientDrift.value
+                translationX =
+                    kotlin.math.sin(phase) * size.width * 0.046f +
+                        kotlin.math.cos(phase * 0.47f) * size.width * 0.017f
+                translationY =
+                    kotlin.math.cos(phase * 0.73f) * size.height * 0.034f +
+                        kotlin.math.sin(phase * 0.31f) * size.height * 0.014f
+                rotationZ = kotlin.math.sin(phase * 0.39f) * 1.10f
+            },
+            fallback = Color(0xFF2A2532),
+            scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
+        )
     }
 }
 
@@ -620,25 +477,20 @@ private fun LyricsViewBackdrop(
     artistImageUrl: String?,
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
-    canvasAmbientFrameState: State<ImageBitmap?>,
     ambientDrift: Animatable<Float, AnimationVector1D>,
-    hasCanvas: Boolean,
     onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Keep high-frequency Canvas frame invalidation inside this backdrop only;
     // the parent player and its controls do not need to recompose for each sample.
     val canvasFrame by canvasFrameState
-    val canvasAmbientFrame by canvasAmbientFrameState
     when (mode) {
         LyricsBackgroundMode.DYNAMIC_KAWARP -> {
             FullscreenLyricsAmbientBackdrop(
                 trackKey = trackKey,
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
-                canvasAmbientFrame = canvasAmbientFrame,
                 ambientDrift = ambientDrift,
-                hasCanvas = hasCanvas,
                 onMeshAvailable = onAmbientMeshAvailable,
                 modifier = modifier,
             )
@@ -1647,11 +1499,8 @@ fun NowPlayingScreen(
         onDispose { reportLyricsFullscreen(false) }
     }
     var canvasFrame by remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
-    // The fullscreen Canvas owns its own decoder. Fast ambient frames feed the live
-    // lyric glow; slower mesh samples keep the established artwork crossfade stable.
+    // The fullscreen Canvas owns its own decoder and samples a tiny frame for the ambient mesh.
     val fullscreenCanvasFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
-    val fullscreenCanvasAmbientFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
-    var lastFullscreenCanvasMeshSampleNanos by remember(canvas?.url) { mutableLongStateOf(0L) }
     // Spotify's phone presentation starts with the full control deck over its
     // video. It leaves on a Canvas tap, or after the optional idle timeout.
     var spotifyCanvasControlsOpen by remember(canvas?.url) { mutableStateOf(true) }
@@ -2651,9 +2500,7 @@ fun NowPlayingScreen(
                     artistImageUrl = artistImageUrl,
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
-                    canvasAmbientFrameState = fullscreenCanvasAmbientFrame,
                     ambientDrift = fullscreenAmbientDrift,
-                    hasCanvas = canvas != null,
                     onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )
@@ -2692,21 +2539,9 @@ fun NowPlayingScreen(
                                 // Keep the original fullscreen Canvas crop behavior.
                                 contentMode = CanvasContentMode.CROP,
                                 onRenderedChanged = { canvasRendered = it },
-                                onFrameCaptured = { frame ->
-                                    // The live blur follows every small capture. Mesh/palette
-                                    // updates remain slower so their 900ms crossfade can settle.
-                                    fullscreenCanvasAmbientFrame.value = frame
-                                    val nowNanos = System.nanoTime()
-                                    val meshIntervalNanos = FULLSCREEN_CANVAS_MESH_REFRESH_MS * 1_000_000L
-                                    if (
-                                        lastFullscreenCanvasMeshSampleNanos == 0L ||
-                                        nowNanos - lastFullscreenCanvasMeshSampleNanos >= meshIntervalNanos
-                                    ) {
-                                        fullscreenCanvasFrame.value = frame
-                                        lastFullscreenCanvasMeshSampleNanos = nowNanos
-                                    }
-                                },
-                                // Read a tiny frame for the live ambient blur; no full-resolution GPU readback.
+                                onFrameCaptured = { fullscreenCanvasFrame.value = it },
+                                // Capture a small frame only to derive the ambient colour mesh.
+                                // The actual Canvas video remains confined to its own pane.
                                 refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                 frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                 rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,

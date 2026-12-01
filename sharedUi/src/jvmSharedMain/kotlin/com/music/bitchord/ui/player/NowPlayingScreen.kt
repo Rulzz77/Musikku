@@ -436,6 +436,38 @@ private fun FullscreenLyricsAmbientBackdrop(
         label = "fullscreenLyricsAmbientSurface",
     )
     Box(modifier = modifier.background(surfaceColor)) {
+        // A restrained, soft-focus colour glow sits behind the lyric column,
+        // centred around the currently read line. It samples the artwork tint
+        // but never blurs or dims the lyric glyphs themselves.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val lyricStart = size.width * 0.46f
+                    val lyricWidth = size.width - lyricStart
+                    val phase = ambientDrift.value
+                    val glowCenter = Offset(
+                        x = lyricStart + lyricWidth * (0.52f + kotlin.math.sin(phase * 0.19f) * 0.025f),
+                        y = size.height * (0.49f + kotlin.math.cos(phase * 0.17f) * 0.035f),
+                    )
+                    val glowCore = surfaceColor.copy(alpha = 0.26f)
+                    val glowBrush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0f to glowCore,
+                            0.42f to glowCore.copy(alpha = 0.16f),
+                            0.78f to glowCore.copy(alpha = 0.045f),
+                            1f to Color.Transparent,
+                        ),
+                        center = glowCenter,
+                        radius = maxOf(size.height * 0.78f, lyricWidth * 0.56f),
+                    )
+                    drawRect(
+                        brush = glowBrush,
+                        topLeft = Offset(lyricStart, 0f),
+                        size = Size(lyricWidth, size.height),
+                    )
+                },
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()

@@ -94,6 +94,103 @@ import kotlin.random.Random
 class ArtworkMesh internal constructor(internal val image: ImageBitmap)
 
 /**
+ * A low-resolution, live Canvas frame for the fullscreen lyric glow.
+ *
+ * Spicy Lyrics builds its ambient layer by drawing the current video frame into
+ * an 80px buffer, saturating/dimming and blurring it, then laying the next frame
+ * over the previous one at 30% alpha. Keep the same treatment here instead of
+ * reducing a moving clip to one averaged colour: the actual changing colours
+ * and broad shapes remain visible, while the real Canvas view stays untouched.
+ */
+internal fun ImageBitmap.toCanvasAmbientBlur(previous: ImageBitmap? = null): ImageBitmap {
+    val sourceWidth = width.coerceAtLeast(1)
+    val sourceHeight = height.coerceAtLeast(1)
+    val scale = minOf(1f, CANVAS_AMBIENT_MAX_EDGE_PX / maxOf(sourceWidth, sourceHeight).toFloat())
+    val targetWidth = (sourceWidth * scale).roundToInt().coerceAtLeast(1)
+    val targetHeight = (sourceHeight * scale).roundToInt().coerceAtLeast(1)
+    val sourcePixels = argbPixels()
+    val pixels = IntArray(targetWidth * targetHeight)
+
+    // Area-average into the same small working size as Spicy Lyrics' 80px canvas.
+    for (y in 0 until targetHeight) {
+        val top = (y * sourceHeight / targetHeight).coerceIn(0, sourceHeight - 1)
+        val bottom = (((y + 1) * sourceHeight / targetHeight).coerceAtLeast(top + 1))
+            .coerceAtMost(sourceHeight)
+        for (x in 0 until targetWidth) {
+            val left = (x * sourceWidth / targetWidth).coerceIn(0, sourceWidth - 1)
+            val right = (((x + 1) * sourceWidth / targetWidth).coerceAtLeast(left + 1))
+                .coerceAtMost(sourceWidth)
+            var red = 0L
+            var green = 0L
+            var blue = 0L
+            var count = 0
+            for (sampleY in top until bottom) {
+                for (sampleX in left until right) {
+                    val pixel = sourcePixels[sampleY * sourceWidth + sampleX]
+                    red += (pixel shr 16) and 0xFF
+                    green += (pixel shr 8) and 0xFF
+                    blue += pixel and 0xFF
+                    count++
+                }
+            }
+
+            val averaged = argb(
+                (red / count).toInt(),
+                (green / count).toInt(),
+                (blue / count).toInt(),
+            )
+            val hsl = FloatArray(3).also { ColorUtils.colorToHSL(averaged, it) }
+            hsl[1] = (hsl[1] * CANVAS_AMBIENT_SATURATION).coerceAtMost(1f)
+            val saturated = ColorUtils.HSLToColor(hsl)
+            pixels[y * targetWidth + x] = argb(
+                (((saturated shr 16) and 0xFF) * CANVAS_AMBIENT_BRIGHTNESS).roundToInt(),
+                (((saturated shr 8) and 0xFF) * CANVAS_AMBIENT_BRIGHTNESS).roundToInt(),
+                ((saturated and 0xFF) * CANVAS_AMBIENT_BRIGHTNESS).roundToInt(),
+            )
+        }
+    }
+
+    // Blur the tiny buffer, not the screen-sized Canvas or lyric surface.
+    val scratch = IntArray(pixels.size)
+    val radius = minOf(
+        CANVAS_AMBIENT_BLUR_RADIUS_PX,
+        (minOf(targetWidth, targetHeight) / 3).coerceAtLeast(1),
+    )
+    repeat(CANVAS_AMBIENT_BLUR_PASSES) {
+        boxBlurPass(pixels, scratch, targetWidth, targetHeight, radius, horizontal = true)
+        boxBlurPass(scratch, pixels, targetWidth, targetHeight, radius, horizontal = false)
+    }
+
+    // Match the reference's 30% incoming-frame blend so fast colour cuts do not flicker.
+    val previousPixels = previous
+        ?.takeIf { it.width == targetWidth && it.height == targetHeight }
+        ?.argbPixels()
+    if (previousPixels != null) {
+        for (i in pixels.indices) {
+            val before = previousPixels[i]
+            val incoming = pixels[i]
+            pixels[i] = argb(
+                ((((before shr 16) and 0xFF) * (1f - CANVAS_AMBIENT_FRAME_BLEND)) +
+                    (((incoming shr 16) and 0xFF) * CANVAS_AMBIENT_FRAME_BLEND)).roundToInt(),
+                ((((before shr 8) and 0xFF) * (1f - CANVAS_AMBIENT_FRAME_BLEND)) +
+                    (((incoming shr 8) and 0xFF) * CANVAS_AMBIENT_FRAME_BLEND)).roundToInt(),
+                (((before and 0xFF) * (1f - CANVAS_AMBIENT_FRAME_BLEND)) +
+                    ((incoming and 0xFF) * CANVAS_AMBIENT_FRAME_BLEND)).roundToInt(),
+            )
+        }
+    }
+    return imageBitmapOf(pixels, targetWidth, targetHeight)
+}
+
+private const val CANVAS_AMBIENT_MAX_EDGE_PX = 80
+private const val CANVAS_AMBIENT_BLUR_RADIUS_PX = 5
+private const val CANVAS_AMBIENT_BLUR_PASSES = 3
+private const val CANVAS_AMBIENT_SATURATION = 2.5f
+private const val CANVAS_AMBIENT_BRIGHTNESS = 0.65f
+private const val CANVAS_AMBIENT_FRAME_BLEND = 0.30f
+
+
+/**
  * One pre-blurred bitmap for the full-cover player backdrop.
  *
  * This deliberately does not use Compose's full-screen `Modifier.blur`: that is

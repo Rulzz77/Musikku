@@ -347,9 +347,11 @@ private val PortraitClipScrim = Brush.verticalGradient(
  * moving between samples without a second full-screen blur or live video layer.
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
-/** Let each colour-mesh transition finish before the next Canvas sample arrives. */
+/** Small live-frame reads for the Canvas-derived ambient glow, about four times per second. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 250L
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 80
+/** Keep the artwork mesh on its original slower cadence so its crossfade can settle. */
+private const val FULLSCREEN_CANVAS_MESH_REFRESH_MS = 1_200L
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
 private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.34f
 /** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
@@ -412,6 +414,7 @@ private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
+    canvasAmbientFrame: ImageBitmap?,
     ambientDrift: Animatable<Float, AnimationVector1D>,
     hasCanvas: Boolean,
     onMeshAvailable: (ArtworkMesh?) -> Unit,
@@ -433,12 +436,12 @@ private fun FullscreenLyricsAmbientBackdrop(
     // is reduced and blurred off the UI thread, and temporally blended with the
     // previous one so colour changes flow instead of stepping or flashing.
     var canvasAmbientBlur by remember(trackKey, hasCanvas) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(canvasFrame, hasCanvas) {
+    LaunchedEffect(canvasAmbientFrame, hasCanvas) {
         if (!hasCanvas) {
             canvasAmbientBlur = null
             return@LaunchedEffect
         }
-        val frame = canvasFrame ?: return@LaunchedEffect
+        val frame = canvasAmbientFrame ?: return@LaunchedEffect
         val previous = canvasAmbientBlur
         canvasAmbientBlur = withContext(Dispatchers.Default) {
             frame.toCanvasAmbientBlur(previous)
@@ -616,6 +619,7 @@ private fun LyricsViewBackdrop(
     artistImageUrl: String?,
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
+    canvasAmbientFrameState: State<ImageBitmap?>,
     ambientDrift: Animatable<Float, AnimationVector1D>,
     hasCanvas: Boolean,
     onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
@@ -624,12 +628,14 @@ private fun LyricsViewBackdrop(
     // Keep high-frequency Canvas frame invalidation inside this backdrop only;
     // the parent player and its controls do not need to recompose for each sample.
     val canvasFrame by canvasFrameState
+    val canvasAmbientFrame by canvasAmbientFrameState
     when (mode) {
         LyricsBackgroundMode.DYNAMIC_KAWARP -> {
             FullscreenLyricsAmbientBackdrop(
                 trackKey = trackKey,
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
+                canvasAmbientFrame = canvasAmbientFrame,
                 ambientDrift = ambientDrift,
                 hasCanvas = hasCanvas,
                 onMeshAvailable = onAmbientMeshAvailable,
@@ -1640,8 +1646,11 @@ fun NowPlayingScreen(
         onDispose { reportLyricsFullscreen(false) }
     }
     var canvasFrame by remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
-    // The fullscreen Canvas owns its own decoder and samples a tiny frame for the ambient mesh.
+    // The fullscreen Canvas owns its own decoder. Fast ambient frames feed the live
+    // lyric glow; slower mesh samples keep the established artwork crossfade stable.
     val fullscreenCanvasFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    val fullscreenCanvasAmbientFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    var lastFullscreenCanvasMeshSampleNanos by remember(canvas?.url) { mutableLongStateOf(0L) }
     // Spotify's phone presentation starts with the full control deck over its
     // video. It leaves on a Canvas tap, or after the optional idle timeout.
     var spotifyCanvasControlsOpen by remember(canvas?.url) { mutableStateOf(true) }
@@ -2641,6 +2650,7 @@ fun NowPlayingScreen(
                     artistImageUrl = artistImageUrl,
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
+                    canvasAmbientFrameState = fullscreenCanvasAmbientFrame,
                     ambientDrift = fullscreenAmbientDrift,
                     hasCanvas = canvas != null,
                     onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
@@ -2681,9 +2691,21 @@ fun NowPlayingScreen(
                                 // Keep the original fullscreen Canvas crop behavior.
                                 contentMode = CanvasContentMode.CROP,
                                 onRenderedChanged = { canvasRendered = it },
-                                onFrameCaptured = { fullscreenCanvasFrame.value = it },
-                                // Capture a small frame only to derive the ambient colour mesh.
-                                // The actual Canvas video remains confined to its own pane.
+                                onFrameCaptured = { frame ->
+                                    // The live blur follows every small capture. Mesh/palette
+                                    // updates remain slower so their 900ms crossfade can settle.
+                                    fullscreenCanvasAmbientFrame.value = frame
+                                    val nowNanos = System.nanoTime()
+                                    val meshIntervalNanos = FULLSCREEN_CANVAS_MESH_REFRESH_MS * 1_000_000L
+                                    if (
+                                        lastFullscreenCanvasMeshSampleNanos == 0L ||
+                                        nowNanos - lastFullscreenCanvasMeshSampleNanos >= meshIntervalNanos
+                                    ) {
+                                        fullscreenCanvasFrame.value = frame
+                                        lastFullscreenCanvasMeshSampleNanos = nowNanos
+                                    }
+                                },
+                                // Read a tiny frame for the live ambient blur; no full-resolution GPU readback.
                                 refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                 frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                 rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,

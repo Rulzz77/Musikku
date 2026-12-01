@@ -8,11 +8,13 @@ import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.Constraints
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
+import com.music.bitchord.ui.graphics.argbPixels
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -372,6 +374,37 @@ private val FULLSCREEN_AMBIENT_LYRICS_FADE_MASK = Brush.horizontalGradient(
 )
 private const val FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP = 24f
 
+/** Keep the lyric column visually tied to its artwork without moving blur under the words. */
+private const val FULLSCREEN_AMBIENT_LYRICS_SURFACE_TINT = 0.30f
+private val FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE = Color(0xFF35303A)
+
+private fun fullscreenAmbientLyricsSurfaceColor(mesh: ArtworkMesh?): Color {
+    val pixels = mesh?.image?.argbPixels() ?: return FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE
+    if (pixels.isEmpty()) return FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE
+
+    var red = 0L
+    var green = 0L
+    var blue = 0L
+    pixels.forEach { pixel ->
+        red += (pixel shr 16) and 0xFF
+        green += (pixel shr 8) and 0xFF
+        blue += pixel and 0xFF
+    }
+    val scale = 1f / (pixels.size * 255f)
+    val artworkColor = Color(
+        red = red * scale,
+        green = green * scale,
+        blue = blue * scale,
+    )
+    val tint = FULLSCREEN_AMBIENT_LYRICS_SURFACE_TINT
+    val base = FULLSCREEN_AMBIENT_LYRICS_SURFACE_BASE
+    return Color(
+        red = base.red + (artworkColor.red - base.red) * tint,
+        green = base.green + (artworkColor.green - base.green) * tint,
+        blue = base.blue + (artworkColor.blue - base.blue) * tint,
+    )
+}
+
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
@@ -393,10 +426,48 @@ private fun FullscreenLyricsAmbientBackdrop(
     )
     SideEffect { onMeshAvailable(mesh) }
 
-    // Keep the original fullscreen ambient surface. Only the artwork-derived
-    // mesh is faded; the blur reaches zero opacity exactly at the 46% split
-    // where the lyric column begins, leaving the lyrics side on the same calm base.
-    Box(modifier = modifier.background(Color(0xFF25212D))) {
+    // The moving mesh ends at the lyric-column boundary. A softly animated,
+    // single colour sampled from the same mesh keeps the lyric side from falling
+    // back to an almost-black slab, without putting moving blur behind the words.
+    val targetSurfaceColor = remember(mesh) { fullscreenAmbientLyricsSurfaceColor(mesh) }
+    val surfaceColor by animateColorAsState(
+        targetValue = targetSurfaceColor,
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "fullscreenLyricsAmbientSurface",
+    )
+    Box(modifier = modifier.background(surfaceColor)) {
+        // A restrained, soft-focus colour glow sits behind the lyric column,
+        // centred around the currently read line. It samples the artwork tint
+        // but never blurs or dims the lyric glyphs themselves.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val lyricStart = size.width * 0.46f
+                    val lyricWidth = size.width - lyricStart
+                    val phase = ambientDrift.value
+                    val glowCenter = Offset(
+                        x = lyricStart + lyricWidth * (0.52f + kotlin.math.sin(phase * 0.19f) * 0.025f),
+                        y = size.height * (0.49f + kotlin.math.cos(phase * 0.17f) * 0.035f),
+                    )
+                    val glowCore = surfaceColor.copy(alpha = 0.26f)
+                    val glowBrush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0f to glowCore,
+                            0.42f to glowCore.copy(alpha = 0.16f),
+                            0.78f to glowCore.copy(alpha = 0.045f),
+                            1f to Color.Transparent,
+                        ),
+                        center = glowCenter,
+                        radius = maxOf(size.height * 0.78f, lyricWidth * 0.56f),
+                    )
+                    drawRect(
+                        brush = glowBrush,
+                        topLeft = Offset(lyricStart, 0f),
+                        size = Size(lyricWidth, size.height),
+                    )
+                },
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()

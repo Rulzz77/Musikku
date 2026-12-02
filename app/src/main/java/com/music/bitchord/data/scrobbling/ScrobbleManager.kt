@@ -117,19 +117,20 @@ class ScrobbleManager(
     private fun scrobbleSong(song: Song, durationSeconds: Int) {
         val scrobbleArtist = song.artist.forScrobble()
         scope.launch {
-            LastFM
-                .scrobble(
+            // Persist the listen before attempting delivery. A dead zone or a
+            // process restart must not silently erase the listening history.
+            runCatching {
+                ScrobbleRetry.submitLastFm(
                     artist = scrobbleArtist,
                     track = song.title,
-                    duration = durationSeconds,
-                    timestamp = songStartedAt,
                     album = song.albumName,
-                ).onSuccess {
-                    Log.d(TAG, "Scrobbled: ${song.title} by ${song.artist}")
-                }.onFailure { throwable ->
-                    if (throwable is CancellationException) throw throwable
-                    Log.e(TAG, "Failed to scrobble: ${song.title}", throwable)
-                }
+                    durationSeconds = durationSeconds,
+                    timestampSeconds = songStartedAt,
+                )
+            }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
+                Log.e(TAG, "Failed to queue scrobble: ${song.title}", throwable)
+            }
         }
     }
 

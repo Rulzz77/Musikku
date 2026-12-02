@@ -3,6 +3,7 @@ package com.music.bitchord
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.StreamLengthProbe
+import com.music.bitchord.data.webdav.WebDavAuth
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -78,4 +79,24 @@ class StreamLengthProbeTest {
         server.enqueue(MockResponse().setResponseCode(403))
         assertNull(StreamLengthProbe.bytesOf(SourceStream(server.url("/a.mp3").toString())))
     }
+    @Test
+    fun `addon stream probe never inherits WebDAV credentials`() = runBlocking {
+        WebDavAuth.update(server.url("/dav/").toString(), "Basic dXNlcjpwYXNz")
+        try {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-0/12345")
+                    .setBody("x"),
+            )
+            val bytes = StreamLengthProbe.bytesOf(
+                SourceStream(server.url("/dav/stream.mp3").toString()),
+            )
+            assertEquals(12_345L, bytes)
+            assertNull(server.takeRequest().getHeader("Authorization"))
+        } finally {
+            WebDavAuth.update(null, null)
+        }
+    }
+
 }

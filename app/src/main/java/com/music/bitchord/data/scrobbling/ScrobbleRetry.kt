@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -45,6 +47,9 @@ object ScrobbleRetry {
 
     /** Its own scope: delivery must outlive a service being torn down. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Avoid duplicate submissions when playback and WorkManager drain together. */
+    private val flushMutex = Mutex()
 
     @Volatile
     private var outbox: ScrobbleOutbox? = null
@@ -166,33 +171,34 @@ object ScrobbleRetry {
      * have switched or signed out since the queue was written, and a listen
      * must never be submitted under an account it does not belong to.
      */
-    suspend fun flush() {
-        val box = requireOutbox() ?: return
-        val scrobblingAvailable = AppSettings.scrobblingAvailable
-        val lastFm =
-            if (scrobblingAvailable && AppSettings.lastfmScrobbleEnabled.value) lastFmAccount() else ""
-        val listenBrainz =
-            if (scrobblingAvailable && AppSettings.listenBrainzEnabled.value) listenBrainzAccount() else ""
-        val accounts =
-            buildSet {
-                if (lastFm.isNotBlank()) add(lastFm)
-                if (listenBrainz.isNotBlank()) add(listenBrainz)
-            }
+    suspend fun flush() =
+        flushMutex.withLock {
+            val box = requireOutbox() ?: return@withLock
+            val scrobblingAvailable = AppSettings.scrobblingAvailable
+            val lastFm =
+                if (scrobblingAvailable && AppSettings.lastfmScrobbleEnabled.value) lastFmAccount() else ""
+            val listenBrainz =
+                if (scrobblingAvailable && AppSettings.listenBrainzEnabled.value) listenBrainzAccount() else ""
+            val accounts =
+                buildSet {
+                    if (lastFm.isNotBlank()) add(lastFm)
+                    if (listenBrainz.isNotBlank()) add(listenBrainz)
+                }
 
-        // Leftovers from a replaced credential or a sign-out that raced the
-        // cleanup: not deliverable, and not something to keep on disk.
-        withContext(Dispatchers.IO) { box.retainAccounts(accounts) }
-        if (accounts.isEmpty()) return
+            // Leftovers from a replaced credential or a sign-out that raced the
+            // cleanup: not deliverable, and not something to keep on disk.
+            withContext(Dispatchers.IO) { box.retainAccounts(accounts) }
+            if (accounts.isEmpty()) return@withLock
 
-        val result =
-            box.drain(accounts) { event ->
-                deliver(event)
+            val result =
+                box.drain(accounts) { event ->
+                    deliver(event)
+                }
+            if (result.sent > 0 || result.dropped > 0) {
+                Log.d(TAG, "scrobble drain: sent=${result.sent} dropped=${result.dropped} retrying=${result.retrying}")
             }
-        if (result.sent > 0 || result.dropped > 0) {
-            Log.d(TAG, "scrobble drain: sent=${result.sent} dropped=${result.dropped} retrying=${result.retrying}")
+            if (result.remaining > 0) scheduleRetry()
         }
-        if (result.remaining > 0) scheduleRetry()
-    }
 
     /** Number of listens still waiting, for diagnostics. */
     fun pendingCount(): Int = requireOutbox()?.pendingCount() ?: 0

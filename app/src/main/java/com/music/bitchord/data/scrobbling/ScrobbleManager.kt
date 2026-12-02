@@ -116,6 +116,9 @@ class ScrobbleManager(
 
     private fun scrobbleSong(song: Song, durationSeconds: Int) {
         val scrobbleArtist = song.artist.forScrobble()
+        // Capture before launching: the next track may update songStartedAt
+        // before this coroutine reaches the durable queue.
+        val timestampSeconds = songStartedAt
         scope.launch {
             // Persist the listen before attempting delivery. A dead zone or a
             // process restart must not silently erase the listening history.
@@ -125,7 +128,7 @@ class ScrobbleManager(
                     track = song.title,
                     album = song.albumName,
                     durationSeconds = durationSeconds,
-                    timestampSeconds = songStartedAt,
+                    timestampSeconds = timestampSeconds,
                 )
             }.onFailure { throwable ->
                 if (throwable is CancellationException) throw throwable

@@ -140,15 +140,30 @@ object Http {
         chain.proceed(request)
     }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    /**
+     * Shared transport without ambient WebDAV credentials.
+     *
+     * Addons, modules, lyrics providers and other third-party endpoints must
+     * use this client. A URL that happens to fall under the configured WebDAV
+     * folder must not inherit its Basic credential.
+     */
+    val transportClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-        // Run for each network exchange (including redirect follow-ups), so
-        // an Authorization header is never added to a different origin.
-        .addNetworkInterceptor(webDavInterceptor)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
+        .build()
+
+    /**
+     * Shared client for first-party app requests, with WebDAV credentials only
+     * for the configured origin and folder path. The transport pool and
+     * dispatcher are shared with [transportClient].
+     */
+    val client: OkHttpClient = transportClient.newBuilder()
+        // Run for each network exchange (including redirect follow-ups), so
+        // an Authorization header is never added to a different origin or path.
+        .addNetworkInterceptor(webDavInterceptor)
         .build()
 }

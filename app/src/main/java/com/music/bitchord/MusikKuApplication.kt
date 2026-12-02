@@ -43,6 +43,7 @@ import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.remote.RemoteConfig
 import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
@@ -161,6 +162,8 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Open the durable scrobble queue before the first listen can be accepted.
+        ScrobbleRetry.install(this)
         // Both device-owned playlist stores must open their preferences before
         // MainActivity or the playback service can write to them. Without this,
         // a playlist looked added during the current process but was never

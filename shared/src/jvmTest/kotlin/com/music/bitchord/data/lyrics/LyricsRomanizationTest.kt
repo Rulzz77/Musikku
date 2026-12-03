@@ -37,6 +37,14 @@ class LyricsRomanizationTest {
     }
 
     @Test
+    fun latinScriptPreservationSupportsAccentedWords() {
+        assertEquals(
+            "CRÈME brûlée!",
+            LyricsTranslation.normalizeRomanizedText("CRÈME brûlée!", "crème brûlée!"),
+        )
+    }
+
+    @Test
     fun emptyProviderOutputIsLeftEmpty() {
         assertEquals("", LyricsTranslation.normalizeRomanizedText("こんにちは", ""))
     }

@@ -301,14 +301,20 @@ object LyricsTranslation {
         result = SPLIT_APOSTROPHE.replace(result) { match -> match.groupValues[1] }
         result = SPLIT_HYPHEN.replace(result) { match -> match.groupValues[1] }
 
-        val originalLatinWords = LATIN_WORD.findAll(source)
+        val originalLatinWords = WORD_TOKEN.findAll(source)
             .map { it.value }
+            .filter(::isLatinScriptWord)
             .associateBy { it.lowercase(Locale.ROOT) }
 
         // Restore source Latin tokens everywhere, not only at sentence starts.
         // This keeps mixed lines such as "私は AI?" from turning "AI" into "ai".
-        result = LATIN_WORD.replace(result) { match ->
-            originalLatinWords[match.value.lowercase(Locale.ROOT)] ?: match.value
+        result = WORD_TOKEN.replace(result) { match ->
+            val token = match.value
+            if (isLatinScriptWord(token)) {
+                originalLatinWords[token.lowercase(Locale.ROOT)] ?: token
+            } else {
+                token
+            }
         }
 
         return SENTENCE_START_WORD.replace(result) { match ->
@@ -323,7 +329,16 @@ object LyricsTranslation {
 
     private val SPLIT_APOSTROPHE = Regex("""(?<=\p{L})\s+(['’])\s*(?=\p{L})""")
     private val SPLIT_HYPHEN = Regex("""(?<=\p{L})\s*([-‐‑‒–—])\s*(?=\p{L})""")
-    private val LATIN_WORD = Regex("""[\p{IsLatin}][\p{IsLatin}\p{M}\p{N}]*(?:['’][\p{IsLatin}\p{M}\p{N}]+)*""")
+    // Match Unicode words with standard general categories, then identify
+    // Latin script from the first code point. Android's ICU-backed Pattern
+    // rejects the Java-style \p{IsLatin} property on some API/emulator builds,
+    // which previously crashed LyricsTranslation during application startup.
+    private val WORD_TOKEN = Regex("""\p{L}[\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*""")
+
+    private fun isLatinScriptWord(value: String): Boolean {
+        if (value.isEmpty()) return false
+        return Character.UnicodeScript.of(value.codePointAt(0)) == Character.UnicodeScript.LATIN
+    }
     // A trailing ellipsis is not a sentence boundary, but a single full stop,
     // question mark or exclamation mark is.
     private val SENTENCE_START_WORD = Regex(

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.music.bitchord.data.stats.ReplaySummary
+import com.music.bitchord.data.stats.ReplayYearData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,6 +84,7 @@ fun ReplayShareSheet(
     memberSince: String?,
     /** The card being sent, or null for the whole Replay. */
     page: ReplayStoryPage?,
+    yearData: ReplayYearData? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -90,16 +92,16 @@ fun ReplayShareSheet(
     // Key the visible state itself, not just the render effect: on a card
     // switch the old poster and its enabled buttons disappear in the same
     // composition, before the replacement bitmap starts rendering.
-    var poster by remember(summary, holder, memberSince, page) { mutableStateOf<Bitmap?>(null) }
-    var failed by remember(summary, holder, memberSince, page) { mutableStateOf(false) }
-    var saved by remember(summary, holder, memberSince, page) { mutableStateOf(false) }
+    var poster by remember(summary, yearData, holder, memberSince, page) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(summary, yearData, holder, memberSince, page) { mutableStateOf(false) }
+    var saved by remember(summary, yearData, holder, memberSince, page) { mutableStateOf(false) }
 
-    LaunchedEffect(summary, holder, memberSince, page) {
+    LaunchedEffect(summary, yearData, holder, memberSince, page) {
         poster = null
         failed = false
         saved = false
         poster = try {
-            renderReplayPoster(context, summary, holder, memberSince, page)
+            renderReplayPoster(context, summary, holder, memberSince, page, yearData)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

@@ -12,6 +12,7 @@ import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.ReplaySummary
+import com.music.bitchord.data.stats.ReplayYearData
 import com.music.bitchord.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,6 +48,8 @@ class ReplayState(
      * chips were switched to This month.
      */
     val memberSince: String?,
+    /** Month-by-month totals used only by the yearly story and share card. */
+    val yearData: ReplayYearData?,
 )
 
 /**
@@ -63,6 +66,7 @@ fun rememberReplayState(active: Boolean): Pair<ReplayState, (ReplayPeriod) -> Un
     var summary by remember { mutableStateOf<ReplaySummary?>(null) }
     var loading by remember { mutableStateOf(true) }
     var memberSince by remember { mutableStateOf<String?>(null) }
+    var yearData by remember { mutableStateOf<ReplayYearData?>(null) }
 
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
@@ -79,7 +83,13 @@ fun rememberReplayState(active: Boolean): Pair<ReplayState, (ReplayPeriod) -> Un
         // the charts for the beat it takes to merge the files — that reads as
         // the page breaking rather than as it answering a different question.
         loading = summary == null
-        summary = ListeningStats.summary(period)
+        val annual = if (period == ReplayPeriod.THIS_YEAR) {
+            ListeningStats.year(LocalDate.now().year)
+        } else {
+            null
+        }
+        yearData = annual
+        summary = annual?.summary ?: ListeningStats.summary(period)
         loading = false
 
         // Artist pictures and pages arrive after the page has been built — see
@@ -93,10 +103,16 @@ fun rememberReplayState(active: Boolean): Pair<ReplayState, (ReplayPeriod) -> Un
         // gets as far as a rebuild.
         ArtistFacts.revision.drop(1).collectLatest {
             delay(SETTLE_MILLIS)
-            summary = ListeningStats.summary(period)
+            val refreshedYear = if (period == ReplayPeriod.THIS_YEAR) {
+                ListeningStats.year(LocalDate.now().year)
+            } else {
+                null
+            }
+            yearData = refreshedYear
+            summary = refreshedYear?.summary ?: ListeningStats.summary(period)
         }
     }
-    return ReplayState(period, summary, loading, memberSince) to
+    return ReplayState(period, summary, loading, memberSince, yearData) to
         { next: ReplayPeriod -> period = next }
 }
 
@@ -117,7 +133,11 @@ private fun runs(vararg parts: Pair<String, Boolean>): List<HeadlineRun> =
     parts.map { HeadlineRun(it.first, it.second) }
 
 /** The sentence at the top of [page]. */
-fun ReplaySummary.storyHeadline(context: Context, page: ReplayStoryPage): List<HeadlineRun> = when (page) {
+fun ReplaySummary.storyHeadline(
+    context: Context,
+    page: ReplayStoryPage,
+    yearData: ReplayYearData? = null,
+): List<HeadlineRun> = when (page) {
     ReplayStoryPage.INTRO -> runs(
         context.getString(R.string.replay_intro_start) to false,
         " " to false,
@@ -174,6 +194,16 @@ fun ReplaySummary.storyHeadline(context: Context, page: ReplayStoryPage): List<H
         context.replayCount(distinctArtists, R.plurals.replay_artist_count) to true,
         "." to false,
     )
+    ReplayStoryPage.MONTHS -> {
+        val monthCount = yearData?.monthTops?.size ?: 0
+        runs(
+            context.getString(R.string.replay_months_start) to false,
+            " " to false,
+            context.resources.getQuantityString(R.plurals.replay_month_count, monthCount, monthCount) to true,
+            " " to false,
+            context.getString(R.string.replay_months_end) to false,
+        )
+    }
     ReplayStoryPage.SUMMARY -> runs(
         context.getString(R.string.replay_summary_start) to false,
         " " to false,
@@ -213,7 +243,7 @@ fun ReplaySummary.localizedLabel(context: Context): String = when (period) {
  * walk a pool of everything on the Replay, so a run of eight cards is lit by
  * eight different records rather than by the top song eight times.
  */
-fun ReplaySummary.storyArtwork(page: ReplayStoryPage): String? {
+fun ReplaySummary.storyArtwork(page: ReplayStoryPage, yearData: ReplayYearData? = null): String? {
     val pool = (
         songs.map { it.song.thumbnailUrl } +
             artists.map { it.artworkUrl } +
@@ -223,6 +253,7 @@ fun ReplaySummary.storyArtwork(page: ReplayStoryPage): String? {
         ReplayStoryPage.SONGS -> songs.firstOrNull()?.song?.thumbnailUrl
         ReplayStoryPage.ARTISTS -> artists.firstOrNull()?.artworkUrl
         ReplayStoryPage.ALBUMS -> albums.firstOrNull()?.artworkUrl
+        ReplayStoryPage.MONTHS -> yearData?.busiestMonth?.song?.song?.thumbnailUrl
         else -> null
     }
     if (pinned != null) return pinned
@@ -252,16 +283,26 @@ fun storyHue(page: ReplayStoryPage): Float = when (page) {
     ReplayStoryPage.ALBUMS -> 195f
     ReplayStoryPage.GENRES -> 240f
     ReplayStoryPage.HABITS -> 285f
+    ReplayStoryPage.MONTHS -> 265f
     ReplayStoryPage.SUMMARY -> 325f
 }
 
 /** Which page of the story view something opens onto. */
 enum class ReplayStoryPage {
-    INTRO, MINUTES, ARTISTS, SONGS, ALBUMS, GENRES, HABITS, SUMMARY;
+    INTRO, MINUTES, ARTISTS, SONGS, ALBUMS, GENRES, HABITS, MONTHS, SUMMARY;
 
     companion object {
         val ordered: List<ReplayStoryPage> = entries
     }
+}
+
+/** The month-by-month slide belongs only to a yearly Replay with real monthly data. */
+internal fun replayStoryPages(
+    period: ReplayPeriod,
+    hasMonthlyData: Boolean,
+): List<ReplayStoryPage> = ReplayStoryPage.ordered.filter { page ->
+    page != ReplayStoryPage.MONTHS ||
+        (period == ReplayPeriod.THIS_YEAR && hasMonthlyData)
 }
 
 // ── Formatting ──────────────────────────────────────────────────────────────

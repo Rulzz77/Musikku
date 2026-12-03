@@ -593,6 +593,12 @@ private fun BitChordApp(
     // Recording the backdrop layer costs a draw pass, so it only runs when a
     // liquid-glass surface (the nav bar or artwork-page back button) can sample it.
     val glassActive = LocalLiquidGlassEnabled.current && isGlassSupported()
+    // Keep the folding navigation layout on wide tablet windows even when
+    // RenderEffect-backed Liquid Glass is unavailable (for example, an older
+    // Android emulator). GlassNavBar's lightweight surfaces already fall back
+    // to solid theme fills there, so the compact-on-scroll behaviour remains
+    // a layout feature rather than an API-level effect.
+    val useCollapsingNavBar = glassActive || windowWidth >= 700.dp
     // "Reduce dynamic blur" keeps the glass bar's *shape* — the folding
     // now-playing-and-tabs component is a layout, not an effect, and dropping
     // back to the two stacked bars would be answering a question about material
@@ -3153,10 +3159,13 @@ private fun BitChordApp(
                                             Modifier
                                         },
                                     )
-                                    // Every page's scroll passes through here, so
-                                    // the glass bar collapses on all of them
-                                    // without each one having to know about it.
-                                    .nestedScroll(navBarScroll)
+                                    // The feed drives the compact bar on phones
+                                    // with Liquid Glass and on wide tablet windows
+                                    // with the solid fallback surface.
+                                    .then(
+                                        if (useCollapsingNavBar) Modifier.nestedScroll(navBarScroll)
+                                        else Modifier,
+                                    )
                             } else {
                                 Modifier
                             },
@@ -4488,7 +4497,7 @@ private fun BitChordApp(
                     }
                 }
 
-                if (glassActive) Column(
+                if (useCollapsingNavBar) Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)

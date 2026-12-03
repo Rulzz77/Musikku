@@ -48,7 +48,7 @@ jobs:
 
       - name: Open draft Android parity review PR
         if: steps.tracker.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ github.token }}
           branch: automation/spicy-lyrics-upstream-${{ steps.tracker.outputs.tag }}

@@ -73,6 +73,8 @@ import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.stats.ReplaySummary
+import com.music.bitchord.data.stats.ReplayYearData
+import java.time.format.TextStyle
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.rememberArtworkColors
@@ -115,6 +117,7 @@ fun ReplayStories(
     onClose: () -> Unit,
     /** Shares the card that was on screen when the button was pressed. */
     onShare: (ReplayStoryPage) -> Unit,
+    yearData: ReplayYearData? = null,
     /**
      * Holds the clock while something is up in front of the story.
      *
@@ -127,8 +130,11 @@ fun ReplayStories(
 ) {
     // A category with nothing in it has no card: an empty page in the middle of
     // a story reads as the app having lost something.
-    val pages = remember(summary) {
-        ReplayStoryPage.ordered.filter { page ->
+    val pages = remember(summary, yearData) {
+        replayStoryPages(
+            period = summary.period,
+            hasMonthlyData = !yearData?.monthTops.isNullOrEmpty(),
+        ).filter { page ->
             when (page) {
                 ReplayStoryPage.ALBUMS -> summary.albums.isNotEmpty()
                 ReplayStoryPage.GENRES -> summary.genres.isNotEmpty()
@@ -231,6 +237,7 @@ fun ReplayStories(
                 pages = pages,
                 pagerState = pagerState,
                 summary = summary,
+                yearData = yearData,
                 current = current,
                 progress = progress,
                 onHold = { held = it },
@@ -280,6 +287,7 @@ private fun Stage(
     pages: List<ReplayStoryPage>,
     pagerState: PagerState,
     summary: ReplaySummary,
+    yearData: ReplayYearData?,
     current: Int,
     progress: Animatable<Float, *>,
     onHold: (Boolean) -> Unit,
@@ -341,7 +349,7 @@ private fun Stage(
         )
 
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
-            StoryPage(page = pages[index], summary = summary, onShare = onShare)
+            StoryPage(page = pages[index], summary = summary, yearData = yearData, onShare = onShare)
         }
 
         StoryChrome(
@@ -453,6 +461,7 @@ private fun Segment(fraction: Float, modifier: Modifier = Modifier) {
 private fun StoryPage(
     page: ReplayStoryPage,
     summary: ReplaySummary,
+    yearData: ReplayYearData?,
     onShare: (ReplayStoryPage) -> Unit,
 ) {
     Column(
@@ -463,7 +472,7 @@ private fun StoryPage(
     ) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
-                val headline = summary.storyHeadline(LocalContext.current, page)
+                val headline = summary.storyHeadline(LocalContext.current, page, yearData)
                 when (page) {
                     ReplayStoryPage.INTRO -> Intro(summary, headline)
                     ReplayStoryPage.MINUTES -> Minutes(summary, headline)
@@ -475,6 +484,7 @@ private fun StoryPage(
                         Leaderboard(headline, summary.albumRows(STORY_ROWS), circular = false)
                     ReplayStoryPage.GENRES -> Genres(summary, headline)
                     ReplayStoryPage.HABITS -> Habits(summary, headline)
+                    ReplayStoryPage.MONTHS -> yearData?.let { Months(it, headline) } ?: Recap(summary, headline)
                     ReplayStoryPage.SUMMARY -> Recap(summary, headline)
                 }
             }
@@ -735,6 +745,92 @@ private fun ColumnScope.Habits(summary: ReplaySummary, headline: List<HeadlineRu
         BigStat(formatHour(context, it), stringResource(R.string.when_you_listen_the_most))
     }
     Spacer(Modifier.height(8.dp))
+}
+
+
+@Composable
+private fun ColumnScope.Months(yearData: ReplayYearData, headline: List<HeadlineRun>) {
+    val context = LocalContext.current
+    val locale = context.resources.configuration.locales[0]
+    val maximum = yearData.monthTops.maxOfOrNull { it.totalMs }?.coerceAtLeast(1L) ?: 1L
+    val busiest = yearData.busiestMonth
+
+    Headline(headline)
+    busiest?.let {
+        val month = it.month.month.getDisplayName(TextStyle.FULL, locale)
+            .replaceFirstChar { first -> first.titlecase(locale) }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.replay_most_active_month, month),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.W700,
+            color = Color.White,
+        )
+        Text(
+            text = formatListening(context, it.totalMs),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.6f),
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+
+    yearData.monthTops.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { entry ->
+                val month = entry.month.month.getDisplayName(TextStyle.SHORT, locale)
+                    .replace(".", "")
+                    .uppercase(locale)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = month,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.W800,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = entry.song.song.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.W700,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        minLines = 2,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = formatListening(context, entry.totalMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.6f),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth((entry.totalMs.toFloat() / maximum).coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(AccentRed),
+                        )
+                    }
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable

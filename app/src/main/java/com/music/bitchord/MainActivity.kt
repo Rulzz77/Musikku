@@ -5181,6 +5181,7 @@ private fun BitChordApp(
             replay.summary?.takeUnless { it.isEmpty }?.let { summary ->
                 ReplayStories(
                     summary = summary,
+                    yearData = replay.yearData,
                     start = start,
                     onClose = { replayStory = null },
                     onShare = { card ->
@@ -5209,6 +5210,7 @@ private fun BitChordApp(
                         holder = account?.name.orEmpty(),
                         memberSince = replay.memberSince,
                         page = replaySharePage,
+                        yearData = replay.yearData,
                         onDismiss = { showReplayShare = false },
                     )
                 }

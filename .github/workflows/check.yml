@@ -46,6 +46,9 @@ jobs:
 
       - run: chmod +x gradlew
 
+      - name: Test Spicy Lyrics upstream tracker
+        run: python3 -m unittest discover -s .github/scripts -p "test_spicy_lyrics_tracker.py" -v
+
       - name: Tests
         timeout-minutes: 25
         run: >-

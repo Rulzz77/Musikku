@@ -1,0 +1,75 @@
+name: Spicy Lyrics Upstream Watch (Android)
+
+on:
+  # Poll hourly so a new upstream release is noticed without manual checks.
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: spicy-lyrics-upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch-upstream:
+    name: Check upstream and prepare Android review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Android repository
+        uses: actions/checkout@v7
+
+      - name: Test tracker
+        run: python3 -m unittest discover -s .github/scripts -p "test_spicy_lyrics_tracker.py" -v
+
+      - name: Fetch latest stable Spicy Lyrics release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/Spikerko/spicy-lyrics/releases/latest" \
+            --output "$RUNNER_TEMP/spicy-lyrics-release.json"
+
+      - name: Update observed release metadata
+        id: tracker
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/spicy_lyrics_tracker.py \
+            "$RUNNER_TEMP/spicy-lyrics-release.json" \
+            docs/SPICY_LYRICS_UPSTREAM.json
+
+      - name: Open draft Android parity review PR
+        if: steps.tracker.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          branch: automation/spicy-lyrics-upstream-${{ steps.tracker.outputs.tag }}
+          delete-branch: true
+          commit-message: "chore(lyrics): track Spicy Lyrics ${{ steps.tracker.outputs.tag }}"
+          title: "Review Spicy Lyrics ${{ steps.tracker.outputs.tag }} for Android parity"
+          draft: true
+          body: |
+            A new stable Spicy Lyrics release was detected by the hourly upstream monitor.
+
+            **Upstream release:** [${{ steps.tracker.outputs.tag }}](${{ steps.tracker.outputs.url }})
+
+            This PR updates observed-release metadata only. It does not import Spicetify code or claim the feature is already implemented in MusikKu Android.
+
+            ## Android porting checklist
+            - [ ] Read the full upstream release notes and linked source changes.
+            - [ ] Compare each feature with docs/SPICY_LYRICS_ANDROID_PARITY.md.
+            - [ ] Mark each item as already implemented, Android-compatible, needs adaptation, or Spotify-only.
+            - [ ] Port compatible behavior to Kotlin/Compose with regression tests.
+            - [ ] Run Android unit tests and debug/R8 builds.
+            - [ ] Verify lyric timing, Canvas/cover fallback, and animations on a real Android device.
+            - [ ] Update lastAndroidCompatibilityReviewedRelease only after the compatibility review is complete.
+
+            The monitor is a release detector and review trigger, not an automatic source-code port. Android changes must remain native to this repository.

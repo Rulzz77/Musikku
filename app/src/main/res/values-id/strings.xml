@@ -553,6 +553,12 @@
     <string name="replay_intro_start">Replay </string>
     <string name="replay_minutes_end"> bersama musik.</string>
     <string name="replay_minutes_start">Anda menghabiskan </string>
+    <string name="replay_months_start">Soundtrack kamu berubah selama</string>
+    <string name="replay_months_end">bulan tahun ini.</string>
+    <string name="replay_most_active_month">Bulan paling aktif kamu adalah %1$s</string>
+    <plurals name="replay_month_count">
+        <item quantity="other">%1$d bulan</item>
+    </plurals>
     <string name="replay_minutes_value">%1$s</string>
     <plurals name="replay_minutes_unit">
         <item quantity="other">%1$s menit</item>

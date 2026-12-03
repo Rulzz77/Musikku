@@ -70,8 +70,8 @@ object LyricsTranslation {
     // Version 3 invalidates answers cached before the Latin-script retry existed;
     // otherwise a song that once came back untranslated would never take the
     // repaired path after the app is updated.
-    private const val CACHE_VERSION = 3
-    private const val CACHE_DIRECTORY = "lyrics_translation_v3"
+    private const val CACHE_VERSION = 4
+    private const val CACHE_DIRECTORY = "lyrics_translation_v4"
     private const val MAX_CACHE_BYTES = 2L * 1024L * 1024L
     private const val MAX_BATCH_CHARS = 3_500
     private const val MAX_PARALLEL_REQUESTS = 2
@@ -286,6 +286,50 @@ object LyricsTranslation {
         )
     }
 
+    /**
+     * Applies display-safe corrections to a provider's Latin-script reading.
+     *
+     * This is intentionally not a second transliterator: it never guesses a
+     * pronunciation. It only repairs token boundaries that are unambiguous
+     * (apostrophes and hyphens), capitalizes sentence starts, and restores the
+     * exact spelling of Latin words already present in the source lyric.
+     */
+    internal fun normalizeRomanizedText(source: String, romanized: String): String {
+        if (romanized.isBlank()) return romanized
+
+        var result = romanized.trim()
+        result = SPLIT_APOSTROPHE.replace(result) { match -> match.groupValues[1] }
+        result = SPLIT_HYPHEN.replace(result) { match -> match.groupValues[1] }
+
+        val originalLatinWords = LATIN_WORD.findAll(source)
+            .map { it.value }
+            .associateBy { it.lowercase(Locale.ROOT) }
+
+        // Restore source Latin tokens everywhere, not only at sentence starts.
+        // This keeps mixed lines such as "私は AI?" from turning "AI" into "ai".
+        result = LATIN_WORD.replace(result) { match ->
+            originalLatinWords[match.value.lowercase(Locale.ROOT)] ?: match.value
+        }
+
+        return SENTENCE_START_WORD.replace(result) { match ->
+            val token = match.groupValues[3]
+            val original = originalLatinWords[token.lowercase(Locale.ROOT)]
+            val corrected = original ?: token.replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
+            }
+            match.groupValues[1] + match.groupValues[2] + corrected
+        }
+    }
+
+    private val SPLIT_APOSTROPHE = Regex("""(?<=\p{L})\s+(['’])\s*(?=\p{L})""")
+    private val SPLIT_HYPHEN = Regex("""(?<=\p{L})\s*([-‐‑‒–—])\s*(?=\p{L})""")
+    private val LATIN_WORD = Regex("""[\p{IsLatin}][\p{IsLatin}\p{M}\p{N}]*(?:['’][\p{IsLatin}\p{M}\p{N}]+)*""")
+    // A trailing ellipsis is not a sentence boundary, but a single full stop,
+    // question mark or exclamation mark is.
+    private val SENTENCE_START_WORD = Regex(
+        """(^\s*|[!?。！？]|(?<!\.)\.(?!\.))(["'“”‘’「」『』（）()\[\]]*\s*)([\p{Ll}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)?)""",
+    )
+
     private fun flatten(lines: List<LyricLine>): List<TextSlot> = buildList {
         lines.forEachIndexed { index, line ->
             if (line.text.isNotBlank()) {
@@ -400,9 +444,16 @@ object LyricsTranslation {
                 segment.jsonArray.getOrNull(3)?.jsonPrimitive?.contentOrNull.orEmpty()
             }
             val source = root.getOrNull(2)?.jsonPrimitive?.contentOrNull.orEmpty()
-            val parts = romanizedBody.split(markerRegex).map(String::trim)
-            if (source.isBlank() || parts.size != batch.slots.size || parts.any { it.isBlank() }) {
+            val rawParts = romanizedBody.split(markerRegex).map(String::trim)
+            if (source.isBlank() || rawParts.size != batch.slots.size || rawParts.any { it.isBlank() }) {
                 return@runCatching null
+            }
+            // Keep the provider's pronunciation, but repair spacing and sentence
+            // casing in the same spirit as Spicy Lyrics 6.6.10. The original Latin
+            // words are restored case-for-case so names, contractions and mixed
+            // language lines are not needlessly rewritten.
+            val parts = rawParts.mapIndexed { index, text ->
+                normalizeRomanizedText(batch.slots[index].text, text)
             }
             BatchAnswer(parts, source, batch.payload.length)
         }.getOrNull()

@@ -305,6 +305,12 @@ object LyricsTranslation {
             .map { it.value }
             .associateBy { it.lowercase(Locale.ROOT) }
 
+        // Restore source Latin tokens everywhere, not only at sentence starts.
+        // This keeps mixed lines such as "私は AI?" from turning "AI" into "ai".
+        result = LATIN_WORD.replace(result) { match ->
+            originalLatinWords[match.value.lowercase(Locale.ROOT)] ?: match.value
+        }
+
         return SENTENCE_START_WORD.replace(result) { match ->
             val token = match.groupValues[3]
             val original = originalLatinWords[token.lowercase(Locale.ROOT)]

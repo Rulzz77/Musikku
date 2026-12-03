@@ -3145,30 +3145,17 @@ private fun BitChordApp(
                     },
                     modifier = Modifier
                         .hazeSource(hazeState)
+                        // Record the backdrop only when a supported glass surface
+                        // will sample it. Scrolling remains connected separately:
+                        // the tablet's solid fallback bar still folds into its
+                        // compact layout without RenderEffect support.
                         .then(
-                            if (glassActive) {
-                                Modifier
-                                    // Not under "reduce dynamic blur": nothing
-                                    // samples the layer then, and recording a
-                                    // whole page into one for no reader is the
-                                    // cost that setting exists to remove.
-                                    .then(
-                                        if (glassSamplesBackdrop) {
-                                            Modifier.layerBackdrop(appBackdrop)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    // The feed drives the compact bar on phones
-                                    // with Liquid Glass and on wide tablet windows
-                                    // with the solid fallback surface.
-                                    .then(
-                                        if (useCollapsingNavBar) Modifier.nestedScroll(navBarScroll)
-                                        else Modifier,
-                                    )
-                            } else {
-                                Modifier
-                            },
+                            if (glassSamplesBackdrop) Modifier.layerBackdrop(appBackdrop)
+                            else Modifier,
+                        )
+                        .then(
+                            if (useCollapsingNavBar) Modifier.nestedScroll(navBarScroll)
+                            else Modifier,
                         ),
                     label = "content",
                 ) { destination ->

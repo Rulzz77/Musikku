@@ -3562,7 +3562,6 @@ fun NowPlayingScreen(
                                 }
                             }
                         }
-                        }
                             // The landscape lyrics pane has no hide/reveal control
                             // layer, so keep its fullscreen entry point directly on
                             // the pane instead of relying on the portrait action row.
@@ -3580,6 +3579,7 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
+                        }
                     },
                     queuePane = {
                         InlineQueue(

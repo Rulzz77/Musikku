@@ -23,6 +23,8 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.stats.ReplaySummary
+import com.music.bitchord.data.stats.ReplayYearData
+import java.time.format.TextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -68,6 +70,7 @@ suspend fun renderReplayPoster(
      * lives.
      */
     page: ReplayStoryPage? = null,
+    yearData: ReplayYearData? = null,
 ): Bitmap = coroutineScope {
     // The artwork this needs is a dozen small fetches that are all in Coil's
     // disk cache already — the page they came from has been on screen. Started
@@ -76,14 +79,14 @@ suspend fun renderReplayPoster(
     val songs = summary.songRows(POSTER_ROWS)
     val artists = summary.artistRows(POSTER_ROWS)
     val albums = summary.albumRows(POSTER_ALBUMS)
-    val covers = (songs + artists + albums)
-        .mapNotNull { it.artworkUrl }
+    val monthArtwork = yearData?.monthTops?.mapNotNull { it.song.song.thumbnailUrl }.orEmpty()
+    val covers = ((songs + artists + albums).mapNotNull { it.artworkUrl } + monthArtwork)
         .distinct()
         .associateWith { url -> async(Dispatchers.IO) { loadBitmap(context, url) } }
         .mapValues { it.value.await() }
 
     withContext(Dispatchers.Default) {
-        val lit = page?.let { summary.storyArtwork(it) }
+        val lit = page?.let { summary.storyArtwork(it, yearData) }
             ?: songs.firstOrNull()?.artworkUrl
         val bitmap = Bitmap.createBitmap(POSTER_W, POSTER_H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -99,8 +102,8 @@ suspend fun renderReplayPoster(
             y = drawAlbums(canvas, context, type, albums, covers, y)
             drawGenres(canvas, context, type, summary, y)
         } else {
-            y = drawRuns(canvas, type, summary.storyHeadline(context, page), MARGIN, y, CONTENT_W)
-            drawCard(canvas, context, type, summary, page, covers, y + 56f)
+            y = drawRuns(canvas, type, summary.storyHeadline(context, page, yearData), MARGIN, y, CONTENT_W)
+            drawCard(canvas, context, type, summary, page, yearData, covers, y + 56f)
         }
         drawFooter(canvas, context, type)
         bitmap
@@ -124,6 +127,7 @@ private fun drawCard(
     type: Fonts,
     summary: ReplaySummary,
     page: ReplayStoryPage,
+    yearData: ReplayYearData?,
     covers: Map<String, Bitmap?>,
     top: Float,
 ) {
@@ -138,6 +142,7 @@ private fun drawCard(
             drawLeaderboard(canvas, context, type, summary.albumRows(CARD_ROWS), covers, top, false)
         ReplayStoryPage.GENRES -> drawBigList(canvas, context, type, summary.genreRows(CARD_ROWS), top)
         ReplayStoryPage.HABITS -> drawHabits(canvas, context, type, summary, top)
+        ReplayStoryPage.MONTHS -> drawMonths(canvas, context, type, yearData, covers, top)
         ReplayStoryPage.SUMMARY -> drawRecap(canvas, context, type, summary, top)
     }
 }
@@ -236,6 +241,67 @@ private fun drawHabits(canvas: Canvas, context: Context, type: Fonts, summary: R
     }
     summary.peakHour?.let {
         stat(formatHour(context, it), context.getString(R.string.when_you_listen_the_most))
+    }
+}
+
+
+private fun drawMonths(
+    canvas: Canvas,
+    context: Context,
+    type: Fonts,
+    yearData: ReplayYearData?,
+    covers: Map<String, Bitmap?>,
+    top: Float,
+) {
+    val entries = yearData?.monthTops.orEmpty().take(12)
+    if (entries.isEmpty()) return
+    val locale = context.resources.configuration.locales[0]
+    val maximum = entries.maxOfOrNull { it.totalMs }?.coerceAtLeast(1L) ?: 1L
+    val monthPaint = type.heading(42f, 0xCCFFFFFF.toInt())
+    val titlePaint = type.body(44f, Color.WHITE, bold = true)
+    val statsPaint = type.body(34f, 0x99FFFFFF.toInt()).apply { textAlign = Paint.Align.RIGHT }
+    val barBackground = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
+    val barForeground = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
+    var y = top + 28f
+
+    entries.forEach { entry ->
+        val label = entry.month.month.getDisplayName(TextStyle.SHORT, locale)
+            .replace(".", "")
+            .uppercase(locale)
+        canvas.drawText(label, MARGIN, y + 54f, monthPaint)
+
+        val artwork = entry.song.song.thumbnailUrl?.let { covers[it] }
+        val artX = MARGIN + 145f
+        drawArtwork(canvas, artwork, entry.song.song.title, artX, y, 76f, false)
+
+        val titleX = artX + 108f
+        val titleWidth = CONTENT_W - (titleX - MARGIN) - 210f
+        canvas.drawText(
+            ellipsised(entry.song.song.title, titlePaint, titleWidth),
+            titleX,
+            y + 38f,
+            titlePaint,
+        )
+        canvas.drawText(
+            formatListening(context, entry.totalMs),
+            POSTER_W - MARGIN,
+            y + 39f,
+            statsPaint,
+        )
+
+        val barLeft = artX
+        val barRight = POSTER_W - MARGIN
+        val barTop = y + 66f
+        val barBottom = barTop + 8f
+        canvas.drawRoundRect(RectF(barLeft, barTop, barRight, barBottom), 4f, 4f, barBackground)
+        val fraction = (entry.totalMs.toFloat() / maximum).coerceIn(0f, 1f)
+        canvas.drawRoundRect(
+            RectF(barLeft, barTop, barLeft + (barRight - barLeft) * fraction, barBottom),
+            4f,
+            4f,
+            barForeground,
+        )
+        y += 112f
     }
 }
 

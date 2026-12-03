@@ -542,6 +542,7 @@
     <string name="replay_artist_end"> terus Anda dengarkan.</string>
     <string name="replay_artist_focus">Satu artis</string>
     <string name="replay_artist_start">Sepanjang bulan ini, </string>
+    <string name="replay_artist_start_year">Tahun ini, </string>
     <string name="replay_empty_description">Dengarkan sedikit lebih banyak dan MusikKu akan mengubah riwayat Anda menjadi Replay.</string>
     <string name="replay_genre_end"> membentuk selera musik Anda.</string>
     <string name="replay_genre_focus">Genre Anda</string>
@@ -553,6 +554,12 @@
     <string name="replay_intro_start">Replay </string>
     <string name="replay_minutes_end"> bersama musik.</string>
     <string name="replay_minutes_start">Anda menghabiskan </string>
+    <string name="replay_months_start">Soundtrack kamu berubah selama</string>
+    <string name="replay_months_end">bulan tahun ini.</string>
+    <string name="replay_most_active_month">Bulan paling aktif kamu adalah %1$s</string>
+    <plurals name="replay_month_count">
+        <item quantity="other">%1$d bulan</item>
+    </plurals>
     <string name="replay_minutes_value">%1$s</string>
     <plurals name="replay_minutes_unit">
         <item quantity="other">%1$s menit</item>
@@ -1351,6 +1358,7 @@
     <string name="not_enough_this_week">Putar beberapa lagu lagi minggu ini untuk membuka Replay Anda.</string>
     <string name="replay_artist_start_week">Sepanjang minggu ini, </string>
     <string name="replay_songs_end_week"> mengisi minggu Anda.</string>
+    <string name="replay_songs_end_year"> menjadi soundtrack tahun Anda.</string>
     <string name="replay_summary_end_week">minggu</string>
     <string name="replay_this_week">Minggu ini</string>
     <string name="replay_period_weekly">Mingguan</string>

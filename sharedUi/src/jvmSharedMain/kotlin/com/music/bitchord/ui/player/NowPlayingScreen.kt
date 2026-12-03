@@ -5065,11 +5065,13 @@ fun NowPlayingScreen(
                                 )
                                 Spacer(Modifier.width(4.dp))
                             }
-                            // Keep portrait fullscreen beside the other player actions.
-                            // It no longer floats over the lyrics or steals space from the text.
+                            // Offer the dedicated lyrics reader in both portrait and
+                            // landscape/tablet layouts. When already sideways, entering
+                            // fullscreen keeps the current orientation instead of requesting
+                            // another rotation.
                             if (
                                 lyricsOpen && collapseDone && lyricsControlsOpen &&
-                                !lyricsFullscreen && !sideways && !lyricPicker.picking
+                                !lyricsFullscreen && !lyricPicker.picking
                             ) {
                                 CircleGlyph(
                                     icon = Icons.Rounded.Fullscreen,

@@ -3562,6 +3562,23 @@ fun NowPlayingScreen(
                                 }
                             }
                         }
+                            // The landscape lyrics pane has no hide/reveal control
+                            // layer, so keep its fullscreen entry point directly on
+                            // the pane instead of relying on the portrait action row.
+                            if (lyricsOpen && !lyricsFullscreenVisible && !lyricPicker.picking) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 12.dp, end = 16.dp),
+                                ) {
+                                    CircleGlyph(
+                                        icon = Icons.Rounded.Fullscreen,
+                                        contentDescription = stringResource(Res.string.lyrics_fullscreen),
+                                        onClick = enterLyricsFullscreen,
+                                        tint = Color.White,
+                                    )
+                                }
+                            }
                         }
                     },
                     queuePane = {

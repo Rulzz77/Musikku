@@ -834,6 +834,13 @@
     <string name="replay_intro_start">Your </string>
     <string name="replay_minutes_end"> with music.</string>
     <string name="replay_minutes_start">You spent </string>
+    <string name="replay_months_start">Your soundtrack changed across</string>
+    <string name="replay_months_end">of your listening year.</string>
+    <string name="replay_most_active_month">Your most active month was %1$s</string>
+    <plurals name="replay_month_count">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
     <string name="replay_minutes_value">%1$s</string>
     <plurals name="replay_minutes_unit">
         <item quantity="one">%1$s minute</item>

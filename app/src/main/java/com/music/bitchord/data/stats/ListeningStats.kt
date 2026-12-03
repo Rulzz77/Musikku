@@ -429,10 +429,16 @@ object ListeningStats {
                 val date = "${bucket.month}-%02d".format(Locale.ROOT, day)
                 dayMs[date] = (dayMs[date] ?: 0L) + ms
             }
-            MergedBucket().apply { add(bucket) }
+            val monthly = MergedBucket().apply { add(bucket) }
                 .toSummary(ReplayPeriod.THIS_YEAR, today)
-                .songs.firstOrNull()
-                ?.let { monthTops += ReplayMonthTop(month, it) }
+            monthly.songs.firstOrNull()?.let { top ->
+                monthTops += ReplayMonthTop(
+                    month = month,
+                    song = top,
+                    totalMs = monthly.totalMs,
+                    totalPlays = monthly.totalPlays,
+                )
+            }
         }
 
         val summary = merged.toSummary(ReplayPeriod.THIS_YEAR, today).copy(label = year.toString())
@@ -1214,14 +1220,22 @@ data class ReplayYearData(
     val summary: ReplaySummary,
     /** Milliseconds listened per day, keyed as YYYY-MM-DD. */
     val dayMs: Map<String, Long>,
-    /** Each month's top song, oldest month first. */
+    /** Each month's top song and month-wide listening totals, oldest month first. */
     val monthTops: List<ReplayMonthTop>,
     /** The track played most on the busiest day, when day-level data is available. */
     val busiestDaySong: Song?,
-)
+) {
+    /** The month with the most listening time, when at least one month has data. */
+    val busiestMonth: ReplayMonthTop? get() = monthTops.maxByOrNull { it.totalMs }
+}
 
-/** One month's leading song. */
-data class ReplayMonthTop(val month: YearMonth, val song: RankedSong)
+/** One month's leading song and the month-wide listening totals. */
+data class ReplayMonthTop(
+    val month: YearMonth,
+    val song: RankedSong,
+    val totalMs: Long = song.ms,
+    val totalPlays: Int = song.plays,
+)
 
 /** How far back a Replay reaches. */
 enum class ReplayPeriod(val chip: String) {

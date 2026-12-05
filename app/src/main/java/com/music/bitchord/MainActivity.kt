@@ -3235,13 +3235,9 @@ private fun BitChordApp(
                                 holder = account?.name.orEmpty(),
                                 onPeriodChange = setReplayPeriod,
                                 onOpenStory = { replayStory = it },
-                                // A track tapped on a chart is one the user already
-                                // knows they like, so it starts a station off itself
-                                // rather than queueing the chart it was on — the
-                                // same reading [playRadio] makes of a search hit.
-                                onPlaySong = { song ->
-                                    playRadio(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY))
-                                },
+                                // A song row is a place to choose an action, not
+                                // an instruction to start playback immediately.
+                                onSongClick = openSongMenu,
                                 // Pushed over Replay, so back returns to it.
                                 onOpenArtist = { id, name ->
                                     openByName(id, name, null, BrowseType.ARTIST)
@@ -3996,6 +3992,7 @@ private fun BitChordApp(
                                                 )
                                             }
                                         },
+                                        onSongClick = openSongMenu,
                                     )
                                 },
                             )

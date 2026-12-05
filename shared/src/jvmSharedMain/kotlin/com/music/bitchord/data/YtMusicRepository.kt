@@ -1040,7 +1040,7 @@ object YtMusicRepository {
     const val LIKED_MUSIC = "VLLM"
 
     /** Songs explicitly added to the library — distinct from Liked Music. */
-    private const val LIBRARY_SONGS = "FEmusic_liked_videos"
+    const val LIBRARY_SONGS = "FEmusic_liked_videos"
 
     /** Saved and own playlists; also what the "add to playlist" picker lists. */
     private const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"

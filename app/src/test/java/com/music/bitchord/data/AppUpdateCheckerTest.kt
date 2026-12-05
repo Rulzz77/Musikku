@@ -96,7 +96,7 @@ class AppUpdateCheckerTest {
         )
 
         assertEquals(
-            "• Add saved songs to Library\\n• Improve the update dialog Full Changelog",
+            "• Add saved songs to Library\n• Improve the update dialog Full Changelog",
             notes,
         )
         assertFalse(notes.orEmpty().contains("github.com", ignoreCase = true))
@@ -105,7 +105,7 @@ class AppUpdateCheckerTest {
 
     @Test
     fun `release notes without change bullets are omitted`() {
-        assertNull(AppUpdateChecker.cleanReleaseNotes("## Full Changelog\\nhttps://github.com/compare/a...b"))
+        assertNull(AppUpdateChecker.cleanReleaseNotes("## Full Changelog\nhttps://github.com/compare/a...b"))
         assertNull(AppUpdateChecker.cleanReleaseNotes(null))
     }
 

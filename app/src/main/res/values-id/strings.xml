@@ -1502,6 +1502,9 @@
     <string name="smart_playlist_most_listened">Paling banyak didengarkan</string>
     <string name="smart_playlist_forgotten">Lagu yang terlupakan</string>
     <string name="smart_playlist_track_count">%1$d lagu</string>
+    <string name="smart_playlist_open">Lihat daftar lagu</string>
+    <string name="smart_playlist_play_all">Putar semua</string>
+    <string name="smart_playlist_play_count">%1$d kali diputar</string>
     <string name="smart_playlist_empty">Putar beberapa lagu untuk membangun playlist pintarmu. Aturan yang disimpan juga akan muncul di sini.</string>
     <string name="smart_playlist_loading">Memuat riwayat mendengarkan…</string>
     <string name="smart_playlist_name">Nama playlist</string>
@@ -1542,4 +1545,21 @@
     <string name="player_more_queue_actions">Aksi antrean</string>
     <string name="player_more_library_downloads">Pustaka &amp; unduhan</string>
     <string name="player_more_song_details">Detail lagu</string>
+
+    <string name="recently_played_title">Baru Diputar</string>
+    <string name="recently_played_music">Musik</string>
+    <string name="recently_played_podcast">Podcast</string>
+    <string name="recently_played_song_count">%1$d lagu diputar</string>
+    <string name="recently_played_episode_count">%1$d episode diputar</string>
+    <string name="recently_played_expand_hint">Ketuk untuk melihat daftar lagu</string>
+    <string name="recently_played_artists_title">Artis yang baru didengarkan</string>
+    <string name="recently_played_artist_count">%1$d lagu · Artis</string>
+    <string name="recently_played_stats_title">Statistik Mendengarkan</string>
+    <string name="recently_played_stats_subtitle">Buka ringkasan mendengarkan mingguan</string>
+    <string name="recently_played_youtube_history">Riwayat YouTube Music</string>
+    <string name="recently_played_loading">Memuat riwayat mendengarkan…</string>
+    <string name="recently_played_load_failed">Tidak dapat memuat riwayat mendengarkan</string>
+    <string name="recently_played_no_music">Belum ada aktivitas musik yang diputar</string>
+    <string name="recently_played_no_podcasts">Belum ada episode podcast yang diputar</string>
+
 </resources>

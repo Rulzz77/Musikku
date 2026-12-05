@@ -97,7 +97,7 @@ fun ReplayScreen(
     holder: String,
     onPeriodChange: (ReplayPeriod) -> Unit,
     onOpenStory: (ReplayStoryPage) -> Unit,
-    onPlaySong: (Song) -> Unit,
+    onSongClick: (Song) -> Unit,
     /**
      * Opens the artist's page. The browse id is null for most rows — an artist
      * is counted by name, and the id only rides along when the track that
@@ -204,7 +204,7 @@ fun ReplayScreen(
                         rows = summary.songRows(CHART_LENGTH),
                         dark = dark,
                         onClick = { index ->
-                            summary.songs.getOrNull(index)?.let { onPlaySong(it.song) }
+                            summary.songs.getOrNull(index)?.let { onSongClick(it.song) }
                         },
                     )
                     chart(

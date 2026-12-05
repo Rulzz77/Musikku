@@ -1380,6 +1380,9 @@
     <string name="smart_playlist_most_listened">Most listened</string>
     <string name="smart_playlist_forgotten">Forgotten tracks</string>
     <string name="smart_playlist_track_count">%1$d tracks</string>
+    <string name="smart_playlist_open">View track list</string>
+    <string name="smart_playlist_play_all">Play all</string>
+    <string name="smart_playlist_play_count">%1$d plays</string>
     <string name="smart_playlist_empty">Play a few songs to build your smart playlists. Your saved rules will appear here too.</string>
     <string name="smart_playlist_loading">Loading your listening history…</string>
     <string name="smart_playlist_name">Playlist name</string>
@@ -1420,4 +1423,21 @@
     <string name="auto_backup_failed" translatable="false">The last backup failed. Check Drive access and your internet connection</string>
     <string name="auto_backup_last_success" translatable="false">Last backup: %1$s</string>
     <string name="listen_together_invalid_qr">This is not a valid party invite QR code.</string>
+
+    <string name="recently_played_title">Recently Played</string>
+    <string name="recently_played_music">Music</string>
+    <string name="recently_played_podcast">Podcast</string>
+    <string name="recently_played_song_count">%1$d songs played</string>
+    <string name="recently_played_episode_count">%1$d episodes played</string>
+    <string name="recently_played_expand_hint">Tap to see the tracks</string>
+    <string name="recently_played_artists_title">Recently played artists</string>
+    <string name="recently_played_artist_count">%1$d tracks · Artist</string>
+    <string name="recently_played_stats_title">Listening statistics</string>
+    <string name="recently_played_stats_subtitle">Open your weekly listening recap</string>
+    <string name="recently_played_youtube_history">YouTube Music history</string>
+    <string name="recently_played_loading">Loading your listening history…</string>
+    <string name="recently_played_load_failed">Unable to load listening history</string>
+    <string name="recently_played_no_music">No music listening activity yet</string>
+    <string name="recently_played_no_podcasts">No podcast episodes played yet</string>
+
 </resources>

@@ -172,6 +172,7 @@ import com.music.bitchord.ui.screens.DiscordDialogHost
 import com.music.bitchord.ui.screens.DiscordScreen
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
+import com.music.bitchord.ui.screens.RecentlyPlayedScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
@@ -1431,7 +1432,6 @@ private fun BitChordApp(
     val libraryLabel = stringResource(R.string.library)
     val searchLabel = stringResource(R.string.search)
     val historyLabel = stringResource(R.string.history)
-    val replayLabel = stringResource(R.string.replay)
     val queueLabel = stringResource(R.string.queue)
     val sharedLinkLabel = stringResource(R.string.shared_link)
     val openedFileLabel = stringResource(R.string.opened_file)
@@ -3189,7 +3189,29 @@ private fun BitChordApp(
                         detailListStates.getOrPut(key) { LazyListState() }
                     }
                     val pageContent: @Composable () -> Unit = {
-                        if (pageRoute == AppRoute.History) {
+                        if (pageRoute == AppRoute.RecentlyPlayed) {
+                            RecentlyPlayedScreen(
+                                currentSong = player.song,
+                                isPlaying = player.isPlaying,
+                                onSongClick = { songs, index ->
+                                    playFrom(songs, index, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
+                                },
+                                onSongLongPress = { song ->
+                                    menuFromHistory = true
+                                    openSongMenu(song)
+                                },
+                                onSongSwipe = onSongSwipe,
+                                onOpenReplay = { navigator.push(AppRoute.Replay) },
+                                onOpenYouTubeHistory = {
+                                    navigator.push(AppRoute.History)
+                                    viewModel.loadHistory()
+                                },
+                                onArtistClick = { id, name ->
+                                    viewModel.openDetail(id, name, type = BrowseType.ARTIST)
+                                },
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute == AppRoute.History) {
                             HistoryScreen(
                                 state = historyState,
                                 listState = historyListState,
@@ -3235,13 +3257,9 @@ private fun BitChordApp(
                                 holder = account?.name.orEmpty(),
                                 onPeriodChange = setReplayPeriod,
                                 onOpenStory = { replayStory = it },
-                                // A track tapped on a chart is one the user already
-                                // knows they like, so it starts a station off itself
-                                // rather than queueing the chart it was on — the
-                                // same reading [playRadio] makes of a search hit.
-                                onPlaySong = { song ->
-                                    playRadio(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY))
-                                },
+                                // A song row is a place to choose an action, not
+                                // an instruction to start playback immediately.
+                                onSongClick = openSongMenu,
                                 // Pushed over Replay, so back returns to it.
                                 onOpenArtist = { id, name ->
                                     openByName(id, name, null, BrowseType.ARTIST)
@@ -3996,6 +4014,7 @@ private fun BitChordApp(
                                                 )
                                             }
                                         },
+                                        onSongClick = openSongMenu,
                                     )
                                 },
                             )
@@ -4091,6 +4110,7 @@ private fun BitChordApp(
                         AppRoute.Downloads -> stringResource(R.string.downloads)
                         AppRoute.Discord -> "Discord"
                         AppRoute.History -> stringResource(R.string.history)
+                        AppRoute.RecentlyPlayed -> stringResource(R.string.recently_played_title)
                         is AppRoute.LibraryShowAll -> route.shelf.title
                         is AppRoute.ArtistShelf -> route.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
@@ -4259,8 +4279,7 @@ private fun BitChordApp(
                             if (route == null && detail == null && selectedTab == TAB_LIBRARY) {
                                 IconButton(
                                     onClick = {
-                                        navigator.push(AppRoute.History)
-                                        viewModel.loadHistory()
+                                        navigator.push(AppRoute.RecentlyPlayed)
                                     },
                                 ) {
                                     Icon(

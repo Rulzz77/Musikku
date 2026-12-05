@@ -462,6 +462,63 @@ object ListeningStats {
         }.sorted()
     }
 
+
+    /**
+     * A local, date-grouped view of what this device has played recently.
+     *
+     * This is built from the per-track day buckets already used by Replay. It
+     * is not the account's YouTube Music history and needs no signed-in account.
+     * Older buckets that only contain totals remain readable; they simply
+     * cannot be assigned to dates they never recorded.
+     */
+    suspend fun recentHistory(maxDays: Int = 90): RecentListeningHistory = withContext(Dispatchers.IO) {
+        flushAndAwait()
+        val merged = MergedBucket()
+        months().forEach { month -> read(month.toString())?.let(merged::add) }
+        val tracks = merged.tracks.values.toList()
+        val dates = tracks.asSequence()
+            .flatMap { it.days.keys.asSequence() }
+            .distinct()
+            .mapNotNull { key -> runCatching { LocalDate.parse(key) }.getOrNull() }
+            .sortedDescending()
+            .take(maxDays.coerceIn(1, 365))
+            .toList()
+
+        val dayGroups = dates.mapNotNull { date ->
+            val key = date.toString()
+            val songs = tracks.mapNotNull { entry ->
+                val day = entry.days[key] ?: return@mapNotNull null
+                if (day.ms <= 0L && day.plays <= 0) return@mapNotNull null
+                RankedSong(entry.toListeningSong(), day.ms, day.plays, entry.last)
+            }.sortedWith(
+                compareByDescending<RankedSong> { it.plays }
+                    .thenByDescending { it.ms }
+                    .thenBy { it.song.title.lowercase(Locale.ROOT) },
+            )
+            songs.takeIf { it.isNotEmpty() }?.let { RecentListeningDay(date, it) }
+        }
+
+        val artists = tracks.asSequence()
+            .filter { it.artist.isNotBlank() }
+            .groupBy { (primaryArtist(it.artist) ?: it.artist).lowercase(Locale.ROOT) }
+            .mapNotNull { (_, entries) ->
+                val latest = entries.maxByOrNull { it.last } ?: return@mapNotNull null
+                RecentListeningArtist(
+                    name = primaryArtist(latest.artist) ?: latest.artist,
+                    browseId = latest.artistId,
+                    artworkUrl = latest.art,
+                    trackCount = entries.map { it.id }.distinct().size,
+                    totalPlays = entries.sumOf { it.plays },
+                    lastPlayedAt = latest.last,
+                )
+            }
+            .sortedByDescending { it.lastPlayedAt }
+            .take(8)
+            .toList()
+
+        RecentListeningHistory(dayGroups, artists)
+    }
+
     private fun read(key: String): StoredBucket? {
         val file = File(directory, "$key.json")
         if (!file.exists()) return null
@@ -1212,6 +1269,50 @@ data class RankedSong(
     val plays: Int,
     /** Epoch milliseconds of the most recent real playback sample. */
     val lastPlayedAt: Long = 0L,
+)
+
+
+/** One date in the local listening timeline. */
+data class RecentListeningDay(val date: LocalDate, val songs: List<RankedSong>)
+
+/** An artist inferred from the most recently played tracks on this device. */
+data class RecentListeningArtist(
+    val name: String,
+    val browseId: String?,
+    val artworkUrl: String?,
+    val trackCount: Int,
+    val totalPlays: Int,
+    val lastPlayedAt: Long,
+)
+
+/** The compact data needed by the Baru Diputar screen. */
+data class RecentListeningHistory(
+    val days: List<RecentListeningDay>,
+    val artists: List<RecentListeningArtist>,
+)
+
+private fun TrackEntry.toListeningSong(): Song = Song(
+    videoId = id,
+    title = title,
+    artist = artist,
+    thumbnailUrl = art,
+    durationText = durationText,
+    releaseYear = releaseYear,
+    artistId = artistId,
+    albumId = albumId,
+    albumName = album,
+    isVideo = isVideo,
+    isVideoOrigin = isVideoOrigin,
+    localUri = localUri,
+    localPath = localPath,
+    localDateAddedSeconds = localDateAddedSeconds,
+    localDateModifiedSeconds = localDateModifiedSeconds,
+    sourceQuality = sourceQuality,
+    sourceHiRes = sourceHiRes,
+    isExplicit = isExplicit,
+    downloadFormat = downloadFormat,
+    trackNumber = trackNumber,
+    isPodcastEpisode = isPodcastEpisode,
 )
 
 /** One calendar year, ready for the Replay year story. */

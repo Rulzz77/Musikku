@@ -3972,7 +3972,7 @@ private fun BitChordApp(
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
-                                links = libraryLinks(),
+                                links = libraryLinks(signedIn),
                                 deviceItems = libraryDeviceItems(downloadedReleases) +
                                     localPlaylistItems.filter { it.browseId == null || it.browseId !in folderedPlaylistBrowseIds } +
                                     offlinePlaylistItems.filter { it.browseId == null || it.browseId !in folderedPlaylistBrowseIds },

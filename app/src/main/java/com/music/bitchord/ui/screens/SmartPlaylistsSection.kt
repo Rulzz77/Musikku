@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +86,7 @@ import kotlinx.coroutines.launch
  * Compact, Library-native entry to dynamic playlists. The cards are generated
  * from the existing listening aggregates; only custom rules are persisted.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmartPlaylistsSection(
     onPlay: (String, List<Song>) -> Unit,

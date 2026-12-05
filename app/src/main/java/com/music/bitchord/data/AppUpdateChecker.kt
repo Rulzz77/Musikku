@@ -43,7 +43,6 @@ object AppUpdateChecker {
 
     data class UpdateInfo(
         val version: String,
-        val releaseUrl: String,
         val apkUrl: String?,
         val notes: String?,
         /** SHA-256 published by GitHub for the selected APK asset. */
@@ -122,13 +121,6 @@ object AppUpdateChecker {
                     "Release tag not found."
                 )
 
-            val releaseUrl = release["html_url"]
-                ?.jsonPrimitive
-                ?.contentOrNull
-                ?: throw IllegalStateException(
-                    "Release URL not found."
-                )
-
             val latestVersion = tag.removePrefix("v")
 
             val notes = cleanReleaseNotes(
@@ -142,7 +134,6 @@ object AppUpdateChecker {
             ) {
                 UpdateInfo(
                     version = latestVersion,
-                    releaseUrl = releaseUrl,
                     apkUrl = apkAsset?.url,
                     notes = notes,
                     apkSha256 = apkAsset?.sha256,

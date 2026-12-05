@@ -172,6 +172,7 @@ import com.music.bitchord.ui.screens.DiscordDialogHost
 import com.music.bitchord.ui.screens.DiscordScreen
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
+import com.music.bitchord.ui.screens.RecentlyPlayedScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
@@ -3188,7 +3189,29 @@ private fun BitChordApp(
                         detailListStates.getOrPut(key) { LazyListState() }
                     }
                     val pageContent: @Composable () -> Unit = {
-                        if (pageRoute == AppRoute.History) {
+                        if (pageRoute == AppRoute.RecentlyPlayed) {
+                            RecentlyPlayedScreen(
+                                currentSong = player.song,
+                                isPlaying = player.isPlaying,
+                                onSongClick = { songs, index ->
+                                    playFrom(songs, index, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
+                                },
+                                onSongLongPress = { song ->
+                                    menuFromHistory = true
+                                    openSongMenu(song)
+                                },
+                                onSongSwipe = onSongSwipe,
+                                onOpenReplay = { navigator.push(AppRoute.Replay) },
+                                onOpenYouTubeHistory = {
+                                    navigator.push(AppRoute.History)
+                                    viewModel.loadHistory()
+                                },
+                                onArtistClick = { id, name ->
+                                    viewModel.openDetail(id, name, type = BrowseType.ARTIST)
+                                },
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute == AppRoute.History) {
                             HistoryScreen(
                                 state = historyState,
                                 listState = historyListState,
@@ -4087,6 +4110,7 @@ private fun BitChordApp(
                         AppRoute.Downloads -> stringResource(R.string.downloads)
                         AppRoute.Discord -> "Discord"
                         AppRoute.History -> stringResource(R.string.history)
+                        AppRoute.RecentlyPlayed -> stringResource(R.string.recently_played_title)
                         is AppRoute.LibraryShowAll -> route.shelf.title
                         is AppRoute.ArtistShelf -> route.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
@@ -4255,8 +4279,7 @@ private fun BitChordApp(
                             if (route == null && detail == null && selectedTab == TAB_LIBRARY) {
                                 IconButton(
                                     onClick = {
-                                        navigator.push(AppRoute.History)
-                                        viewModel.loadHistory()
+                                        navigator.push(AppRoute.RecentlyPlayed)
                                     },
                                 ) {
                                     Icon(

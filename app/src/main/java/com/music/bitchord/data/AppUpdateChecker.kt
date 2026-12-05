@@ -131,9 +131,9 @@ object AppUpdateChecker {
 
             val latestVersion = tag.removePrefix("v")
 
-            val notes = release["body"]
-                ?.jsonPrimitive
-                ?.contentOrNull
+            val notes = cleanReleaseNotes(
+                release["body"]?.jsonPrimitive?.contentOrNull,
+            )
 
             val apkAsset = selectApkAsset(release, Build.SUPPORTED_ABIS.toList())
 
@@ -166,6 +166,42 @@ object AppUpdateChecker {
      * 1. APK matching device ABI.
      * 2. Universal APK as fallback.
      */
+    /**
+     * Keeps only the actual change bullets for the in-app update notice.
+     * Generated release notes commonly append contributor attribution and a
+     * Full Changelog URL; those are useful on the hosting site, not in MusikKu.
+     */
+    internal fun cleanReleaseNotes(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val bullets = raw.lineSequence()
+            .map(String::trim)
+            .filter { it.startsWith("* ") || it.startsWith("- ") }
+            .map { line -> line.removePrefix("* ").removePrefix("- ") }
+            .map { line ->
+                line.replace(
+                    Regex("""\\s+by\\s+@[A-Za-z0-9-]+\\s+in\\s+https?://\\S+.*$""", RegexOption.IGNORE_CASE),
+                    "",
+                ).replace(
+                    Regex("""\\[([^]]+)]\\(https?://[^)]+\\)"""),
+                    "\\$1",
+                ).replace(
+                    Regex("""https?://\\S+"""),
+                    "",
+                ).replace(
+                    Regex("""\\s+@[A-Za-z0-9-]+\\b"""),
+                    "",
+                ).trim()
+            }
+            .filter { it.isNotBlank() && !it.contains("github.com", ignoreCase = true) }
+            .distinct()
+            .take(12)
+            .toList()
+        return bullets
+            .joinToString("\\n") { "• $it" }
+            .take(3_000)
+            .takeIf(String::isNotBlank)
+    }
+
     internal data class VerifiedApkAsset(
         val variant: String,
         val url: String,

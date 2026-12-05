@@ -179,16 +179,16 @@ object AppUpdateChecker {
             .map { line -> line.removePrefix("* ").removePrefix("- ") }
             .map { line ->
                 line.replace(
-                    Regex("""\\s+by\\s+@[A-Za-z0-9-]+\\s+in\\s+https?://\\S+.*$""", RegexOption.IGNORE_CASE),
+                    Regex("""\s+by\s+@[A-Za-z0-9-]+\s+in\s+https?://\S+.*$""", RegexOption.IGNORE_CASE),
                     "",
                 ).replace(
-                    Regex("""\\[([^]]+)]\\(https?://[^)]+\\)"""),
+                    Regex("""\[([^]]+)]\(https?://[^)]+\)"""),
                     "\\$1",
                 ).replace(
-                    Regex("""https?://\\S+"""),
+                    Regex("""https?://\S+"""),
                     "",
                 ).replace(
-                    Regex("""\\s+@[A-Za-z0-9-]+\\b"""),
+                    Regex("""\s+@[A-Za-z0-9-]+\b"""),
                     "",
                 ).trim()
             }
@@ -197,7 +197,7 @@ object AppUpdateChecker {
             .take(12)
             .toList()
         return bullets
-            .joinToString("\\n") { "• $it" }
+            .joinToString("\n") { "• $it" }
             .take(3_000)
             .takeIf(String::isNotBlank)
     }

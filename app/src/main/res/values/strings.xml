@@ -1436,7 +1436,7 @@
     <string name="recently_played_stats_subtitle">Open your weekly listening recap</string>
     <string name="recently_played_youtube_history">YouTube Music history</string>
     <string name="recently_played_loading">Loading your listening history…</string>
-    <string name="recently_played_load_failed">Couldn't load listening history</string>
+    <string name="recently_played_load_failed">Unable to load listening history</string>
     <string name="recently_played_no_music">No music listening activity yet</string>
     <string name="recently_played_no_podcasts">No podcast episodes played yet</string>
 

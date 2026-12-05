@@ -84,6 +84,32 @@ class AppUpdateCheckerTest {
     }
 
     @Test
+    fun `release notes keep change bullets and remove GitHub references`() {
+        val notes = AppUpdateChecker.cleanReleaseNotes(
+            """
+            ## What's Changed
+            * Add saved songs to Library by @Rulzz77 in https://github.com/Rulzz77/Musikku/pull/162
+            * Improve the update dialog [implementation details](https://github.com/Rulzz77/Musikku/compare/a...b)
+
+            **Full Changelog**: https://github.com/Rulzz77/Musikku/compare/a...b
+            """.trimIndent(),
+        )
+
+        assertEquals(
+            "• Add saved songs to Library\n• Improve the update dialog implementation details",
+            notes,
+        )
+        assertFalse(notes.orEmpty().contains("github.com", ignoreCase = true))
+        assertFalse(notes.orEmpty().contains("Rulzz77", ignoreCase = true))
+    }
+
+    @Test
+    fun `release notes without change bullets are omitted`() {
+        assertNull(AppUpdateChecker.cleanReleaseNotes("## Full Changelog\nhttps://github.com/compare/a...b"))
+        assertNull(AppUpdateChecker.cleanReleaseNotes(null))
+    }
+
+    @Test
     fun `checksum comparison accepts case differences but rejects mismatch`() {
         val expected = "abcdef0123456789".repeat(4)
         assertTrue(AppUpdateChecker.sha256Matches(expected, expected.uppercase()))

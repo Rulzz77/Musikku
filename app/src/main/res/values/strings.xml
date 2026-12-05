@@ -158,7 +158,7 @@
     <string name="dolby_atmos_open_failed">Couldn’t open Dolby Atmos settings</string>
     <string name="update_available">Update available: v%1$s</string>
     <string name="check_for_updates">Check for updates</string>
-    <string name="check_for_updates_subtitle">Refresh GitHub Releases without leaving Settings</string>
+    <string name="check_for_updates_subtitle">Check for the latest update without leaving Settings</string>
     <string name="update_checking">Checking…</string>
     <string name="update_check_action">Refresh</string>
     <string name="app_up_to_date">MusikKu is up to date</string>
@@ -173,7 +173,7 @@
     <string name="later">Later</string>
     <string name="remind_me_later">Remind Me Later</string>
     <string name="try_again">Try Again</string>
-    <string name="open_releases_page">Open Releases Page</string>
+    <string name="update_apk_unavailable">No compatible APK is available for this device yet.</string>
     <string name="whats_new">What’s new</string>
     <string name="log_copied">Log copied · %1$d lines</string>
     <string name="sign_in_youtube_music">Sign in to YouTube Music</string>

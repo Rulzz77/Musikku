@@ -60,10 +60,9 @@ private val DOWNLOAD_ROW_HEIGHT = 4.dp
 private val NOTES_MAX_HEIGHT = 220.dp
 
 /**
- * Once-per-launch nudge that a newer build is on GitHub Releases — the top
- * bar's [Icons.Rounded.Upgrade][androidx.compose.material.icons.rounded.Upgrade]
- * icon is the quiet, always-there version of this; this is the one-time,
- * hard-to-miss version shown the moment the check comes back.
+ * Once-per-launch notice that a newer MusikKu version is available. The
+ * hosting and download details stay internal; the listener sees the version
+ * and a short list of what changed.
  *
  * Shaped like an iOS system alert, which is the same lineage as the rest of the
  * app's Apple Music styling: frosted card, hairline rules, full-width actions
@@ -71,8 +70,9 @@ private val NOTES_MAX_HEIGHT = 220.dp
  *
  * The update round trip happens here rather than in a browser: Download pulls
  * the release's APK into the app cache (progress fills the hairline under the
- * message), then Install hands it to the system installer. Where the release
- * carries no APK at all, the actions fall back to opening the releases page.
+ * message), then Install hands it to the system installer. A build without a
+ * compatible, verified APK is reported in the dialog without sending the user
+ * to an external release page.
  *
  * Sits over the whole app as an overlay rather than an Android [Dialog][androidx.compose.ui.window.Dialog]
  * so its glass can sample the same [HazeState] the rest of the app's frosted
@@ -83,12 +83,12 @@ private val NOTES_MAX_HEIGHT = 220.dp
 fun UpdateAvailableDialog(
     version: String,
     notes: String?,
+    downloadAvailable: Boolean,
     hazeState: HazeState,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
-    onOpenReleasePage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -201,10 +201,9 @@ fun UpdateAvailableDialog(
                     )
                 }
 
-                // The release's own notes, rendered as Markdown rather than
-                // dumped as raw text — GitHub release bodies lean on headings,
-                // bullet lists and bold for the changelog, and those are the
-                // whole point of reading this before installing.
+                // Only the cleaned change bullets reach this Markdown view:
+                // links, PR references and contributor attribution have
+                // already been stripped by AppUpdateChecker.
                 if (!notes.isNullOrBlank()) {
                     AlertRule(modifier = Modifier.padding(top = 12.dp))
                     Text(
@@ -252,10 +251,20 @@ fun UpdateAvailableDialog(
                 is AppUpdateChecker.DownloadState.Failed -> {
                     AlertAction(label = stringResource(R.string.try_again), emphasised = true, onClick = onDownload)
                     AlertRule()
-                    AlertAction(label = stringResource(R.string.open_releases_page), emphasised = false, onClick = onOpenReleasePage)
+                    AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
                 }
                 else -> {
-                    AlertAction(label = stringResource(R.string.download_now), emphasised = true, onClick = onDownload)
+                    if (downloadAvailable) {
+                        AlertAction(label = stringResource(R.string.download_now), emphasised = true, onClick = onDownload)
+                    } else {
+                        Text(
+                            text = stringResource(R.string.update_apk_unavailable),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     AlertRule()
                     AlertAction(label = stringResource(R.string.remind_me_later), emphasised = false, onClick = onDismiss)
                 }

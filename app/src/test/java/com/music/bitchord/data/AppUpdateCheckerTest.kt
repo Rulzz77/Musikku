@@ -89,14 +89,14 @@ class AppUpdateCheckerTest {
             """
             ## What's Changed
             * Add saved songs to Library by @Rulzz77 in https://github.com/Rulzz77/Musikku/pull/162
-            * Improve the update dialog [Full Changelog](https://github.com/Rulzz77/Musikku/compare/a...b)
+            * Improve the update dialog [implementation details](https://github.com/Rulzz77/Musikku/compare/a...b)
 
             **Full Changelog**: https://github.com/Rulzz77/Musikku/compare/a...b
             """.trimIndent(),
         )
 
         assertEquals(
-            "• Add saved songs to Library\n• Improve the update dialog Full Changelog",
+            "• Add saved songs to Library\n• Improve the update dialog implementation details",
             notes,
         )
         assertFalse(notes.orEmpty().contains("github.com", ignoreCase = true))

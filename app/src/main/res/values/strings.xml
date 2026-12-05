@@ -1380,6 +1380,9 @@
     <string name="smart_playlist_most_listened">Most listened</string>
     <string name="smart_playlist_forgotten">Forgotten tracks</string>
     <string name="smart_playlist_track_count">%1$d tracks</string>
+    <string name="smart_playlist_open">View track list</string>
+    <string name="smart_playlist_play_all">Play all</string>
+    <string name="smart_playlist_play_count">%1$d plays</string>
     <string name="smart_playlist_empty">Play a few songs to build your smart playlists. Your saved rules will appear here too.</string>
     <string name="smart_playlist_loading">Loading your listening history…</string>
     <string name="smart_playlist_name">Playlist name</string>

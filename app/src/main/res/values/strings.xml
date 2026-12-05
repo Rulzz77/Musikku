@@ -1430,6 +1430,7 @@
     <string name="recently_played_song_count">%1$d songs played</string>
     <string name="recently_played_episode_count">%1$d episodes played</string>
     <string name="recently_played_expand_hint">Tap to see the tracks</string>
+    <string name="recently_played_legacy_date_hint">Some older tracks only show their last-played date.</string>
     <string name="recently_played_artists_title">Recently played artists</string>
     <string name="recently_played_artist_count">%1$d tracks · Artist</string>
     <string name="recently_played_stats_title">Listening statistics</string>

@@ -1552,6 +1552,7 @@
     <string name="recently_played_song_count">%1$d lagu diputar</string>
     <string name="recently_played_episode_count">%1$d episode diputar</string>
     <string name="recently_played_expand_hint">Ketuk untuk melihat daftar lagu</string>
+    <string name="recently_played_legacy_date_hint">Untuk sebagian lagu lama, yang tersedia hanya tanggal terakhir diputar.</string>
     <string name="recently_played_artists_title">Artis yang baru didengarkan</string>
     <string name="recently_played_artist_count">%1$d lagu · Artis</string>
     <string name="recently_played_stats_title">Statistik Mendengarkan</string>

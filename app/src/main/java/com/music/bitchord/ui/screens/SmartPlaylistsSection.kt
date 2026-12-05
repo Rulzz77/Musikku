@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,12 +31,16 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -43,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +79,7 @@ import com.music.bitchord.data.stats.buildSmartPlaylistItems
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 /**
  * Compact, Library-native entry to dynamic playlists. The cards are generated
@@ -80,6 +88,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SmartPlaylistsSection(
     onPlay: (String, List<Song>) -> Unit,
+    onSongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val rules by SmartPlaylists.rules.collectAsStateWithLifecycle()
@@ -90,6 +99,9 @@ fun SmartPlaylistsSection(
     var loading by remember { mutableStateOf(true) }
     var editorOpen by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<SmartPlaylistRule?>(null) }
+    var selectedPlaylist by remember { mutableStateOf<SmartPlaylistItem?>(null) }
+    val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val detailScope = rememberCoroutineScope()
 
     LaunchedEffect(revision) {
         // Coalesce rapid playback-stat writes; the list does not need to
@@ -203,13 +215,100 @@ fun SmartPlaylistsSection(
                         SmartPlaylistCard(
                             item = item,
                             title = title,
-                            onPlay = { onPlay(title, item.tracks.map { it.song }) },
+                            onOpen = { selectedPlaylist = item },
                             onEdit = {
                                 editingRule = item.rule
                                 editorOpen = true
                             },
                         )
                     }
+                }
+            }
+        }
+    }
+
+
+    selectedPlaylist?.let { item ->
+        val title = when (item.id) {
+            "most_played" -> stringResource(R.string.smart_playlist_most_played)
+            "recently_played" -> stringResource(R.string.smart_playlist_recently_played)
+            "most_listened" -> stringResource(R.string.smart_playlist_most_listened)
+            "forgotten_tracks" -> stringResource(R.string.smart_playlist_forgotten)
+            else -> item.title
+        }
+        ModalBottomSheet(
+            onDismissRequest = { selectedPlaylist = null },
+            sheetState = detailSheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.smart_playlist_track_count, item.tracks.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (item.tracks.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = {
+                            val songs = item.tracks.map { it.song }
+                            detailScope.launch {
+                                detailSheetState.hide()
+                                selectedPlaylist = null
+                                onPlay(title, songs)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.smart_playlist_play_all))
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 560.dp),
+                        contentPadding = PaddingValues(bottom = 18.dp),
+                    ) {
+                        itemsIndexed(
+                            items = item.tracks,
+                            key = { _, ranked -> ranked.song.videoId },
+                        ) { index, ranked ->
+                            SmartPlaylistTrackRow(
+                                song = ranked.song,
+                                rank = index + 1,
+                                plays = ranked.plays,
+                                onClick = {
+                                    detailScope.launch {
+                                        detailSheetState.hide()
+                                        selectedPlaylist = null
+                                        onSongClick(ranked.song)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.smart_playlist_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+                    )
                 }
             }
         }
@@ -401,7 +500,7 @@ fun SmartPlaylistsSection(
 private fun SmartPlaylistCard(
     item: SmartPlaylistItem,
     title: String,
-    onPlay: () -> Unit,
+    onOpen: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val artShape = RoundedCornerShape(20.dp)
@@ -409,7 +508,7 @@ private fun SmartPlaylistCard(
         modifier = Modifier
             .width(206.dp)
             .clip(artShape)
-            .clickable(enabled = item.tracks.isNotEmpty(), onClick = onPlay),
+            .clickable(onClick = onOpen),
         shape = artShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
@@ -501,28 +600,101 @@ private fun SmartPlaylistCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    if (item.tracks.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
                 }
-                item.rule?.let {
-                    TextButton(
-                        onClick = onEdit,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.align(Alignment.End),
-                    ) {
-                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text(stringResource(R.string.smart_playlist_edit_action))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.smart_playlist_open),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    item.rule?.let {
+                        TextButton(
+                            onClick = onEdit,
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(stringResource(R.string.smart_playlist_edit_action))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * A track in a generated collection is an action target, not a play command.
+ * Tapping it opens the same song action menu used by search and other lists.
+ */
+@Composable
+private fun SmartPlaylistTrackRow(
+    song: Song,
+    rank: Int,
+    plays: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = rank.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(26.dp),
+        )
+        AsyncImage(
+            model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+            contentDescription = null,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Crop,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = stringResource(R.string.smart_playlist_play_count, plays),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+        Icon(
+            imageVector = Icons.Rounded.MoreHoriz,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp).size(20.dp),
+        )
     }
 }
 

@@ -476,27 +476,10 @@ object ListeningStats {
         val merged = MergedBucket()
         months().forEach { month -> read(month.toString())?.let(merged::add) }
         val tracks = merged.tracks.values.toList()
-        val dates = tracks.asSequence()
-            .flatMap { it.days.keys.asSequence() }
-            .distinct()
-            .mapNotNull { key -> runCatching { LocalDate.parse(key) }.getOrNull() }
-            .sortedDescending()
-            .take(maxDays.coerceIn(1, 365))
-            .toList()
-
-        val dayGroups = dates.mapNotNull { date ->
-            val key = date.toString()
-            val songs = tracks.mapNotNull { entry ->
-                val day = entry.days[key] ?: return@mapNotNull null
-                if (day.ms <= 0L && day.plays <= 0) return@mapNotNull null
-                RankedSong(entry.toListeningSong(), day.ms, day.plays, entry.last)
-            }.sortedWith(
-                compareByDescending<RankedSong> { it.plays }
-                    .thenByDescending { it.ms }
-                    .thenBy { it.song.title.lowercase(Locale.ROOT) },
-            )
-            songs.takeIf { it.isNotEmpty() }?.let { RecentListeningDay(date, it) }
-        }
+        val dayGroups = buildRecentListeningDays(
+            tracks = tracks,
+            maxDays = maxDays,
+        )
 
         val artists = tracks.asSequence()
             .filter { it.artist.isNotBlank() }
@@ -1273,7 +1256,12 @@ data class RankedSong(
 
 
 /** One date in the local listening timeline. */
-data class RecentListeningDay(val date: LocalDate, val songs: List<RankedSong>)
+data class RecentListeningDay(
+    val date: LocalDate,
+    val songs: List<RankedSong>,
+    /** True when the date is the track's last-played date, used for legacy data without day buckets. */
+    val hasLegacyLastPlayedEntries: Boolean = false,
+)
 
 /** An artist inferred from the most recently played tracks on this device. */
 data class RecentListeningArtist(
@@ -1290,6 +1278,72 @@ data class RecentListeningHistory(
     val days: List<RecentListeningDay>,
     val artists: List<RecentListeningArtist>,
 )
+
+/**
+ * Builds dated history while keeping pre-day-bucket records useful.
+ *
+ * New records use their exact per-day listening aggregates. Older records only
+ * kept a last-played timestamp, so they are shown on that date with a single
+ * "last played" entry — never with their all-time play count or duration
+ * falsely attributed to that day.
+ */
+internal fun buildRecentListeningDays(
+    tracks: Collection<TrackEntry>,
+    maxDays: Int = 90,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): List<RecentListeningDay> {
+    val songsByDate = HashMap<LocalDate, MutableList<RankedSong>>()
+    val legacyDates = HashSet<LocalDate>()
+
+    tracks.forEach { entry ->
+        val datedStats = entry.days.entries.mapNotNull { (dateKey, stats) ->
+            val date = runCatching { LocalDate.parse(dateKey) }.getOrNull() ?: return@mapNotNull null
+            if (stats.ms <= 0L && stats.plays <= 0) return@mapNotNull null
+            date to stats
+        }
+
+        if (datedStats.isNotEmpty()) {
+            datedStats.forEach { (date, stats) ->
+                songsByDate.getOrPut(date) { mutableListOf() } += RankedSong(
+                    song = entry.toListeningSong(),
+                    ms = stats.ms,
+                    plays = stats.plays,
+                    lastPlayedAt = entry.last,
+                )
+            }
+        } else if (entry.last > 0L) {
+            // Legacy buckets did not retain a per-day history. Their last-played
+            // timestamp is still real, but their lifetime totals are not a
+            // truthful daily count or duration.
+            val date = Instant.ofEpochMilli(entry.last).atZone(zoneId).toLocalDate()
+            songsByDate.getOrPut(date) { mutableListOf() } += RankedSong(
+                song = entry.toListeningSong(),
+                ms = 0L,
+                plays = 1,
+                lastPlayedAt = entry.last,
+            )
+            legacyDates += date
+        }
+    }
+
+    return songsByDate.entries
+        .sortedByDescending { it.key }
+        .take(maxDays.coerceIn(1, 365))
+        .mapNotNull { (date, songs) ->
+            val sortedSongs = songs.sortedWith(
+                compareByDescending<RankedSong> { it.plays }
+                    .thenByDescending { it.ms }
+                    .thenBy { it.song.title.lowercase(Locale.ROOT) },
+            )
+            sortedSongs.takeIf { it.isNotEmpty() }?.let {
+                RecentListeningDay(
+                    date = date,
+                    songs = it,
+                    hasLegacyLastPlayedEntries = date in legacyDates,
+                )
+            }
+        }
+}
 
 private fun TrackEntry.toListeningSong(): Song = Song(
     videoId = id,

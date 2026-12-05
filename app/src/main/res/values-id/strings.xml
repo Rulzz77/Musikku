@@ -103,7 +103,7 @@
     <string name="dolby_atmos_open_failed">Tidak dapat membuka pengaturan Dolby Atmos</string>
     <string name="update_available">Pembaruan tersedia: v%1$s</string>
     <string name="check_for_updates">Periksa pembaruan</string>
-    <string name="check_for_updates_subtitle">Periksa rilis GitHub terbaru tanpa keluar dari Pengaturan</string>
+    <string name="check_for_updates_subtitle">Periksa pembaruan terbaru tanpa keluar dari Pengaturan</string>
     <string name="update_checking">Memeriksa…</string>
     <string name="update_check_action">Muat ulang</string>
     <string name="app_up_to_date">MusikKu sudah versi terbaru</string>
@@ -118,7 +118,7 @@
     <string name="later">Nanti</string>
     <string name="remind_me_later">Ingatkan Nanti</string>
     <string name="try_again">Coba Lagi</string>
-    <string name="open_releases_page">Buka Halaman Rilis</string>
+    <string name="update_apk_unavailable">APK untuk perangkat ini belum tersedia.</string>
     <string name="whats_new">Yang baru</string>
     <string name="log_copied">Log disalin · %1$d baris</string>
     <string name="sign_in_youtube_music">Masuk ke YouTube Music</string>

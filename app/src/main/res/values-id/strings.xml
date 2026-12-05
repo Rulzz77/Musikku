@@ -1502,6 +1502,9 @@
     <string name="smart_playlist_most_listened">Paling banyak didengarkan</string>
     <string name="smart_playlist_forgotten">Lagu yang terlupakan</string>
     <string name="smart_playlist_track_count">%1$d lagu</string>
+    <string name="smart_playlist_open">Lihat daftar lagu</string>
+    <string name="smart_playlist_play_all">Putar semua</string>
+    <string name="smart_playlist_play_count">%1$d kali diputar</string>
     <string name="smart_playlist_empty">Putar beberapa lagu untuk membangun playlist pintarmu. Aturan yang disimpan juga akan muncul di sini.</string>
     <string name="smart_playlist_loading">Memuat riwayat mendengarkan…</string>
     <string name="smart_playlist_name">Nama playlist</string>

@@ -183,7 +183,7 @@ object AppUpdateChecker {
                     "",
                 ).replace(
                     Regex("""\[([^]]+)]\(https?://[^)]+\)"""),
-                    "\\$1",
+                    "\$1",
                 ).replace(
                     Regex("""https?://\S+"""),
                     "",

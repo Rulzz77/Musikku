@@ -1,17 +1,4 @@
 pluginManagement {
-    // AGP is resolved through the plugins DSL, so its R8 override belongs in
-    // pluginManagement's buildscript classpath (not the root project's classpath).
-    // AGP 8.10.1 bundles R8 8.10.9, which can emit invalid dex for NowPlayingScreen.
-    // R8 8.13.23 fixes that verifier failure and supports this Kotlin 2.3 toolchain.
-    buildscript {
-        repositories {
-            google()
-            mavenCentral()
-        }
-        dependencies {
-            classpath("com.android.tools:r8:8.13.23")
-        }
-    }
     repositories {
         google()
         mavenCentral()

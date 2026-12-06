@@ -36,8 +36,8 @@ buildscript {
  * Phone app version. The in-app updater reads the version name as a number;
  * the "v" belongs to the release tag, not this value.
  */
-extra["musikkuVersionCode"] = 135
-extra["musikkuVersionName"] = "0.2.33"
+extra["musikkuVersionCode"] = 136
+extra["musikkuVersionName"] = "0.2.34"
 extra["musikkuBetaSuffix"] = ""
 
 /*

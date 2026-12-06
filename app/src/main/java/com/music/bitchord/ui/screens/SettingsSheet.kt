@@ -557,6 +557,50 @@ fun SettingsScreen(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
             )
 
+            SearchableSettingsGroup(search, header = stringResource(R.string.quick_access)) {
+                val themeTitle = stringResource(R.string.theme)
+                row(themeTitle, "dark mode", "light mode", "pink", "rose", "mode malam", "mode gelap", "night mode") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Brightness4,
+                        title = themeTitle,
+                        subtitle = theme.localizedLabel(),
+                    )
+                    SegmentedControl(
+                        options = ThemeMode.entries.map { it.localizedLabel() },
+                        selectedIndex = ThemeMode.entries.indexOf(theme),
+                        onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+                val updateTitle = stringResource(R.string.check_for_updates)
+                row(updateTitle, "update", "refresh", "github", "release", "version", "pembaruan") {
+                    val subtitle = when {
+                        checkingForUpdates -> stringResource(R.string.update_checking)
+                        updateAvailable != null -> stringResource(R.string.update_available, updateAvailable!!.version)
+                        else -> stringResource(R.string.check_for_updates_subtitle)
+                    }
+                    SettingsRow(
+                        icon = Icons.Rounded.Cached,
+                        title = updateTitle,
+                        subtitle = subtitle,
+                        trailing = {
+                            TextButton(
+                                enabled = !checkingForUpdates,
+                                onClick = refreshUpdates,
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (checkingForUpdates) R.string.update_checking
+                                        else R.string.update_check_action,
+                                    ),
+                                )
+                            }
+                        },
+                        onClick = refreshUpdates,
+                    )
+                }
+            }
+
             SearchableSettingsGroup(search) {
                 val accountTitle = stringResource(R.string.account_integrations)
                 // What the row opens is the scrobbling screen, so the services it
@@ -1118,16 +1162,6 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
-            val themeTitle = stringResource(R.string.theme)
-            row(themeTitle, "dark mode", "light mode", "pink", "rose", "merah muda") {
-                SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle)
-                SegmentedControl(
-                    options = ThemeMode.entries.map { it.localizedLabel() },
-                    selectedIndex = ThemeMode.entries.indexOf(theme),
-                    onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
-                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
-                )
-            }
             val fontTitle = stringResource(R.string.font)
             row(fontTitle, "typeface", "sf pro", "legacy") {
                 SettingsRow(
@@ -1999,34 +2033,6 @@ fun SettingsScreen(
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
                 )
             }
-            val updateTitle = stringResource(R.string.check_for_updates)
-            row(updateTitle, "update", "refresh", "github", "release", "version") {
-                val subtitle = when {
-                    checkingForUpdates -> stringResource(R.string.update_checking)
-                    updateAvailable != null -> stringResource(R.string.update_available, updateAvailable!!.version)
-                    else -> stringResource(R.string.check_for_updates_subtitle)
-                }
-                SettingsRow(
-                    icon = Icons.Rounded.Cached,
-                    title = updateTitle,
-                    subtitle = subtitle,
-                    trailing = {
-                        TextButton(
-                            enabled = !checkingForUpdates,
-                            onClick = refreshUpdates,
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (checkingForUpdates) R.string.update_checking
-                                    else R.string.update_check_action,
-                                ),
-                            )
-                        }
-                    },
-                    onClick = refreshUpdates,
-                )
-            }
-
             val appIconTitle = stringResource(R.string.app_icon)
             row(appIconTitle, "icon", "launcher", "logo") {
                 var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }

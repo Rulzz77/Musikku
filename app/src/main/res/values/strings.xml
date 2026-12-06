@@ -110,6 +110,7 @@
     <string name="clear">Clear</string>
     <string name="search_hint">Artists, Songs, Lyrics and More</string>
     <string name="settings_search_hint">Search settings</string>
+    <string name="quick_access">Quick access</string>
     <string name="settings_search_empty">No settings match “%1$s”</string>
     <string name="recent_search_edit">Edit “%1$s”</string>
     <string name="recent_search_remove">Remove “%1$s” from recent searches</string>
@@ -160,7 +161,7 @@
     <string name="check_for_updates">Check for updates</string>
     <string name="check_for_updates_subtitle">Check for the latest update without leaving Settings</string>
     <string name="update_checking">Checking…</string>
-    <string name="update_check_action">Refresh</string>
+    <string name="update_check_action">Check now</string>
     <string name="app_up_to_date">MusikKu is up to date</string>
     <string name="app_update_check_failed">Couldn’t check for updates. Check your connection and try again.</string>
     <string name="software_update">Software Update</string>

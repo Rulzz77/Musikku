@@ -376,6 +376,12 @@ private fun FullscreenLyricsAmbientBackdrop(
         seed = null,
         clipKey = trackKey,
     )
+    // Keep a blurred still cover underneath until a valid live Canvas frame has
+    // been captured. The live frame is downsampled, blurred off the main thread,
+    // and then crossfaded over it without changing the sharp Canvas pane.
+    val coverBlur = rememberFullArtworkBlurImage(imageUrl, artPx = ART_PX)
+    val canvasBlur = rememberCanvasAmbientBlurImage(trackKey, canvasFrame)
+    val ambientBlur = canvasBlur ?: coverBlur
     SideEffect { onMeshAvailable(mesh) }
 
     // The palette follows the artwork, while this independent slow drift makes
@@ -398,6 +404,25 @@ private fun FullscreenLyricsAmbientBackdrop(
             },
             fallback = Color(0xFF2A2532),
             scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
+        )
+        // A blurred, 128px copy of the same moving Canvas fills the shared
+        // backdrop behind both the video and lyrics panes. The TextureView above
+        // this layer remains untouched and sharp; the Canvas's existing right-edge
+        // fade lets it dissolve into this colour field without a divider.
+        CanvasAmbientBlurBackdrop(
+            image = ambientBlur,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.08f),
+                        0.58f to Color.Black.copy(alpha = 0.12f),
+                        1f to Color.Black.copy(alpha = 0.22f),
+                    ),
+                ),
         )
     }
 }

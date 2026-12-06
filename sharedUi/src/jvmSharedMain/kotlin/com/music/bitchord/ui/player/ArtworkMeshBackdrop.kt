@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -25,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
@@ -130,6 +133,112 @@ internal fun rememberFullArtworkBlurImage(
     }
     return if (currentSelectionOnly && loaded.first != imageUrl) cachedFullArtworkBlur(imageUrl) else loaded.second
 }
+
+/**
+ * A low-resolution copy of the live Canvas, blurred away from its recognisable
+ * detail before it is stretched behind fullscreen lyrics.
+ *
+ * The player already captures a 128px-wide frame for the ambient mesh. Reuse
+ * that readback: the CPU blur is only a few thousand pixels, runs off the main
+ * thread, and never touches the sharp TextureView that displays the Canvas.
+ * Keep the previous valid frame while a new one is prepared, and reject the
+ * near-black frame a decoder can briefly return when its surface is recreated.
+ */
+@Composable
+internal fun rememberCanvasAmbientBlurImage(
+    trackKey: String,
+    frame: ImageBitmap?,
+): ImageBitmap? {
+    var blurred by remember(trackKey) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(trackKey, frame) {
+        val source = frame ?: return@LaunchedEffect
+        val prepared = withContext(Dispatchers.Default) {
+            if (source.isLikelyBlackAmbientFrame()) null else source.boxBlurred(FULL_BLUR_PASSES)
+        } ?: return@LaunchedEffect
+        blurred = prepared
+    }
+
+    return blurred
+}
+
+/**
+ * Draws the prepared Canvas (or cover fallback) as a soft, full-page colour
+ * wash. The low-resolution source and the gentle grade make it ambient rather
+ * than a second, recognisable copy of the video. Crossfading each sample keeps
+ * fast Canvas cuts from flashing behind the lyric text.
+ */
+@Composable
+internal fun CanvasAmbientBlurBackdrop(
+    image: ImageBitmap?,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    alpha: Float = CANVAS_AMBIENT_IMAGE_ALPHA,
+) {
+    Crossfade(
+        targetState = image,
+        animationSpec = tween(MESH_FADE_MS, easing = FastOutSlowInEasing),
+        modifier = modifier,
+        label = "fullscreenCanvasAmbientBlur",
+    ) { bitmap ->
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = CANVAS_AMBIENT_COLOR_FILTER,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.alpha = alpha
+                        scaleX = 1.14f
+                        scaleY = 1.14f
+                        clip = true
+                    },
+            )
+        }
+    }
+}
+
+private fun ImageBitmap.isLikelyBlackAmbientFrame(): Boolean {
+    val pixels = argbPixels()
+    if (pixels.isEmpty()) return true
+
+    // A sparse read is enough to recognise a blank decoder frame; it avoids
+    // adding another full pixel walk before the blur pass.
+    val stride = (pixels.size / 512).coerceAtLeast(1)
+    var luminanceTotal = 0L
+    var brighterPixels = 0
+    var samples = 0
+    for (index in pixels.indices step stride) {
+        val pixel = pixels[index]
+        val red = pixel shr 16 and 0xFF
+        val green = pixel shr 8 and 0xFF
+        val blue = pixel and 0xFF
+        val luminance = (red * 54 + green * 183 + blue * 19) / 256
+        luminanceTotal += luminance
+        if (luminance > 18) brighterPixels++
+        samples++
+    }
+
+    val average = luminanceTotal.toFloat() / samples.coerceAtLeast(1)
+    val brightShare = brighterPixels.toFloat() / samples.coerceAtLeast(1)
+    return average < 7.5f && brightShare < 0.025f
+}
+
+private const val CANVAS_AMBIENT_IMAGE_ALPHA = 0.42f
+
+// A restrained lift in saturation and a little less brightness, close to the
+// grade used by Spicy Lyrics without crushing dark scenes to black.
+private val CANVAS_AMBIENT_COLOR_FILTER = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            1.1646f, -0.2767f, -0.0279f, 0f, 0f,
+            -0.0824f, 0.9703f, -0.0279f, 0f, 0f,
+            -0.0824f, -0.2767f, 1.2191f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    ),
+)
 
 private suspend fun loadFullArtworkBlur(context: PlatformContext, imageUrl: String, artPx: Int): ImageBitmap? {
     val request = artworkPixelsRequest(context, imageUrl, artPx, FULL_BLUR_SOURCE_PX)

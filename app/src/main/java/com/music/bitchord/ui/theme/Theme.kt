@@ -2,11 +2,13 @@ package com.music.bitchord.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -186,18 +188,26 @@ fun BitChordTheme(
     pinkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val colorScheme = when {
+        pinkTheme -> PinkColors
+        darkTheme -> DarkColors
+        else -> LightColors
+    }
     MaterialTheme(
-        colorScheme = when {
-            pinkTheme -> PinkColors
-            darkTheme -> DarkColors
-            else -> LightColors
-        },
+        colorScheme = colorScheme,
         typography = when (font) {
             AppFont.DEFAULT -> BitChordTypography
             AppFont.LEGACY -> LegacyTypography
         },
-        content = content,
-    )
+    ) {
+        // Main pages are drawn over the window background rather than inside a
+        // Surface. Give unstyled Text and Icon content the matching foreground
+        // instead of the platform default, which can disappear on Dark/Pink.
+        CompositionLocalProvider(
+            LocalContentColor provides colorScheme.onBackground,
+            content = content,
+        )
+    }
 }
 
 /**

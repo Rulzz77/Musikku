@@ -76,6 +76,7 @@ import kotlinx.coroutines.delay
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.MusikKuShapes
 import com.music.bitchord.ui.components.RowMoreButton
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
@@ -348,12 +349,14 @@ private fun RecentShelf(
 private fun RecentSectionHeader(title: String, subtitle: String) {
     Column(
         modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
+            .padding(horizontal = PAGE_GUTTER, vertical = 12.dp)
             .fillMaxWidth(),
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -361,7 +364,7 @@ private fun RecentSectionHeader(title: String, subtitle: String) {
         if (subtitle.isNotBlank()) {
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -369,7 +372,6 @@ private fun RecentSectionHeader(title: String, subtitle: String) {
         }
     }
 }
-
 @Composable
 private fun RecentTrackRow(
     item: ShelfItem,
@@ -494,11 +496,11 @@ private fun HomeTitle(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = PAGE_GUTTER, vertical = 12.dp),
+            .padding(horizontal = PAGE_GUTTER, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val logoModifier = Modifier
-                .height(36.dp)
+                .height(30.dp)
                 .aspectRatio(LOGO_ASPECT)
             if (festiveLogo) {
                 GoldenLogo(
@@ -514,24 +516,25 @@ private fun HomeTitle(
                     modifier = logoModifier,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = "MusikKu",
-                style = MaterialTheme.typography.titleLarge.copy(
+                style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(22.dp))
         Text(
             text = stringResource(greeting),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(3.dp))
         Text(
             text = stringResource(Res.string.home_greeting_headline),
-            style = MaterialTheme.typography.headlineMedium.copy(
+            style = MaterialTheme.typography.displaySmall.copy(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             ),
             color = MaterialTheme.colorScheme.onBackground,
@@ -557,14 +560,16 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
         modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
+            .padding(horizontal = PAGE_GUTTER, vertical = 12.dp)
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                ),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -572,7 +577,7 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
             if (displaySubtitle.isNotBlank()) {
                 Text(
                     text = displaySubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -580,14 +585,27 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
             }
         }
         if (onShowAll != null) {
-            Text(
-                text = stringResource(Res.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+            Row(
                 modifier = Modifier
+                    .clip(MusikKuShapes.pill)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                     .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-            )
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.show_all),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    imageVector = BitChordIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
     }
 }

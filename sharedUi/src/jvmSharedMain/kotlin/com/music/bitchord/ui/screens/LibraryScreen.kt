@@ -226,8 +226,7 @@ fun LibraryScreen(
     }
 }
 
-/** One of the Library's folder rows: the page [item] opens, behind [icon]. */
-/** [logo], when set, is drawn in place of [icon] — a service's own mark. */
+/** A shortcut row for a Library-owned page or connected music service. */
 data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: DrawableResource? = null)
 
 /**
@@ -282,7 +281,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                         )
                     }
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(LINK_ICON_GAP))
                 Text(
                     text = link.item.title,
                     style = MaterialTheme.typography.bodyLarge.copy(
@@ -311,7 +310,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
     }
 }
 private val LINK_ICON_SIZE = 24.dp
-private val LINK_ICON_GAP = 16.dp
+private val LINK_ICON_GAP = 14.dp
 
 /**
  * The one shelf on this page that can be written to: it leads with the tile

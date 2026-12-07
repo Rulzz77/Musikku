@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
@@ -11,9 +10,11 @@ import androidx.compose.ui.unit.dp
  * so the active light, dark, or pink theme remains in control of the palette.
  */
 object MusikKuShapes {
-    val panel: Shape = RoundedCornerShape(22.dp)
-    val row: Shape = RoundedCornerShape(16.dp)
-    val iconTile: Shape = RoundedCornerShape(13.dp)
-    val searchField: Shape = RoundedCornerShape(16.dp)
-    val pill: Shape = RoundedCornerShape(percent = 50)
+    // Keep the concrete CornerBasedShape type so APIs that expose corner controls
+    // can consume these tokens without widening them to the generic Shape type.
+    val panel = RoundedCornerShape(22.dp)
+    val row = RoundedCornerShape(16.dp)
+    val iconTile = RoundedCornerShape(13.dp)
+    val searchField = RoundedCornerShape(16.dp)
+    val pill = RoundedCornerShape(percent = 50)
 }

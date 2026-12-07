@@ -203,11 +203,13 @@ object ListeningStats {
             val trackDay = bucket.trackDays.computeIfAbsent(dayKey) { DayStats() }
             trackDay.ms += playedMs
             if (countsAsPlay) trackDay.plays++
+            trackDay.lastPlayedAt = now
 
             // Also populate per-entity days map so weekRange() can read it.
             track.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                 d.ms += playedMs
                 if (countsAsPlay) d.plays++
+                d.lastPlayedAt = now
             }
 
             // The lead artist, not the credit as a string. A track billed
@@ -238,11 +240,13 @@ object ListeningStats {
                 val artistDay = bucket.artistDays.computeIfAbsent(dayKey) { DayStats() }
                 artistDay.ms += playedMs
                 if (countsAsPlay) artistDay.plays++
+                artistDay.lastPlayedAt = now
 
                 // Also populate per-entity days map so weekRange() can read it.
                 artist.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                     d.ms += playedMs
                     if (countsAsPlay) d.plays++
+                    d.lastPlayedAt = now
                 }
             }
 
@@ -261,11 +265,13 @@ object ListeningStats {
                 val albumDay = bucket.albumDays.computeIfAbsent(dayKey) { DayStats() }
                 albumDay.ms += playedMs
                 if (countsAsPlay) albumDay.plays++
+                albumDay.lastPlayedAt = now
 
                 // Also populate per-entity days map so weekRange() can read it.
                 album.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                     d.ms += playedMs
                     if (countsAsPlay) d.plays++
+                    d.lastPlayedAt = now
                 }
             }
 
@@ -752,13 +758,19 @@ object ListeningStats {
         /** Add all day-level sub-buckets for weekly queries. */
         fun addDaySubs(bucket: StoredBucket) {
             bucket.trackDays?.forEach { (dateStr, stats) ->
-                trackDays.merge(dateStr, stats) { a, b -> DayStats(a.ms + b.ms, a.plays + b.plays) }
+                trackDays.merge(dateStr, stats) { a, b ->
+                    DayStats(a.ms + b.ms, a.plays + b.plays, maxOf(a.lastPlayedAt, b.lastPlayedAt))
+                }
             }
             bucket.artistDays?.forEach { (dateStr, stats) ->
-                artistDays.merge(dateStr, stats) { a, b -> DayStats(a.ms + b.ms, a.plays + b.plays) }
+                artistDays.merge(dateStr, stats) { a, b ->
+                    DayStats(a.ms + b.ms, a.plays + b.plays, maxOf(a.lastPlayedAt, b.lastPlayedAt))
+                }
             }
             bucket.albumDays?.forEach { (dateStr, stats) ->
-                albumDays.merge(dateStr, stats) { a, b -> DayStats(a.ms + b.ms, a.plays + b.plays) }
+                albumDays.merge(dateStr, stats) { a, b ->
+                    DayStats(a.ms + b.ms, a.plays + b.plays, maxOf(a.lastPlayedAt, b.lastPlayedAt))
+                }
             }
         }
 
@@ -1069,6 +1081,8 @@ object ListeningStats {
 public data class DayStats(
     var ms: Long = 0L,
     var plays: Int = 0,
+    /** Epoch milliseconds of this entity's most recent playback on this date. */
+    var lastPlayedAt: Long = 0L,
 )
 
 /** One track's totals inside a bucket. */
@@ -1129,6 +1143,7 @@ data class TrackEntry(
                 days.computeIfAbsent(dateKey) { DayStats() }.also { existing ->
                     existing.ms += stats.ms
                     existing.plays += stats.plays
+                    existing.lastPlayedAt = maxOf(existing.lastPlayedAt, stats.lastPlayedAt)
                 }
             }
         }
@@ -1190,6 +1205,7 @@ data class NameEntry(
                 days.computeIfAbsent(dateKey) { DayStats() }.also { existing ->
                     existing.ms += stats.ms
                     existing.plays += stats.plays
+                    existing.lastPlayedAt = maxOf(existing.lastPlayedAt, stats.lastPlayedAt)
                 }
             }
         }
@@ -1308,7 +1324,11 @@ internal fun buildRecentListeningDays(
                     song = entry.toListeningSong(),
                     ms = stats.ms,
                     plays = stats.plays,
-                    lastPlayedAt = entry.last,
+                    lastPlayedAt = stats.lastPlayedAt.takeIf { it > 0L }
+                        ?: entry.last.takeIf {
+                            it > 0L && Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() == date
+                        }
+                        ?: 0L,
                 )
             }
         } else if (entry.last > 0L) {
@@ -1331,7 +1351,8 @@ internal fun buildRecentListeningDays(
         .take(maxDays.coerceIn(1, 365))
         .mapNotNull { (date, songs) ->
             val sortedSongs = songs.sortedWith(
-                compareByDescending<RankedSong> { it.plays }
+                compareByDescending<RankedSong> { it.lastPlayedAt }
+                    .thenByDescending { it.plays }
                     .thenByDescending { it.ms }
                     .thenBy { it.song.title.lowercase(Locale.ROOT) },
             )

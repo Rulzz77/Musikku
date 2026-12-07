@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.music.bitchord.ui.components.MusikKuShapes
 
 /**
  * True where a search field sits on a surface its host draws — the top bar's
@@ -82,8 +83,8 @@ fun SearchField(
                 } else {
                     // Fixed height prevents the row from growing when text is entered
                     Modifier
-                        .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .height(48.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, MusikKuShapes.searchField)
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

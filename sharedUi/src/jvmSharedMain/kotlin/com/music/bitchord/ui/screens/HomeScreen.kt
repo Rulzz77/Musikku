@@ -854,8 +854,8 @@ fun VideoShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(VIDEO_ASPECT)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp))
+                .clip(MusikKuShapes.row)
+                .thumbnailBorder(MusikKuShapes.row)
                 .background(placeholderColor),
         ) {
             AsyncImage(
@@ -914,7 +914,7 @@ internal fun NewShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MusikKuShapes.row)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -966,7 +966,7 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp)),
+            .clip(MusikKuShapes.row),
         contentAlignment = Alignment.Center,
     ) {
         MeshGradientBackground(
@@ -1008,7 +1008,7 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(MusikKuShapes.row),
                     contentAlignment = Alignment.Center,
                 ) {
                     MeshGradientBackground(
@@ -1053,8 +1053,8 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .thumbnailBorder(RoundedCornerShape(12.dp))
+                        .clip(MusikKuShapes.row)
+                        .thumbnailBorder(MusikKuShapes.row)
                         .background(
                             if (isLikedPlaylist && !hasArtwork) {
                                 MaterialTheme.colorScheme.primary

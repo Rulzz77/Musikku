@@ -58,6 +58,7 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.ui.player.PlayerDock
+import com.music.bitchord.ui.components.MusikKuShapes
 import com.music.bitchord.ui.player.PlayerSkipGlyph
 import com.music.bitchord.ui.player.PlayerSkipMotion
 import com.music.bitchord.ui.player.rememberPlayerSkipMotion
@@ -374,11 +375,10 @@ fun MiniPlayer(
         active = animationsActive && !isLoading,
         reduceMotion = reduceAnimation,
     )
-    // percent rather than a dp figure, so the corner stays exactly half the
-    // height if the row's contents ever change it — which is what keeps a pill
-    // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
-    // directly below it, so the two shapes are the same family.
-    val shape = RoundedCornerShape(percent = 50)
+    // Keep the player surface in the shared rounded-rectangle family. The
+    // artwork, controls and gestures stay in the same measured row; only its
+    // silhouette moves away from a capsule to a softer modern panel.
+    val shape = MusikKuShapes.panel
     Box(
         modifier = modifier
             .padding(horizontal = BAR_GUTTER)

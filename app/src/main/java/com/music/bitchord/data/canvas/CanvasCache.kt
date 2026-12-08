@@ -1,6 +1,8 @@
 package com.music.bitchord.data.canvas
 
 import android.content.Context
+import com.music.bitchord.data.storage.StorageCleanupResult
+import com.music.bitchord.data.storage.clearStorageResources
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
@@ -57,10 +59,22 @@ object CanvasCache {
     }
 
     /** Removes only cached Canvas clips; the next playback fetches them again. */
-    suspend fun clear() = withContext(Dispatchers.IO) {
-        if (!::cache.isInitialized) return@withContext
-        cache.keys.toList().forEach { key ->
-            runCatching { cache.removeResource(key) }
+    suspend fun clear() {
+        clearWithResult()
+    }
+
+    /**
+     * Clears clips that are not currently locked by the Canvas player.
+     * Entries still in use are retained and reported to the caller.
+     */
+    suspend fun clearWithResult(): StorageCleanupResult = withContext(Dispatchers.IO) {
+        if (!::cache.isInitialized) {
+            return@withContext StorageCleanupResult(attempted = 0, removed = 0, failed = 0)
+        }
+        runCatching {
+            clearStorageResources(cache.keys.toList()) { key -> cache.removeResource(key) }
+        }.getOrElse {
+            StorageCleanupResult(attempted = 1, removed = 0, failed = 1)
         }
     }
 

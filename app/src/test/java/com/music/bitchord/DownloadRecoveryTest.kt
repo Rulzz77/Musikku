@@ -5,6 +5,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.download.DownloadProgress
 import com.music.bitchord.download.DownloadRecoverySnapshot
 import com.music.bitchord.download.DownloadSession
+import com.music.bitchord.download.downloadRecoveryPreferenceKey
 import com.music.bitchord.download.toDownloadSessionState
 import com.music.bitchord.download.toRecoverySnapshot
 import kotlinx.serialization.json.Json
@@ -119,6 +120,14 @@ class DownloadRecoveryTest {
         assertEquals(DownloadRecoverySnapshot.MAX_SETTLED_ITEMS + waiting.size, snapshot.items.size)
         assertEquals(waiting.size, snapshot.items.count { it.status == "queued" })
         assertEquals("done-51", snapshot.items.first().videoId)
+    }
+
+    @Test
+    fun `recovery preference keys are isolated by schema version`() {
+        // Keep the existing v1 slot stable for installs that already have it.
+        assertEquals("download_recovery_session_v1", downloadRecoveryPreferenceKey(1))
+        assertEquals("download_recovery_session_v2", downloadRecoveryPreferenceKey(2))
+        assertTrue(downloadRecoveryPreferenceKey(1) != downloadRecoveryPreferenceKey(2))
     }
 
     @Test

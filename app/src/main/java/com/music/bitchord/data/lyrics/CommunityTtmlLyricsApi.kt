@@ -71,7 +71,8 @@ internal object CommunityTtmlLyricsApi {
                 val raw = response.body?.let(::readLimited) ?: return@use null
                 val document = json.decodeFromString<SharedDocument>(raw)
                 if (document.trackId != trackId || document.title.isBlank() ||
-                    document.sha256.isBlank() || TtmlLyrics.parse(document.ttml).none { it.text.isNotBlank() }
+                    !document.sha256.equals(contentHash(document.ttml), ignoreCase = true) ||
+                    TtmlLyrics.parse(document.ttml).none { it.text.isNotBlank() }
                 ) {
                     null
                 } else {

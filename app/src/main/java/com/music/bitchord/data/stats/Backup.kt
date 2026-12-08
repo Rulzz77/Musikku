@@ -117,8 +117,8 @@ object Backup {
             val playlistFolders = file.playlistFolders.map { it.toPlaylistFolder() }
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
-            // Refuse before changing any other store when a local JSON store is
-            // quarantined. Its raw preference remains the only recoverable copy.
+            // A quarantined store can be recovered from a complete backup only
+            // in Replace mode; Merge cannot safely combine data it cannot read.
             if (file.version >= 3 && PlaylistFolders.isReadOnly.value) {
                 check(!mergePlaylists) {
                     "Unreadable playlist folder data can only be recovered with a Replace restore, not Merge"

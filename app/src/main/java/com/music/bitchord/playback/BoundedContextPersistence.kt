@@ -171,7 +171,11 @@ object BoundedContextPersistence {
         pending = null
         persistenceBlocked = false
         recoveryChecked = true
-        prefs.edit().clear().apply()
+        prefs.edit()
+            .remove(KEY_STATE)
+            .remove(KEY_CURRENT_ENTRY_ID)
+            .remove(KEY_POSITION)
+            .apply()
     }
 
     @Synchronized
@@ -180,7 +184,11 @@ object BoundedContextPersistence {
         pending = null
         persistenceBlocked = false
         recoveryChecked = true
-        prefs.edit().clear().commit()
+        prefs.edit()
+            .remove(KEY_STATE)
+            .remove(KEY_CURRENT_ENTRY_ID)
+            .remove(KEY_POSITION)
+            .commit()
     }
 
     /** Visible to JVM tests; the Android wrapper above remains the only writer. */

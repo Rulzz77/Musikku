@@ -325,6 +325,8 @@ object OfflinePlaylists {
                     coverUrl = obj.optString("coverUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
                 )
             }
+        }.onSuccess {
+            persistenceBlocked = false
         }.onFailure { failure ->
             val preserved = prefs.preserveCorruptSnapshot(KEY_PLAYLISTS, raw)
             persistenceBlocked = !preserved

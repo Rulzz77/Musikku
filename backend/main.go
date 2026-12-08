@@ -305,7 +305,7 @@ func handlePostCommunityLyrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// JSON escaping can make a valid 1 MiB UTF-8 TTML larger on the wire.
-	r.Body = http.MaxBytesReader(w, r.Body, int64(communitylyrics.MaxTTMLBytes*2+8192))
+	r.Body = http.MaxBytesReader(w, r.Body, int64(communitylyrics.MaxTTMLBytes*6+8192))
 	defer r.Body.Close()
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()

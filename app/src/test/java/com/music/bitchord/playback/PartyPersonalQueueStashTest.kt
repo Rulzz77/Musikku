@@ -18,6 +18,7 @@ class PartyPersonalQueueStashTest {
     fun setUp() {
         fakePrefs = FakeSharedPreferences()
         PartyPersonalQueueStash.initForTesting(fakePrefs)
+        LastPlayed.initForTesting(fakePrefs)
     }
 
     @Test
@@ -196,6 +197,66 @@ class PartyPersonalQueueStashTest {
         assertEquals("personal-3", restored!!.songs[restored.index].videoId)
         assertEquals(2, restored.index)
         assertEquals(91000L, restored.positionMs)
+    }
+
+    @Test
+    fun testCorruptPartyStashIsPreservedAndNotReplacedWhenRecoveryIsFull() {
+        val damaged = """{"tracks":"""
+        fakePrefs.edit()
+            .putString("stashed_queue", damaged)
+            .putString("stashed_queue.recovery.1", "older-1")
+            .putString("stashed_queue.recovery.2", "older-2")
+            .putString("stashed_queue.recovery.3", "older-3")
+            .putString("stashed_queue.recovery.4", "older-4")
+            .putString("stashed_queue.recovery.5", "older-5")
+            .commit()
+
+        assertNull(PartyPersonalQueueStash.load())
+        assertTrue(PartyPersonalQueueStash.hasStash())
+
+        PartyPersonalQueueStash.stash(
+            songs = listOf(Song(videoId = "new", title = "New", artist = "Artist", thumbnailUrl = null)),
+            index = 0,
+            positionMs = 0L,
+            wasPlaying = false,
+        )
+
+        assertEquals(damaged, fakePrefs.getString("stashed_queue", null))
+    }
+
+    @Test
+    fun testCorruptLastPlayedQueueIsSavedBeforeNewQueueCanReplaceIt() {
+        val damaged = """{"tracks":"""
+        fakePrefs.edit().putString("queue", damaged).commit()
+
+        assertNull(LastPlayed.load())
+        assertEquals(damaged, fakePrefs.getString("queue.recovery.1", null))
+
+        val replacement = listOf(
+            Song(videoId = "new-1", title = "New 1", artist = "Artist", thumbnailUrl = null),
+        )
+        LastPlayed.saveQueueImmediately(replacement, index = 0, positionMs = 9_000L)
+
+        assertEquals(damaged, fakePrefs.getString("queue.recovery.1", null))
+        assertEquals("new-1", LastPlayed.load()?.songs?.single()?.videoId)
+        assertEquals(9_000L, LastPlayed.load()?.positionMs)
+    }
+
+    @Test
+    fun testCorruptLastPlayedQueueRemainsUntouchedWhenRecoverySlotsAreFull() {
+        val damaged = """{"tracks":"""
+        val edit = fakePrefs.edit().putString("queue", damaged)
+        for (index in 1..5) edit.putString("queue.recovery.$index", "older-$index")
+        edit.commit()
+
+        assertNull(LastPlayed.load())
+        LastPlayed.saveQueueImmediately(
+            listOf(Song(videoId = "new", title = "New", artist = "Artist", thumbnailUrl = null)),
+            index = 0,
+            positionMs = 1_000L,
+        )
+
+        assertEquals(damaged, fakePrefs.getString("queue", null))
     }
 
     @Test

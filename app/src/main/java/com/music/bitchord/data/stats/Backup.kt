@@ -256,6 +256,10 @@ object Backup {
                 if (manualSpotifyMatchesAttempted) {
                     runCatching {
                         SpotifyImporter.restoreManualMatches(previousManualSpotifyMatches, merge = false)
+                    }.exceptionOrNull()?.let(rollbackFailures::add)
+                    // Attempt the raw preference restore independently: a failure
+                    // to rebuild decoded rows must not skip recovery of corrupt bytes.
+                    runCatching {
                         check(SpotifyImporter.restoreManualMatchesPersistenceSnapshot(previousManualSpotifyCache)) {
                             "Could not restore the exact previous Spotify match cache state"
                         }

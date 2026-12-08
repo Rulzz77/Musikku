@@ -63,6 +63,9 @@ object Backup {
                 "Cannot export a complete backup because Spotify manual corrections are unreadable. Restore them with a Replace backup first."
             }
             val buckets = ListeningStats.exportAll()
+            check(!ListeningStats.hasUnreadableData()) {
+                "Cannot export a complete backup because listening history contains unreadable months. Restore them with a Replace backup first."
+            }
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
             val playlistFolders = PlaylistFolders.folders.value.map { it.toBackupFolder() }
@@ -128,6 +131,12 @@ object Backup {
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
             val manualSpotifyMatches = file.manualSpotifyMatches.map { it.toCachedManualMatch() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
+            // Scan existing months before Merge so unreadable history cannot be
+            // silently omitted when importAll replaces the complete history directory.
+            val previousListening = ListeningStats.exportAll()
+            if (mergePlaylists && ListeningStats.hasUnreadableData()) {
+                error("Cannot merge while local listening history contains unreadable months. Choose Replace after confirming the backup.")
+            }
             // A quarantined store can be recovered from a complete backup only
             // in Replace mode; Merge cannot safely combine data it cannot read.
             if (file.version >= 3 && PlaylistFolders.isReadOnly.value) {
@@ -150,7 +159,6 @@ object Backup {
             // parsing and validation has already completed in readBackup().
             // Keep the cross-store commit ordered and roll all stores back if
             // any later persistence step fails.
-            val previousListening = ListeningStats.exportAll()
             val previousSettings = AppSettings.exportPrefs()
             // These passwords are intentionally absent from backup files. Keep
             // an in-memory rollback copy because importing a different remote

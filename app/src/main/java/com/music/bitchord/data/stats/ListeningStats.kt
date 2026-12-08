@@ -624,7 +624,7 @@ object ListeningStats {
      * exportAll() is called first by Backup so every month has been checked and
      * any unreadable month is already marked before this snapshot is taken.
      */
-    suspend fun snapshotForBackupRollback(): ListeningStatsRollbackSnapshot = withContext(Dispatchers.IO) {
+    internal suspend fun snapshotForBackupRollback(): ListeningStatsRollbackSnapshot = withContext(Dispatchers.IO) {
         check(ready) { "Listening history is not initialized" }
         flushAndAwait()
         writeLock.withLock {
@@ -669,7 +669,7 @@ object ListeningStats {
      * intentionally separate from importAll(), whose inputs are decoded backup
      * buckets and therefore cannot represent corrupt local files.
      */
-    suspend fun restoreBackupRollbackSnapshot(snapshot: ListeningStatsRollbackSnapshot) =
+    internal suspend fun restoreBackupRollbackSnapshot(snapshot: ListeningStatsRollbackSnapshot) =
         withContext(Dispatchers.IO) {
             if (!ready) return@withContext
             val parent = directory.parentFile ?: error("Listening history has no parent directory")

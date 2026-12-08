@@ -93,13 +93,7 @@ object PlaylistFolders {
         synchronized(lock) {
             val cleanId = folderId.trim()
             val browseId = playlistBrowseId.trim()
-            publishAndPersist(
-                _folders.value.map { folder ->
-                    if (folder.id == cleanId) {
-                        folder.copy(playlistBrowseIds = folder.playlistBrowseIds.filterNot { it == browseId })
-                    } else folder
-                },
-            )
+            publishAndPersist(removePlaylistReference(_folders.value, cleanId, browseId))
         }
     }
 
@@ -287,6 +281,24 @@ internal fun assignPlaylistToFolder(
                     playlistBrowseIds = (folder.playlistBrowseIds.filterNot { it == playlistBrowseId } + playlistBrowseId),
                 )
                 else -> folder.copy(playlistBrowseIds = folder.playlistBrowseIds.filterNot { it == playlistBrowseId })
+            }
+        },
+    )
+}
+
+/** Removes a stale or intentionally removed playlist reference without touching its source playlist. */
+internal fun removePlaylistReference(
+    folders: List<PlaylistFolder>,
+    folderId: String,
+    playlistBrowseId: String,
+): List<PlaylistFolder> {
+    if (folderId.isBlank() || playlistBrowseId.isBlank()) return normalizePlaylistFolders(folders)
+    return normalizePlaylistFolders(
+        folders.map { folder ->
+            if (folder.id == folderId) {
+                folder.copy(playlistBrowseIds = folder.playlistBrowseIds.filterNot { it == playlistBrowseId })
+            } else {
+                folder
             }
         },
     )

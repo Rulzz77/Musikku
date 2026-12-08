@@ -22,9 +22,6 @@ internal fun <T> readDownloadIndex(
         DownloadIndexRead(emptyValue, unreadableRaw = raw)
     }
 }
-import com.music.bitchord.data.model.ArtistRef
-import com.music.bitchord.data.model.Song
-import kotlinx.serialization.Serializable
 
 /**
  * Durable, versioned representation of the download manager.

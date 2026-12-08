@@ -1752,7 +1752,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.clear_canvas_cache_subtitle),
                     onClick = {
                         backupScope.launch {
-                            val result = CanvasCache.clear()
+                            val result = CanvasCache.clearWithResult()
                             storageRefreshSignal++
                             val message = if (result.isComplete) {
                                 context.getString(R.string.canvas_cache_cleared)
@@ -2179,7 +2179,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearSongCache = false
-                    AudioCache.clear { result ->
+                    AudioCache.clearWithResult { result ->
                         storageRefreshSignal++
                         val message = if (result.isComplete) {
                             context.getString(R.string.song_cache_cleared)

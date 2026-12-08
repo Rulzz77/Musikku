@@ -147,14 +147,22 @@ object LastPlayed {
     fun clear() {
         persistenceBlocked = false
         recoveryChecked = true
-        prefs.edit().clear().apply()
+        prefs.edit()
+            .remove(KEY_QUEUE)
+            .remove(KEY_INDEX)
+            .remove(KEY_POSITION)
+            .apply()
     }
 
     /** Remove a stale queue before another one is installed. */
     fun clearImmediately() {
         persistenceBlocked = false
         recoveryChecked = true
-        prefs.edit().clear().commit()
+        prefs.edit()
+            .remove(KEY_QUEUE)
+            .remove(KEY_INDEX)
+            .remove(KEY_POSITION)
+            .commit()
     }
 
     @Serializable

@@ -314,10 +314,10 @@ object Downloads {
         val preserved = prefs.preserveCorruptSnapshot(key, unreadable)
         Log.w(
             TAG,
-            if (preserved) "Preserved unreadable $label; writes are disabled until recovery"
+            if (preserved) "Preserved unreadable $label; future writes may proceed without replacing the recovery copy"
             else "Could not preserve unreadable $label; writes are disabled",
         )
-        return loaded.value to true
+        return loaded.value to !preserved
     }
 
     /**

@@ -287,7 +287,13 @@ class BoundedContextPersistenceTest {
             canonical = songs,
             source = source,
             window = window.snapshot(),
-            entries = listOf(entry("current", QueueTier.CONTEXT, 0, 0L)),
+            entries = listOf(
+                BoundedContextPersistence.Entry(
+                    songs.single().copy(queueEntryId = "current"),
+                    canonicalIndex = 0,
+                    cycleId = 0L,
+                ),
+            ),
             currentIndex = 0,
             sourceSnapshot = context(songs, source),
         )
@@ -313,7 +319,13 @@ class BoundedContextPersistenceTest {
                 canonical = songs,
                 source = source,
                 window = window.snapshot(),
-                entries = listOf(entry("current", QueueTier.CONTEXT, 0, 0L)),
+                entries = listOf(
+                    BoundedContextPersistence.Entry(
+                        songs.single().copy(queueEntryId = "current"),
+                        canonicalIndex = 0,
+                        cycleId = 0L,
+                    ),
+                ),
                 currentIndex = 0,
                 sourceSnapshot = context(songs, source),
             ),

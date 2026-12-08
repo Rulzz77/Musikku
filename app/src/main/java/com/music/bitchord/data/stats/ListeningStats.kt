@@ -638,7 +638,15 @@ object ListeningStats {
                 } else {
                     emptyMap()
                 }
-                val current = open?.snapshot()
+                // StoredBucket snapshots share mutable entry objects with the
+                // active playback bucket. Round-trip through the serializer so
+                // later playback samples cannot mutate this rollback snapshot.
+                val current = open?.snapshot()?.let { bucket ->
+                    json.decodeFromString(
+                        StoredBucket.serializer(),
+                        json.encodeToString(StoredBucket.serializer(), bucket),
+                    )
+                }
                 val currentCanBeRewritten = open?.key?.let {
                     it !in unreadableMonths && it !in writeBlockedMonths
                 } == true

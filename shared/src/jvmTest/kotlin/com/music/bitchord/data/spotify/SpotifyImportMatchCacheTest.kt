@@ -9,6 +9,20 @@ import org.junit.Test
 class SpotifyImportMatchCacheTest {
 
     @Test
+    fun refusesToTreatAnUnreadableManualMatchStoreAsBackupSafe() {
+        val cache = SpotifyImportMatchCache()
+        cache.attachPersistence(
+            object : SpotifyImportMatchCachePersistence {
+                override fun load(): List<SpotifyImportCachedMatch> = emptyList()
+                override fun save(entries: List<SpotifyImportCachedMatch>) = Unit
+                override fun isReadable(): Boolean = false
+            },
+        )
+
+        assertTrue(cache.hasUnreadablePersistence())
+    }
+
+    @Test
     fun storesAndReturnsConfirmedMatchBySpotifyId() {
         val cache = SpotifyImportMatchCache()
         val song = song("yt-one")

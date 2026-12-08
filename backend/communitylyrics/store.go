@@ -28,11 +28,11 @@ var (
 )
 
 type Document struct {
-	TrackID  string    \`json:"trackId"\`
-	Title    string    \`json:"title"\`
-	TTML     string    \`json:"ttml"\`
-	SHA256   string    \`json:"sha256"\`
-	AddedAt  time.Time \`json:"addedAt"\`
+	TrackID  string    `json:"trackId"`
+	Title    string    `json:"title"`
+	TTML     string    `json:"ttml"`
+	SHA256   string    `json:"sha256"`
+	AddedAt  time.Time `json:"addedAt"`
 }
 
 type Store struct {

@@ -116,6 +116,8 @@ fun LibraryScreen(
     showTitle: Boolean = true,
     /** Optional Android-owned folder shelf, since its contents are device-persisted. */
     playlistFolderContent: @Composable () -> Unit = {},
+    /** Optional generated Smart Playlists, composed by the Android app. */
+    smartPlaylistContent: @Composable () -> Unit = {},
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
@@ -149,6 +151,7 @@ fun LibraryScreen(
                 item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
             }
             item(key = "playlist-folders") { playlistFolderContent() }
+            item(key = "smart-playlists") { smartPlaylistContent() }
             if (deviceItems.isNotEmpty()) {
                 item(key = "shelf:$onDevice") {
                     val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)

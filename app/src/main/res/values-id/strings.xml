@@ -1565,4 +1565,9 @@
     <string name="recently_played_no_music">Belum ada aktivitas musik yang diputar</string>
     <string name="recently_played_no_podcasts">Belum ada episode podcast yang diputar</string>
 
+    <string name="playlist_folder_storage_read_only">Data folder playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
+    <string name="playlist_folder_unavailable_count">%1$d referensi playlist tidak tersedia</string>
+    <string name="playlist_folder_missing_playlist">Playlist sudah tidak tersedia</string>
+    <string name="smart_playlist_storage_read_only">Aturan Smart Playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
+    <string name="cache_cleanup_partial">%1$d dari %2$d item cache berhasil dihapus. %3$d item tidak bisa dihapus, kemungkinan masih sedang digunakan.</string>
 </resources>

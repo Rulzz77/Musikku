@@ -53,6 +53,12 @@ object Backup {
 
     suspend fun exportTo(context: Context, target: Uri): Result<ExportSummary> = withContext(Dispatchers.IO) {
         runCatching {
+            check(!PlaylistFolders.isReadOnly.value) {
+                "Cannot export backup because playlist folder data is unreadable and has been preserved for recovery"
+            }
+            check(!SmartPlaylists.isReadOnly.value) {
+                "Cannot export backup because Smart Playlist data is unreadable and has been preserved for recovery"
+            }
             val buckets = ListeningStats.exportAll()
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
@@ -119,6 +125,18 @@ object Backup {
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
             val manualSpotifyMatches = file.manualSpotifyMatches.map { it.toCachedManualMatch() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
+            // A quarantined store can be recovered from a complete backup only
+            // in Replace mode; Merge cannot safely combine data it cannot read.
+            if (file.version >= 3 && PlaylistFolders.isReadOnly.value) {
+                check(!mergePlaylists) {
+                    "Unreadable playlist folder data can only be recovered with a Replace restore, not Merge"
+                }
+            }
+            if (file.version >= 4 && SmartPlaylists.isReadOnly.value) {
+                check(!mergePlaylists) {
+                    "Unreadable Smart Playlist data can only be recovered with a Replace restore, not Merge"
+                }
+            }
 
             // Snapshot every store that this restore can replace. All file
             // parsing and validation has already completed in readBackup().
@@ -138,6 +156,8 @@ object Backup {
             val previousPlaylistFolders = PlaylistFolders.folders.value.toList()
             val previousSmartPlaylistRules = SmartPlaylists.rules.value.toList()
             val previousManualSpotifyMatches = SpotifyImporter.manualMatchesSnapshot()
+            val previousPlaylistFoldersReadOnly = PlaylistFolders.isReadOnly.value
+            val previousSmartPlaylistsReadOnly = SmartPlaylists.isReadOnly.value
 
             var listeningAttempted = false
             var manualSpotifyMatchesAttempted = false
@@ -175,12 +195,24 @@ object Backup {
                     runCatching {
                         OfflinePlaylists.restoreFromBackup(previousDevicePlaylists, merge = false)
                     }.exceptionOrNull()?.let(rollbackFailures::add)
-                    runCatching {
-                        PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
-                    }.exceptionOrNull()?.let(rollbackFailures::add)
-                    runCatching {
-                        SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
-                    }.exceptionOrNull()?.let(rollbackFailures::add)
+                    if (file.version >= 3) {
+                        runCatching {
+                            if (previousPlaylistFoldersReadOnly) {
+                                PlaylistFolders.restoreUnreadableBackup()
+                            } else {
+                                PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
+                            }
+                        }.exceptionOrNull()?.let(rollbackFailures::add)
+                    }
+                    if (file.version >= 4) {
+                        runCatching {
+                            if (previousSmartPlaylistsReadOnly) {
+                                SmartPlaylists.restoreUnreadableBackup()
+                            } else {
+                                SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
+                            }
+                        }.exceptionOrNull()?.let(rollbackFailures::add)
+                    }
                 }
                 if (manualSpotifyMatchesAttempted) {
                     runCatching { SpotifyImporter.restoreManualMatches(previousManualSpotifyMatches, merge = false) }

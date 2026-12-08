@@ -125,6 +125,53 @@ class SpotifyImportMatchCacheTest {
         assertEquals(2, cache.size())
     }
 
+    private class FakePersistence(
+        var rows: List<SpotifyImportCachedMatch> = emptyList(),
+        var replaceSucceeds: Boolean = true,
+    ) : SpotifyImportMatchCachePersistence {
+        var replacements = 0
+        override fun load(): List<SpotifyImportCachedMatch> = rows
+        override fun save(entries: List<SpotifyImportCachedMatch>) {
+            rows = entries
+        }
+        override fun replace(entries: List<SpotifyImportCachedMatch>): Boolean {
+            replacements++
+            if (!replaceSucceeds) return false
+            rows = entries
+            return true
+        }
+    }
+
+    @Test
+    fun explicitBackupRestoreUsesReplacementPersistence() {
+        val persistence = FakePersistence()
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        cache.attachPersistence(persistence)
+
+        cache.restoreManualMatches(
+            listOf(SpotifyImportCachedMatch("spotify-1", song("yt-manual"), manual = true)),
+            merge = false,
+        )
+
+        assertEquals(1, persistence.replacements)
+        assertEquals("yt-manual", persistence.rows.single().song.videoId)
+    }
+
+    @Test
+    fun failedExplicitReplacementDoesNotReportPersistenceAsCompleted() {
+        val persistence = FakePersistence(replaceSucceeds = false)
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        cache.attachPersistence(persistence)
+
+        cache.restoreManualMatches(
+            listOf(SpotifyImportCachedMatch("spotify-1", song("yt-manual"), manual = true)),
+            merge = false,
+        )
+
+        assertEquals(1, persistence.replacements)
+        assertTrue(persistence.rows.isEmpty())
+    }
+
     @Test
     fun manualMatchesAreNotEvictedByLaterAutomaticImports() {
         val cache = SpotifyImportMatchCache(maxEntries = 2)

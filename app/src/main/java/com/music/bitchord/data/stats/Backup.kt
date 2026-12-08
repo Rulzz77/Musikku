@@ -51,6 +51,12 @@ object Backup {
 
     suspend fun exportTo(context: Context, target: Uri): Result<ExportSummary> = withContext(Dispatchers.IO) {
         runCatching {
+            check(!PlaylistFolders.isReadOnly.value) {
+                "Cannot export backup because playlist folder data is unreadable and has been preserved for recovery"
+            }
+            check(!SmartPlaylists.isReadOnly.value) {
+                "Cannot export backup because Smart Playlist data is unreadable and has been preserved for recovery"
+            }
             val buckets = ListeningStats.exportAll()
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
@@ -111,6 +117,18 @@ object Backup {
             val playlistFolders = file.playlistFolders.map { it.toPlaylistFolder() }
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
+            // Refuse before changing any other store when a local JSON store is
+            // quarantined. Its raw preference remains the only recoverable copy.
+            if (file.version >= 3) {
+                check(!PlaylistFolders.isReadOnly.value) {
+                    "Cannot restore playlist folders while their existing data is unreadable and preserved for recovery"
+                }
+            }
+            if (file.version >= 4) {
+                check(!SmartPlaylists.isReadOnly.value) {
+                    "Cannot restore Smart Playlist rules while their existing data is unreadable and preserved for recovery"
+                }
+            }
 
             // Snapshot every store that this restore can replace. All file
             // parsing and validation has already completed in readBackup().
@@ -161,12 +179,16 @@ object Backup {
                     runCatching {
                         OfflinePlaylists.restoreFromBackup(previousDevicePlaylists, merge = false)
                     }.exceptionOrNull()?.let(rollbackFailures::add)
-                    runCatching {
-                        PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
-                    }.exceptionOrNull()?.let(rollbackFailures::add)
-                    runCatching {
-                        SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
-                    }.exceptionOrNull()?.let(rollbackFailures::add)
+                    if (!PlaylistFolders.isReadOnly.value) {
+                        runCatching {
+                            PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
+                        }.exceptionOrNull()?.let(rollbackFailures::add)
+                    }
+                    if (!SmartPlaylists.isReadOnly.value) {
+                        runCatching {
+                            SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
+                        }.exceptionOrNull()?.let(rollbackFailures::add)
+                    }
                 }
                 if (listeningAttempted) {
                     runCatching { ListeningStats.importAll(previousListening) }

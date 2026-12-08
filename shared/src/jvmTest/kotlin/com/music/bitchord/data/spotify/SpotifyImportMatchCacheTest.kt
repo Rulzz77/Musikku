@@ -142,6 +142,19 @@ class SpotifyImportMatchCacheTest {
     }
 
     @Test
+    fun restoreDoesNotTruncateManualDecisionsAtAutomaticCacheCapacity() {
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        val incoming = (1..3).map { index ->
+            SpotifyImportCachedMatch("spotify-manual-$index", song("yt-$index"), manual = true)
+        }
+
+        cache.restoreManualMatches(incoming, merge = false)
+
+        assertEquals(3, cache.size())
+        assertEquals(3, cache.manualMatchesSnapshot().size)
+    }
+
+    @Test
     fun manualMatchesMayExceedAutomaticCacheCapacityWithoutBeingDiscarded() {
         val cache = SpotifyImportMatchCache(maxEntries = 2)
         cache.put("spotify-manual-one", song("yt-one"), manual = true)

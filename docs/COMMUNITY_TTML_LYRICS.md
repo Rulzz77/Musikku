@@ -1,36 +1,74 @@
 # Community TTML lyrics
 
-MusikKu can use a listener-provided TTML file as a local lyrics override for
-the track that is currently playing.
+MusikKu supports TTML imports as both a personal local override and an
+optional cross-device community contribution.
 
-## Import
+## Import and sharing
 
 1. Open the expanded player and open **Lyrics**.
 2. Open the lyrics source drawer.
-3. Choose **Import community TTML** and select a `.ttml` file.
-4. MusikKu validates the document, saves it in app-private storage, and reloads
-   the current track's lyrics.
+3. Choose **Import & share community TTML** and select a `.ttml` file.
+4. MusikKu validates the document and saves the original in app-private
+   storage first. It then attempts to submit a copy to the Community Lyrics
+   service in the background.
 
-The imported file is keyed to the current track ID. When that track is played
-again, the imported TTML takes priority over embedded lyrics and online lyric
-providers. The existing renderer handles the timing and vocal metadata.
+The local original is never replaced by a community response. Existing
+imports from earlier MusikKu versions are also offered to the community once
+when that track is played after this feature is installed. A network failure
+does not remove or alter the local file; the contribution can be retried later.
 
-## Remove
+## Lookup order
 
-Open the lyrics source drawer and choose **Remove imported TTML**. MusikKu
-removes only that track's local TTML override; normal embedded and online
-provider lookup resumes.
+For a track, MusikKu keeps this order:
 
-## File handling
+1. The listener's own imported TTML.
+2. Embedded lyrics from the local audio file.
+3. The existing online lyric providers and their persistent cache.
+4. A cached Community TTML document, then the shared Community Lyrics API.
 
-- Only valid TTML documents containing lyric text are accepted.
+Community lyrics are therefore a last-resort fallback. They do not displace a
+local import or a result found by the regular providers.
+
+## Local files and shared cache
+
+- Only valid TTML documents containing timed lyric text are accepted.
 - The maximum imported file size is 1 MiB.
-- Files are copied into the app's private files directory; no broad storage
-  permission is requested and the original document is not modified.
-- The filename is derived from a SHA-256 hash of the track ID.
-- Imported files remain local to the device and are not uploaded or synced.
+- Files are copied into app-private storage; no broad storage permission is
+  requested and the original document is not modified.
+- The local import and remote community cache use separate directories and
+  hashed filenames.
+- **Remove imported TTML** removes only the listener's local override. It
+  does not delete the separate shared cache or a server contribution.
+- A server response is cached only when no cache already exists for the track.
 
-Spicy Lyrics' online service is not queried by MusikKu. Its current desktop
-extension lookup depends on a Spotify desktop session, while this import flow
-works with TTML files selected by the listener. Compatibility depends on the
-document using TTML elements and timing metadata supported by MusikKu's parser.
+## Community store behaviour
+
+The server stores the first valid contribution for an exact track ID. An
+identical retry is accepted without creating a duplicate; a different
+contribution for that track is rejected rather than silently overwriting the
+original. The API has no public delete or overwrite operation. This protects
+existing contributions from accidental replacement, but it also means a wrong
+or inappropriate submission needs operator-side moderation before the
+community service is opened broadly.
+
+The API accepts TTML documents up to 1 MiB and validates their XML structure,
+timed paragraphs, UTF-8 content, and track ID. Upload and read requests are
+rate-limited. Server storage is disabled unless a durable data directory is
+configured.
+
+## Deployment requirement
+
+The Listen Together backend can also host the optional Community Lyrics API.
+The service must have persistent storage mounted for its community directory.
+The systemd/VM deployment uses `/var/lib/bitchord-jam/community-lyrics`.
+
+The current Render Free blueprint intentionally leaves community storage
+disabled: Render Free filesystems are ephemeral and cannot provide a persistent
+disk. To enable cross-device sharing on that deployment, move the backend to a
+plan that supports a persistent disk, attach it, and set
+`MUSIKKU_COMMUNITY_LYRICS_DIR` under the disk's mount path. Until then,
+imports stay fully local and normal lyric lookup continues working.
+
+Spicy Lyrics' online service is not queried by MusikKu. Compatibility depends
+on the imported document using TTML elements and timing metadata supported by
+MusikKu's parser.

@@ -61,7 +61,7 @@ object LocalPlaylistStore {
     fun hasUnreadableRemoteImports(): Boolean = remoteImportDataUnreadable
 
     private fun hasUnreadableRecoveryReference(markerKey: String): Boolean =
-        prefs.getString(markerKey, null)?.let(prefs::contains) == true
+        prefs.contains(markerKey)
 
     private fun preserveUnreadablePayload(storageKey: String, markerKey: String, raw: String): Boolean {
         if (!prefs.preserveCorruptSnapshot(storageKey, raw)) return false

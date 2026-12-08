@@ -168,6 +168,7 @@ object PlaylistFolders {
     fun restoreUnreadableBackup() {
         check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
         val raw = prefs.getString(KEY_UNREADABLE_FOLDERS, null)
+            ?: prefs.getString(KEY_FOLDERS, null)
             ?: error("No preserved playlist folder data is available")
         check(prefs.edit().putString(KEY_FOLDERS, raw).commit()) {
             "Could not roll back the unreadable playlist folder data"

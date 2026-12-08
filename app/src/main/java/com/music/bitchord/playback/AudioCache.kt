@@ -307,7 +307,11 @@ object AudioCache {
      */
     fun clearWithResult(onComplete: (StorageCleanupResult) -> Unit = {}) {
         if (!::cache.isInitialized) {
-            onComplete(StorageCleanupResult(attempted = 0, removed = 0, failed = 0))
+            scope.launch {
+                withContext(Dispatchers.Main) {
+                    onComplete(StorageCleanupResult(attempted = 0, removed = 0, failed = 0))
+                }
+            }
             return
         }
         cancel()

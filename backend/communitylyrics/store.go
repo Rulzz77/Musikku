@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
+	"math"
+	"strconv"
 	"errors"
 	"fmt"
 	"io"
@@ -76,6 +78,39 @@ func ValidateTrackID(trackID string) bool {
 	return true
 }
 
+func validTTMLTime(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false
+	}
+	if strings.HasSuffix(raw, "ms") {
+		value, err := strconv.ParseFloat(strings.TrimSuffix(raw, "ms"), 64)
+		return err == nil && !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0
+	}
+	raw = strings.TrimSuffix(raw, "s")
+	parts := strings.Split(raw, ":")
+	if len(parts) < 1 || len(parts) > 3 {
+		return false
+	}
+	var seconds float64
+	for index, part := range parts {
+		value, err := strconv.ParseFloat(part, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+			return false
+		}
+		if index == len(parts)-1 {
+			seconds = value
+		} else if len(parts) == 2 {
+			seconds += value * 60
+		} else if index == 0 {
+			seconds += value * 3600
+		} else {
+			seconds += value * 60
+		}
+	}
+	return !math.IsNaN(seconds) && !math.IsInf(seconds, 0) && seconds >= 0 && seconds <= 24*60*60
+}
+
 func ValidateTTML(ttml string) bool {
 	if ttml == "" || len(ttml) > MaxTTMLBytes || !utf8.ValidString(ttml) {
 		return false
@@ -118,7 +153,7 @@ func ValidateTTML(ttml string) bool {
 			}
 			if paragraphDepth > 0 {
 				for _, attr := range value.Attr {
-					if attr.Name.Local == "begin" && strings.TrimSpace(attr.Value) != "" {
+					if attr.Name.Local == "begin" && validTTMLTime(attr.Value) {
 						paragraphHasTime = true
 					}
 				}

@@ -44,6 +44,14 @@ internal object CommunityTtmlLyricsStore {
         return parse(ttml)
     }
 
+    /** Original local document, for an explicit community contribution. */
+    fun readRaw(filesDir: File, trackId: String): String? {
+        val file = fileFor(filesDir, trackId)
+        if (!file.isFile || file.length() !in 1..MAX_TTML_BYTES.toLong()) return null
+        val ttml = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+        return ttml.takeIf { parse(it) != null }
+    }
+
     fun has(filesDir: File, trackId: String): Boolean =
         fileFor(filesDir, trackId).let { it.isFile && it.length() in 1..MAX_TTML_BYTES.toLong() }
 

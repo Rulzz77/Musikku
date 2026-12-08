@@ -17,6 +17,13 @@ data class SpotifyImportCachedMatch(
 )
 
 /**
+ * Opaque platform snapshot used only to roll back a failed multi-store restore.
+ * It preserves unreadable preference bytes and recovery markers without making
+ * the shared importer depend on Android storage APIs.
+ */
+data class SpotifyImportMatchCachePersistenceSnapshot(val platformState: Any)
+
+/**
  * Platform-owned storage for the import matcher cache.
  *
  * The shared matcher deliberately knows nothing about Android preferences or
@@ -27,6 +34,12 @@ interface SpotifyImportMatchCachePersistence {
     fun load(): List<SpotifyImportCachedMatch>
     fun save(entries: List<SpotifyImportCachedMatch>)
     fun isReadable(): Boolean = true
+
+    /** Captures the exact platform state before a transactional Backup restore. */
+    fun snapshot(): SpotifyImportMatchCachePersistenceSnapshot? = null
+
+    /** Restores a snapshot produced by [snapshot] after a later store failed. */
+    fun restoreSnapshot(snapshot: SpotifyImportMatchCachePersistenceSnapshot): Boolean = false
 
     /** Explicit user-confirmed restore; implementations may replace a quarantined store. */
     fun replace(entries: List<SpotifyImportCachedMatch>): Boolean =
@@ -162,6 +175,21 @@ internal class SpotifyImportMatchCache(
     fun hasUnreadablePersistence(): Boolean = synchronized(entries) {
         persistence?.isReadable() == false
     }
+
+    /** Captures the platform-owned bytes and recovery flags without decoding them. */
+    fun persistenceSnapshot(): SpotifyImportMatchCachePersistenceSnapshot? =
+        synchronized(entries) { persistence?.snapshot() }
+
+    /** Restores the exact persisted state after the rest of Backup has rolled back. */
+    fun restorePersistenceSnapshot(snapshot: SpotifyImportMatchCachePersistenceSnapshot?): Boolean =
+        synchronized(entries) {
+            val target = persistence
+            when {
+                target == null -> snapshot == null
+                snapshot == null -> false
+                else -> target.restoreSnapshot(snapshot)
+            }
+        }
 
     /**
      * Keep every listener-confirmed choice and only the newest automatic

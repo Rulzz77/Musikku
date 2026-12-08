@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 User=bitchord
+StateDirectory=bitchord-jam
+StateDirectoryMode=0700
 ExecStart=/opt/bitchord-jam/server
 Restart=always
 RestartSec=2
@@ -12,6 +14,10 @@ RestartSec=2
 # Caddy terminates TLS on 443 and forwards X-Forwarded-For; port 8000 stays
 # closed to the internet (only 80/443 are opened by setup.sh).
 Environment=PORT=8000
+Environment=MUSIKKU_COMMUNITY_LYRICS_DIR=/var/lib/bitchord-jam/community-lyrics
+Environment=MUSIKKU_COMMUNITY_LYRICS_MAX_ENTRIES=5000
+Environment=MUSIKKU_COMMUNITY_LYRICS_UPLOADS_PER_MINUTE=6
+Environment=MUSIKKU_COMMUNITY_LYRICS_READS_PER_MINUTE=120
 Environment=JAM_TRUST_PROXY=true
 Environment=JAM_MAX_MEMBERS=5
 Environment=JAM_STATE_HEARTBEAT_MS=5000

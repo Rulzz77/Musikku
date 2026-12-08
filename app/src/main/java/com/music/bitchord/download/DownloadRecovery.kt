@@ -4,6 +4,25 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import kotlinx.serialization.Serializable
 
+/** Result of reading a persisted download index without discarding its bad bytes. */
+internal data class DownloadIndexRead<T>(
+    val value: T,
+    val unreadableRaw: String? = null,
+)
+
+internal fun <T> readDownloadIndex(
+    raw: String?,
+    emptyValue: T,
+    decode: (String) -> T,
+): DownloadIndexRead<T> {
+    if (raw == null) return DownloadIndexRead(emptyValue)
+    return try {
+        DownloadIndexRead(decode(raw))
+    } catch (_: Exception) {
+        DownloadIndexRead(emptyValue, unreadableRaw = raw)
+    }
+}
+
 /**
  * Durable, versioned representation of the download manager.
  *

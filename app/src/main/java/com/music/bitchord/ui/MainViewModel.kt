@@ -34,12 +34,14 @@ import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.isSamePlaylistTrack
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.lyrics.CommunityTtmlLyricsApi
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.PersistentLyricsCache
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.TtmlLyrics
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -438,6 +440,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (generation != lyricsGeneration) return@launch
             if (communityLyrics != null) {
+                // A local import remains local. Sharing is performed only from
+                // the explicit "Import & share community TTML" user action.
                 _lyrics.value = communityLyrics
                 _lyricsSource.value = LyricsSource.COMMUNITY_TTML
                 _lyricsChecked.value = true
@@ -456,6 +460,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (sources.isEmpty()) {
+                val sharedLines = loadCommunityLyricsFallback(videoId)
+                if (generation != lyricsGeneration) return@launch
+                if (!sharedLines.isNullOrEmpty()) {
+                    _lyrics.value = sharedLines
+                    _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                }
                 _lyricsChecked.value = true
                 return@launch
             }
@@ -506,9 +516,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } else if (_lyrics.value == null) {
-                _lyricsSource.value = null
+                // Last-resort cross-device fallback: only query the community
+                // store after every enabled lyric provider has missed.
+                val sharedLines = loadCommunityLyricsFallback(videoId)
+                if (generation != lyricsGeneration) return@launch
+                if (!sharedLines.isNullOrEmpty()) {
+                    _lyrics.value = sharedLines
+                    _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                } else {
+                    _lyricsSource.value = null
+                }
             }
             _lyricsChecked.value = true
+        }
+    }
+
+    /**
+     * Reads the shared cache first, then asks the community server. This is
+     * called only after personal, embedded and ordinary provider lyrics miss
+     * (or when all ordinary sources are explicitly disabled).
+     */
+    private suspend fun loadCommunityLyricsFallback(videoId: String): List<LyricLine>? {
+        val filesDir = getApplication<Application>().filesDir
+        val cached = withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+        }
+        if (!cached.isNullOrEmpty()) return cached
+
+        val ttml = CommunityTtmlLyricsApi.fetch(videoId) ?: return null
+        return withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(filesDir, videoId, ttml)
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+                ?: TtmlLyrics.parse(ttml).takeIf { lines -> lines.any { it.text.isNotBlank() } }
         }
     }
 

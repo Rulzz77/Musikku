@@ -140,6 +140,96 @@ class SpotifyImportMatchCacheTest {
         assertEquals(2, cache.size())
     }
 
+    private class FakePersistence(
+        var rows: List<SpotifyImportCachedMatch> = emptyList(),
+        var replaceSucceeds: Boolean = true,
+    ) : SpotifyImportMatchCachePersistence {
+        var replacements = 0
+        override fun load(): List<SpotifyImportCachedMatch> = rows
+        override fun save(entries: List<SpotifyImportCachedMatch>) {
+            rows = entries
+        }
+        override fun replace(entries: List<SpotifyImportCachedMatch>): Boolean {
+            replacements++
+            if (!replaceSucceeds) return false
+            rows = entries
+            return true
+        }
+    }
+
+    @Test
+    fun explicitBackupRestoreUsesReplacementPersistence() {
+        val persistence = FakePersistence()
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        cache.attachPersistence(persistence)
+
+        cache.restoreManualMatches(
+            listOf(SpotifyImportCachedMatch("spotify-1", song("yt-manual"), manual = true)),
+            merge = false,
+        )
+
+        assertEquals(1, persistence.replacements)
+        assertEquals("yt-manual", persistence.rows.single().song.videoId)
+    }
+
+    @Test
+    fun failedExplicitReplacementDoesNotReportPersistenceAsCompleted() {
+        val persistence = FakePersistence(replaceSucceeds = false)
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        cache.attachPersistence(persistence)
+
+        val result = runCatching {
+            cache.restoreManualMatches(
+                listOf(SpotifyImportCachedMatch("spotify-1", song("yt-manual"), manual = true)),
+                merge = false,
+            )
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(1, persistence.replacements)
+        assertTrue(persistence.rows.isEmpty())
+    }
+
+    @Test
+    fun manualMatchesAreNotEvictedByLaterAutomaticImports() {
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        val manual = song("yt-manual")
+
+        cache.put("spotify-manual", manual, manual = true)
+        cache.put("spotify-auto-one", song("yt-auto-one"))
+        cache.put("spotify-auto-two", song("yt-auto-two"))
+
+        assertEquals(manual, cache.get("spotify-manual"))
+        assertNull(cache.get("spotify-auto-one"))
+        assertEquals("yt-auto-two", cache.get("spotify-auto-two")?.videoId)
+        assertEquals(2, cache.size())
+        assertEquals("yt-manual", cache.manualMatchesSnapshot().single().song.videoId)
+    }
+
+    @Test
+    fun restoreDoesNotTruncateManualDecisionsAtAutomaticCacheCapacity() {
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        val incoming = (1..3).map { index ->
+            SpotifyImportCachedMatch("spotify-manual-$index", song("yt-$index"), manual = true)
+        }
+
+        cache.restoreManualMatches(incoming, merge = false)
+
+        assertEquals(3, cache.size())
+        assertEquals(3, cache.manualMatchesSnapshot().size)
+    }
+
+    @Test
+    fun manualMatchesMayExceedAutomaticCacheCapacityWithoutBeingDiscarded() {
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        cache.put("spotify-manual-one", song("yt-one"), manual = true)
+        cache.put("spotify-manual-two", song("yt-two"), manual = true)
+        cache.put("spotify-manual-three", song("yt-three"), manual = true)
+
+        assertEquals(3, cache.size())
+        assertEquals(3, cache.manualMatchesSnapshot().size)
+    }
+
     @Test
     fun restoresConfirmedMatchesAndLanguageKeysAfterProcessRestart() {
         val storage = MemoryPersistence()

@@ -6,17 +6,48 @@ import com.music.bitchord.download.DownloadProgress
 import com.music.bitchord.download.DownloadRecoverySnapshot
 import com.music.bitchord.download.DownloadSession
 import com.music.bitchord.download.downloadRecoveryPreferenceKey
+import com.music.bitchord.download.readDownloadIndex
 import com.music.bitchord.download.toDownloadSessionState
 import com.music.bitchord.download.toRecoverySnapshot
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadRecoveryTest {
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun `missing download index is an ordinary empty index`() {
+        val loaded = readDownloadIndex<String?>(null, null) { error("must not decode a missing value") }
+
+        assertNull(loaded.unreadableRaw)
+        assertEquals(null, loaded.value)
+    }
+
+    @Test
+    fun `malformed download index returns the original bytes for recovery`() {
+        val damaged = """{"track-1":"""
+        val loaded = readDownloadIndex(damaged, emptyMap<String, String>()) {
+            Json.decodeFromString<Map<String, String>>(it)
+        }
+
+        assertTrue(loaded.value.isEmpty())
+        assertEquals(damaged, loaded.unreadableRaw)
+    }
+
+    @Test
+    fun `valid download index decodes without marking it unreadable`() {
+        val loaded = readDownloadIndex("""{"track-1":"content://downloads/1"}""", emptyMap<String, String>()) {
+            Json.decodeFromString<Map<String, String>>(it)
+        }
+
+        assertEquals("content://downloads/1", loaded.value["track-1"])
+        assertNull(loaded.unreadableRaw)
+    }
 
     @Test
     fun `snapshot round trips the metadata needed to retry a download`() {

@@ -20,23 +20,44 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
         PREF_NAME,
         Context.MODE_PRIVATE,
     )
+    @Volatile private var readable = true
+
+    override fun isReadable(): Boolean = readable
 
     override fun load(): List<SpotifyImportCachedMatch> {
-        val raw = runCatching { preferences.getString(KEY_CACHE, null) }.getOrNull()
-            ?: return emptyList()
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val raw = runCatching { preferences.getString(KEY_CACHE, null) }.getOrElse {
+            readable = false
+            return emptyList()
+        } ?: return emptyList()
+        val root = runCatching { JSONObject(raw) }.getOrElse {
+            readable = false
+            return emptyList()
+        }
         val version = root.optInt(KEY_VERSION, -1)
-        if (version !in MIN_SCHEMA_VERSION..SCHEMA_VERSION) return emptyList()
-        val array = root.optJSONArray(KEY_ENTRIES) ?: return emptyList()
+        if (version !in MIN_SCHEMA_VERSION..SCHEMA_VERSION) {
+            readable = false
+            return emptyList()
+        }
+        val array = root.optJSONArray(KEY_ENTRIES) ?: run {
+            readable = false
+            return emptyList()
+        }
 
-        val firstIndex = (array.length() - MAX_ENTRIES).coerceAtLeast(0)
-        return buildList {
-            for (index in firstIndex until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
+        var malformed = false
+        val decoded = buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index)
+                if (item == null) {
+                    malformed = true
+                    continue
+                }
                 val key = item.optString("key")
                     .takeIf { it.isNotBlank() && it.length <= MAX_CACHE_KEY_LENGTH }
-                    ?: continue
-                val song = item.optJSONObject("song")?.toCachedSong() ?: continue
+                val song = item.optJSONObject("song")?.toCachedSong()
+                if (key == null || song == null) {
+                    malformed = true
+                    continue
+                }
                 add(
                     SpotifyImportCachedMatch(
                         cacheKey = key,
@@ -48,6 +69,8 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
                 )
             }
         }
+        if (malformed) readable = false
+        return decoded
     }
 
     override fun save(entries: List<SpotifyImportCachedMatch>) {

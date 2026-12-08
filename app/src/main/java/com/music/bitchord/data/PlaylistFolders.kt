@@ -50,7 +50,6 @@ object PlaylistFolders {
         playlistBrowseIds: Collection<String>,
     ): PlaylistFolder? {
         checkWritable()
-        if (_isReadOnly.value) return null
         val cleanTitle = title.trim().takeIf(String::isNotEmpty) ?: return null
         val folderId = id?.trim()?.takeIf(String::isNotEmpty) ?: UUID.randomUUID().toString()
         val selected = playlistBrowseIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.distinct()

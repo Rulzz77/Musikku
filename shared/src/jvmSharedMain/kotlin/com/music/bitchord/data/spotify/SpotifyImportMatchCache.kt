@@ -26,6 +26,10 @@ data class SpotifyImportCachedMatch(
 interface SpotifyImportMatchCachePersistence {
     fun load(): List<SpotifyImportCachedMatch>
     fun save(entries: List<SpotifyImportCachedMatch>)
+
+    /** Explicit user-confirmed restore; implementations may replace a quarantined store. */
+    fun replace(entries: List<SpotifyImportCachedMatch>): Boolean =
+        runCatching { save(entries) }.isSuccess
 }
 
 /**
@@ -105,7 +109,7 @@ internal class SpotifyImportMatchCache(
                 }
             trimToCapacity()
             putsSinceCheckpoint = PERSIST_EVERY_INSERTS
-            persistLocked()
+            persistReplacementLocked()
         }
     }
 
@@ -183,6 +187,16 @@ internal class SpotifyImportMatchCache(
             entries.remove(oldestAutomatic)
         }
         manualKeys.retainAll(entries.keys)
+    }
+
+    private fun persistReplacementLocked() {
+        val target = persistence ?: return
+        val snapshot = entries.entries.map { (key, song) ->
+            SpotifyImportCachedMatch(cacheKey = key, song = song, manual = key in manualKeys)
+        }
+        if (runCatching { target.replace(snapshot) }.getOrDefault(false)) {
+            putsSinceCheckpoint = 0
+        }
     }
 
     private fun persistLocked() {

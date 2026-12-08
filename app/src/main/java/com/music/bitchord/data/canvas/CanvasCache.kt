@@ -59,7 +59,13 @@ object CanvasCache {
     }
 
     /** Removes only cached Canvas clips; the next playback fetches them again. */
-    suspend fun clear(): CacheClearResult = withContext(Dispatchers.IO) {
+    /** Keeps the original Unit-returning cleanup API. */
+    suspend fun clear() {
+        clearWithResult()
+    }
+
+    /** Clears removable clips and reports entries that remained in use. */
+    suspend fun clearWithResult(): CacheClearResult = withContext(Dispatchers.IO) {
         if (!::cache.isInitialized) return@withContext CacheClearResult(0, 0, 0)
         clearCacheEntries(cache.keys.toList()) { key -> cache.removeResource(key) }
     }

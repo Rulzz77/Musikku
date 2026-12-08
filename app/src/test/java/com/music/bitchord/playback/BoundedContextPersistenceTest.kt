@@ -323,6 +323,29 @@ class BoundedContextPersistenceTest {
     }
 
     @Test
+    fun `first bounded save checks existing snapshot before replacing it`() {
+        val damaged = """{"schemaVersion":"""
+        prefs.edit().putString("state", damaged).commit()
+        val source = QueueSource("Recovery", PlaybackSourceType.BROWSE, "recovery")
+        val songs = listOf(song("fresh"))
+        val window = QueueWindow(1).startAt(0)
+
+        BoundedContextPersistence.saveImmediately(
+            state(
+                canonical = songs,
+                source = source,
+                window = window.snapshot(),
+                entries = listOf(entry("current", QueueTier.CONTEXT, 0, 0L)),
+                currentIndex = 0,
+                sourceSnapshot = context(songs, source),
+            ),
+        )
+
+        assertEquals(damaged, prefs.getString("state.recovery.1", null))
+        assertEquals("fresh", BoundedContextPersistence.load()?.entries?.single()?.song?.videoId)
+    }
+
+    @Test
     fun `progress sampling only updates matching persisted entry and clear removes scalars`() {
         val source = QueueSource("Release", PlaybackSourceType.BROWSE, "release-1")
         val canonical = List(2) { song("track-$it") }

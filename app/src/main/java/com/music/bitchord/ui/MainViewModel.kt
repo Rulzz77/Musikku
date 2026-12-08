@@ -473,12 +473,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (sources.isEmpty()) {
-                val sharedCached = withContext(Dispatchers.IO) {
-                    CommunityTtmlLyricsStore.readSharedCache(getApplication<Application>().filesDir, videoId)
-                }
+                val sharedLines = loadCommunityLyricsFallback(videoId)
                 if (generation != lyricsGeneration) return@launch
-                if (sharedCached != null) {
-                    _lyrics.value = sharedCached
+                if (!sharedLines.isNullOrEmpty()) {
+                    _lyrics.value = sharedLines
                     _lyricsSource.value = LyricsSource.COMMUNITY_TTML
                 }
                 _lyricsChecked.value = true
@@ -507,20 +505,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            // A previously downloaded community contribution is a local cache,
-            // kept separately from the listener's own imported TTML. Provider
-            // cache hits above still take priority.
-            val sharedCached = withContext(Dispatchers.IO) {
-                CommunityTtmlLyricsStore.readSharedCache(getApplication<Application>().filesDir, videoId)
-            }
-            if (generation != lyricsGeneration) return@launch
-            if (sharedCached != null) {
-                _lyrics.value = sharedCached
-                _lyricsSource.value = LyricsSource.COMMUNITY_TTML
-                _lyricsChecked.value = true
-                return@launch
-            }
-
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 sourceOrder, prioritizeSyllableSync,
@@ -544,33 +528,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         lines = selected.lines,
                     )
                 }
-            } else {
+            } else if (_lyrics.value == null) {
                 // Last-resort cross-device fallback: only query the community
-                // store after every enabled lyric provider has missed. A remote
-                // response is cached in its own directory and cannot replace a
-                // user-imported file in CommunityTtmlLyricsStore's local area.
-                val sharedLines = CommunityTtmlLyricsApi.fetch(videoId)?.let { ttml ->
-                    withContext(Dispatchers.IO) {
-                        CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(
-                            getApplication<Application>().filesDir,
-                            videoId,
-                            ttml,
-                        )
-                        CommunityTtmlLyricsStore.readSharedCache(
-                            getApplication<Application>().filesDir,
-                            videoId,
-                        ) ?: TtmlLyrics.parse(ttml).takeIf { lines -> lines.any { it.text.isNotBlank() } }
-                    }
-                }
+                // store after every enabled lyric provider has missed.
+                val sharedLines = loadCommunityLyricsFallback(videoId)
                 if (generation != lyricsGeneration) return@launch
                 if (!sharedLines.isNullOrEmpty()) {
                     _lyrics.value = sharedLines
                     _lyricsSource.value = LyricsSource.COMMUNITY_TTML
-                } else if (_lyrics.value == null) {
+                } else {
                     _lyricsSource.value = null
                 }
             }
             _lyricsChecked.value = true
+        }
+    }
+
+    /**
+     * Reads the shared cache first, then asks the community server. This is
+     * called only after personal, embedded and ordinary provider lyrics miss
+     * (or when all ordinary sources are explicitly disabled).
+     */
+    private suspend fun loadCommunityLyricsFallback(videoId: String): List<LyricLine>? {
+        val filesDir = getApplication<Application>().filesDir
+        val cached = withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+        }
+        if (!cached.isNullOrEmpty()) return cached
+
+        val ttml = CommunityTtmlLyricsApi.fetch(videoId) ?: return null
+        return withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(filesDir, videoId, ttml)
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+                ?: TtmlLyrics.parse(ttml).takeIf { lines -> lines.any { it.text.isNotBlank() } }
         }
     }
 

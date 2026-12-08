@@ -26,6 +26,7 @@ data class SpotifyImportCachedMatch(
 interface SpotifyImportMatchCachePersistence {
     fun load(): List<SpotifyImportCachedMatch>
     fun save(entries: List<SpotifyImportCachedMatch>)
+    fun isReadable(): Boolean = true
 }
 
 /**
@@ -156,6 +157,10 @@ internal class SpotifyImportMatchCache(
     }
 
     internal fun size(): Int = synchronized(entries) { entries.size }
+
+    fun hasUnreadablePersistence(): Boolean = synchronized(entries) {
+        persistence?.isReadable() == false
+    }
 
     private fun persistLocked() {
         val target = persistence ?: return

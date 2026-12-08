@@ -153,6 +153,7 @@
     <string name="username">Username</string>
     <string name="login_failed">Login failed</string>
     <string name="song_cache_cleared">Song cache cleared</string>
+    <string name="cache_cleanup_partial">Removed %1$d of %2$d cache entries. %3$d could not be removed, possibly because they are still in use.</string>
     <string name="image_cache_cleared">Image cache cleared</string>
     <string name="no_equalizer">No system equalizer on this device</string>
     <string name="no_dolby_atmos">No Dolby Atmos panel on this device</string>

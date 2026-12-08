@@ -384,10 +384,15 @@ object OfflinePlaylists {
             (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
                 val songs = obj.getJSONArray("songs")
+                val id = obj.getString("id").also { require(it.isNotBlank()) { "Device playlist id is empty" } }
+                val title = obj.optString("title").also { require(it.isNotBlank()) { "Device playlist title is empty" } }
                 OfflinePlaylist(
-                    id = obj.getString("id"),
-                    title = obj.optString("title"),
-                    songs = (0 until songs.length()).mapNotNull { songFrom(songs.getJSONObject(it)) },
+                    id = id,
+                    title = title,
+                    songs = (0 until songs.length()).map { index ->
+                        songFrom(songs.getJSONObject(index))
+                            ?: error("Device playlist contains an invalid song entry")
+                    },
                     coverUrl = obj.optString("coverUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
                 )
             }

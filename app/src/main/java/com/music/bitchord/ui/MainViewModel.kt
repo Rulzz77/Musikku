@@ -435,13 +435,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lyricsJob = viewModelScope.launch {
             // A listener-imported TTML is a deliberate per-track override. It is
             // parsed locally and stays usable without a lyrics-service request.
-            val communityLyrics = withContext(Dispatchers.IO) {
-                CommunityTtmlLyricsStore.read(getApplication<Application>().filesDir, videoId)
+            val importedTtml = withContext(Dispatchers.IO) {
+                val filesDir = getApplication<Application>().filesDir
+                CommunityTtmlLyricsStore.read(filesDir, videoId) to
+                    CommunityTtmlLyricsStore.readRaw(filesDir, videoId)
             }
             if (generation != lyricsGeneration) return@launch
+            val communityLyrics = importedTtml.first
             if (communityLyrics != null) {
                 _lyrics.value = communityLyrics
                 _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                // Existing imports from earlier MusikKu versions are shared
+                // once, in the background, without waiting to show the lyrics.
+                importedTtml.second?.let { ttml ->
+                    viewModelScope.launch(Dispatchers.IO) {
+                        CommunityTtmlLyricsApi.uploadIfNeeded(
+                            getApplication<Application>(),
+                            videoId,
+                            title,
+                            ttml,
+                        )
+                    }
+                }
                 _lyricsChecked.value = true
                 return@launch
             }

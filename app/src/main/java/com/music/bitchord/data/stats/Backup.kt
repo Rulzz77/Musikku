@@ -59,6 +59,9 @@ object Backup {
             check(!SmartPlaylists.isReadOnly.value) {
                 "Cannot export backup because Smart Playlist data is unreadable and has been preserved for recovery"
             }
+            check(!SpotifyImporter.hasUnreadableManualMatches()) {
+                "Cannot export a complete backup because Spotify manual corrections are unreadable. Restore them with a Replace backup first."
+            }
             val buckets = ListeningStats.exportAll()
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
@@ -135,6 +138,11 @@ object Backup {
             if (file.version >= 4 && SmartPlaylists.isReadOnly.value) {
                 check(!mergePlaylists) {
                     "Unreadable Smart Playlist data can only be recovered with a Replace restore, not Merge"
+                }
+            }
+            if (file.version >= 6 && SpotifyImporter.hasUnreadableManualMatches()) {
+                check(!mergePlaylists) {
+                    "Unreadable Spotify manual corrections can only be recovered with a Replace restore, not Merge"
                 }
             }
 

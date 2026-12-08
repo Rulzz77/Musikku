@@ -100,8 +100,8 @@ object Backup {
 
     /**
      * Restores settings, listening totals, playlist collections, folders,
-     * and (for schema v4+) custom Smart Playlist rules. Credentials and
-     * device-specific download indexes are left untouched.
+     * custom Smart Playlist rules (v4+), and explicit Spotify corrections
+     * (v6+). Credentials and device-specific download indexes remain untouched.
      */
     suspend fun importFrom(
         context: Context,

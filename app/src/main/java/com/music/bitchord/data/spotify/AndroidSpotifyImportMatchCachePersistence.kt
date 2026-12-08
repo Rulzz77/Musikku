@@ -10,9 +10,10 @@ import org.json.JSONObject
 /**
  * Device-local storage for confirmed Spotify-to-YouTube Music match decisions.
  *
- * This is intentionally a cache, not an account sync format: it contains no
- * Spotify/Google credentials and is not part of the portable Backup & Restore
- * payload. A cache miss still goes through the normal strict matcher.
+ * This is device-local cache storage, not an account sync format. Entries
+ * contain no Spotify/Google credentials. Explicit listener-selected rows carry
+ * a provenance flag so Backup & Restore can export only those decisions;
+ * automatic guesses remain disposable cache data.
  */
 class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImportMatchCachePersistence {
     private val preferences: SharedPreferences = context.applicationContext.getSharedPreferences(

@@ -3,6 +3,7 @@ package com.music.bitchord.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.preserveCorruptSnapshot
 import com.music.bitchord.data.model.Song
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,23 +21,44 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
         PREF_NAME,
         Context.MODE_PRIVATE,
     )
+    @Volatile private var persistenceBlocked = false
 
     override fun load(): List<SpotifyImportCachedMatch> {
-        val raw = runCatching { preferences.getString(KEY_CACHE, null) }.getOrNull()
-            ?: return emptyList()
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val raw = try {
+            preferences.getString(KEY_CACHE, null)
+        } catch (_: Exception) {
+            persistenceBlocked = true
+            return emptyList()
+        } ?: return emptyList()
+        val root = runCatching { JSONObject(raw) }.getOrElse {
+            preserveUnreadable(raw)
+            return emptyList()
+        }
         val version = root.optInt(KEY_VERSION, -1)
-        if (version !in MIN_SCHEMA_VERSION..SCHEMA_VERSION) return emptyList()
-        val array = root.optJSONArray(KEY_ENTRIES) ?: return emptyList()
+        if (version !in MIN_SCHEMA_VERSION..SCHEMA_VERSION) {
+            preserveUnreadable(raw)
+            return emptyList()
+        }
+        val array = root.optJSONArray(KEY_ENTRIES) ?: run {
+            preserveUnreadable(raw)
+            return emptyList()
+        }
 
-        val firstIndex = (array.length() - MAX_ENTRIES).coerceAtLeast(0)
-        return buildList {
-            for (index in firstIndex until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
+        var malformedEntry = false
+        val decoded = buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index)
+                if (item == null) {
+                    malformedEntry = true
+                    continue
+                }
                 val key = item.optString("key")
                     .takeIf { it.isNotBlank() && it.length <= MAX_CACHE_KEY_LENGTH }
-                    ?: continue
-                val song = item.optJSONObject("song")?.toCachedSong() ?: continue
+                val song = item.optJSONObject("song")?.toCachedSong()
+                if (key == null || song == null) {
+                    malformedEntry = true
+                    continue
+                }
                 add(
                     SpotifyImportCachedMatch(
                         cacheKey = key,
@@ -48,12 +70,20 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
                 )
             }
         }
+        if (malformedEntry) preserveUnreadable(raw)
+        return retainManualAndRecentAutomatic(decoded)
+    }
+
+    private fun preserveUnreadable(raw: String) {
+        persistenceBlocked = true
+        preferences.preserveCorruptSnapshot(KEY_CACHE, raw)
     }
 
     override fun save(entries: List<SpotifyImportCachedMatch>) {
+        if (persistenceBlocked) return
         runCatching {
             val array = JSONArray()
-            entries.takeLast(MAX_ENTRIES).forEach { entry ->
+            retainManualAndRecentAutomatic(entries).forEach { entry ->
                 if (entry.cacheKey.isBlank() || entry.cacheKey.length > MAX_CACHE_KEY_LENGTH) {
                     return@forEach
                 }
@@ -144,6 +174,27 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
     private fun JSONObject.optText(key: String): String? {
         if (!has(key) || isNull(key)) return null
         return optString(key).takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    /**
+     * Manual choices are user data, not disposable search cache. Keep every
+     * manual entry and use the 512-row budget only for automatic guesses.
+     */
+    private fun retainManualAndRecentAutomatic(
+        entries: List<SpotifyImportCachedMatch>,
+    ): List<SpotifyImportCachedMatch> {
+        val manualCount = entries.count { it.manual }
+        val automaticCount = entries.size - manualCount
+        val automaticCapacity = (MAX_ENTRIES - manualCount).coerceAtLeast(0)
+        val automaticToSkip = (automaticCount - automaticCapacity).coerceAtLeast(0)
+        var automaticIndex = 0
+        return entries.filter { entry ->
+            if (entry.manual) {
+                true
+            } else {
+                automaticIndex++ >= automaticToSkip
+            }
+        }
     }
 
     private companion object {

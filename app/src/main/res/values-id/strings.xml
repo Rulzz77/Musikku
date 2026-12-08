@@ -1491,6 +1491,10 @@
     <string name="playlist_folder_no_playlists">Belum ada playlist yang tersedia.</string>
     <string name="playlist_folder_delete_notice">Menghapus folder ini tidak akan menghapus playlist atau lagu.</string>
     <string name="playlist_folder_count">%1$d playlist</string>
+    <string name="playlist_folder_storage_read_only">Data folder playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
+    <string name="playlist_folder_unavailable_count">%1$d referensi playlist tidak tersedia</string>
+    <string name="playlist_folder_missing_playlist">Playlist sudah tidak tersedia</string>
+    <string name="smart_playlist_storage_read_only">Aturan Smart Playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
     <string name="backup_preview_smart_playlists">Aturan Smart Playlist kustom: %1$d</string>
     <string name="backup_preview_smart_rules_legacy">Cadangan ini dibuat sebelum aturan Smart Playlist didukung. Aturan kustom yang sudah ada di perangkat ini akan tetap dipertahankan.</string>
     <string name="smart_playlists_title">Playlist pintar</string>

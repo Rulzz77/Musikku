@@ -164,7 +164,8 @@ function hasValidStoredSettings(value: unknown): value is Partial<PlayerSettings
     if (typeof candidate !== typeof expected) return false;
   }
   if (value.repeat !== undefined && !REPEAT_MODES.includes(value.repeat as (typeof REPEAT_MODES)[number])) return false;
-  if (value.volume !== undefined && (typeof value.volume !== 'number' || !Number.isFinite(value.volume))) return false;
+  if (value.volume !== undefined &&
+    (typeof value.volume !== 'number' || !Number.isFinite(value.volume) || value.volume < 0 || value.volume > 1)) return false;
   if (value.crossfadeSec !== undefined &&
     (typeof value.crossfadeSec !== 'number' ||
       !CROSSFADE_CHOICES.includes(value.crossfadeSec as (typeof CROSSFADE_CHOICES)[number]))) return false;

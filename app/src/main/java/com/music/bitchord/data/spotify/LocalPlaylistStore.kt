@@ -91,8 +91,8 @@ object LocalPlaylistStore {
             val jsonArray = JSONArray(raw)
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                val id = obj.getString("id")
-                val title = obj.getString("title")
+                val id = obj.getString("id").also { require(it.isNotBlank()) { "Spotify playlist id is empty" } }
+                val title = obj.getString("title").also { require(it.isNotBlank()) { "Spotify playlist title is empty" } }
                 val songsArray = obj.getJSONArray("songs")
                 val songs = mutableListOf<Song>()
                 for (j in 0 until songsArray.length()) {
@@ -114,8 +114,10 @@ object LocalPlaylistStore {
                     } else {
                         null
                     }
+                    val videoId = sObj.optString("videoId", "")
+                    require(videoId.isNotBlank()) { "Spotify playlist contains a track without a video id" }
                     val song = Song(
-                        videoId = sObj.optString("videoId", ""),
+                        videoId = videoId,
                         title = sObj.optString("title", ""),
                         artist = sObj.optString("artist", ""),
                         thumbnailUrl = sObj.optString("thumbnailUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
@@ -163,8 +165,11 @@ object LocalPlaylistStore {
         runCatching {
             val root = JSONObject(raw)
             root.keys().asSequence().associateWith { key ->
-                val ids = root.optJSONArray(key) ?: JSONArray()
-                (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }.toSet()
+                require(key.isNotBlank()) { "Spotify import mapping contains an empty playlist id" }
+                val ids = root.getJSONArray(key)
+                (0 until ids.length()).map { index ->
+                    ids.getString(index).also { require(it.isNotBlank()) { "Spotify import mapping contains an empty video id" } }
+                }.toSet()
             }
         }.onSuccess {
             remoteImportDataUnreadable = hasUnreadableRecoveryReference(KEY_UNREADABLE_REMOTE_IMPORTS)

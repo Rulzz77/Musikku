@@ -12,6 +12,8 @@ import com.music.bitchord.data.model.Song
 data class SpotifyImportCachedMatch(
     val cacheKey: String,
     val song: Song,
+    /** True only when the listener explicitly chose this replacement. */
+    val manual: Boolean = false,
 )
 
 /**
@@ -45,6 +47,7 @@ internal class SpotifyImportMatchCache(
             size > maxEntries
     }
 
+    private val manualKeys = LinkedHashSet<String>()
     private var persistence: SpotifyImportMatchCachePersistence? = null
     private var putsSinceCheckpoint = 0
 
@@ -57,13 +60,56 @@ internal class SpotifyImportMatchCache(
         return synchronized(entries) { entries[key] }
     }
 
-    fun put(spotifyId: String?, song: Song, language: String? = null) {
+    fun put(
+        spotifyId: String?,
+        song: Song,
+        language: String? = null,
+        manual: Boolean = false,
+    ) {
         val key = cacheKey(spotifyId, language) ?: return
         if (song.videoId.isBlank()) return
         synchronized(entries) {
+            // A fresh automatic guess must never replace a deliberate listener choice.
+            if (key in manualKeys && !manual) return
             entries[key] = song
+            if (manual) manualKeys.add(key)
+            manualKeys.retainAll(entries.keys)
             putsSinceCheckpoint++
             if (putsSinceCheckpoint >= PERSIST_EVERY_INSERTS) persistLocked()
+        }
+    }
+
+    /** Manual decisions only: automatic matches can be recomputed and are not portable user data. */
+    fun manualMatchesSnapshot(): List<SpotifyImportCachedMatch> = synchronized(entries) {
+        entries.entries.mapNotNull { (key, song) ->
+            if (key in manualKeys) SpotifyImportCachedMatch(key, song, manual = true) else null
+        }
+    }
+
+    /**
+     * Restores only listener-confirmed replacements. In merge mode, existing
+     * manual choices on this device win; imported choices replace automatic
+     * cache entries for the same key.
+     */
+    fun restoreManualMatches(
+        incoming: List<SpotifyImportCachedMatch>,
+        merge: Boolean,
+    ) {
+        synchronized(entries) {
+            if (!merge) {
+                manualKeys.toList().forEach(entries::remove)
+                manualKeys.clear()
+            }
+            incoming.filter { it.manual && it.cacheKey.isNotBlank() && it.song.videoId.isNotBlank() }
+                .takeLast(maxEntries)
+                .forEach { item ->
+                    if (merge && item.cacheKey in manualKeys) return@forEach
+                    entries[item.cacheKey] = item.song
+                    manualKeys.add(item.cacheKey)
+                }
+            manualKeys.retainAll(entries.keys)
+            putsSinceCheckpoint = PERSIST_EVERY_INSERTS
+            persistLocked()
         }
     }
 
@@ -73,20 +119,24 @@ internal class SpotifyImportMatchCache(
      */
     fun attachPersistence(storage: SpotifyImportMatchCachePersistence) {
         synchronized(entries) {
-            val inMemory = entries.entries.map { SpotifyImportCachedMatch(it.key, it.value) }
+            val inMemory = entries.entries.map {
+                SpotifyImportCachedMatch(it.key, it.value, manual = it.key in manualKeys)
+            }
             persistence = storage
             val restored = runCatching { storage.load() }.getOrDefault(emptyList())
             entries.clear()
-            restored.takeLast(maxEntries).forEach { entry ->
-                if (entry.cacheKey.isNotBlank() && entry.song.videoId.isNotBlank()) {
-                    entries[entry.cacheKey] = entry.song
-                }
+            manualKeys.clear()
+
+            fun restoreEntry(entry: SpotifyImportCachedMatch) {
+                if (entry.cacheKey.isBlank() || entry.song.videoId.isBlank()) return
+                if (entry.cacheKey in manualKeys && !entry.manual) return
+                entries[entry.cacheKey] = entry.song
+                if (entry.manual) manualKeys.add(entry.cacheKey)
+                manualKeys.retainAll(entries.keys)
             }
-            inMemory.forEach { entry ->
-                if (entry.cacheKey.isNotBlank() && entry.song.videoId.isNotBlank()) {
-                    entries[entry.cacheKey] = entry.song
-                }
-            }
+
+            restored.takeLast(maxEntries).forEach(::restoreEntry)
+            inMemory.forEach(::restoreEntry)
             putsSinceCheckpoint = 0
             if (inMemory.isNotEmpty()) persistLocked()
         }
@@ -100,6 +150,7 @@ internal class SpotifyImportMatchCache(
     internal fun clear() {
         synchronized(entries) {
             entries.clear()
+            manualKeys.clear()
             persistLocked()
         }
     }
@@ -109,7 +160,7 @@ internal class SpotifyImportMatchCache(
     private fun persistLocked() {
         val target = persistence ?: return
         val snapshot = entries.entries.map { (key, song) ->
-            SpotifyImportCachedMatch(cacheKey = key, song = song)
+            SpotifyImportCachedMatch(cacheKey = key, song = song, manual = key in manualKeys)
         }
         runCatching { target.save(snapshot) }
             .onSuccess { putsSinceCheckpoint = 0 }

@@ -58,6 +58,14 @@ object SpotifyImporter {
         matchCache.attachPersistence(persistence)
     }
 
+    /** Only explicit listener-selected replacements are included in portable backups. */
+    fun manualMatchesSnapshot(): List<SpotifyImportCachedMatch> = matchCache.manualMatchesSnapshot()
+
+    /** Restores listener-selected replacements without treating automatic matches as user decisions. */
+    fun restoreManualMatches(matches: List<SpotifyImportCachedMatch>, merge: Boolean) {
+        matchCache.restoreManualMatches(matches, merge)
+    }
+
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -214,7 +222,7 @@ object SpotifyImporter {
     /** Remembers a deliberate user-selected replacement for future imports. */
     fun rememberManualMatch(track: SpotifyImportTrack, song: Song, language: String? = null) {
         if (song.videoId.isNotBlank()) {
-            matchCache.put(track.spotifyId, song, language)
+            matchCache.put(track.spotifyId, song, language, manual = true)
             // A listener-selected replacement is deliberate user data: write it
             // immediately rather than waiting for the next import checkpoint.
             matchCache.flush()

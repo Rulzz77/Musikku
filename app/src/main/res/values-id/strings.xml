@@ -1492,6 +1492,7 @@
     <string name="playlist_folder_delete_notice">Menghapus folder ini tidak akan menghapus playlist atau lagu.</string>
     <string name="playlist_folder_count">%1$d playlist</string>
     <string name="backup_preview_smart_playlists">Aturan Smart Playlist kustom: %1$d</string>
+    <string name="backup_preview_spotify_corrections">Koreksi manual Spotify: %1$d</string>
     <string name="backup_preview_smart_rules_legacy">Cadangan ini dibuat sebelum aturan Smart Playlist didukung. Aturan kustom yang sudah ada di perangkat ini akan tetap dipertahankan.</string>
     <string name="smart_playlists_title">Playlist pintar</string>
     <string name="smart_playlist_hint">Campuran otomatis yang mengikuti kebiasaan mendengarkanmu.</string>

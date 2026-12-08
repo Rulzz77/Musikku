@@ -34,12 +34,14 @@ import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.isSamePlaylistTrack
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.lyrics.CommunityTtmlLyricsApi
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.PersistentLyricsCache
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.TtmlLyrics
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -456,6 +458,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (sources.isEmpty()) {
+                val sharedCached = withContext(Dispatchers.IO) {
+                    CommunityTtmlLyricsStore.readSharedCache(getApplication<Application>().filesDir, videoId)
+                }
+                if (generation != lyricsGeneration) return@launch
+                if (sharedCached != null) {
+                    _lyrics.value = sharedCached
+                    _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                }
                 _lyricsChecked.value = true
                 return@launch
             }
@@ -482,6 +492,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
+            // A previously downloaded community contribution is a local cache,
+            // kept separately from the listener's own imported TTML. Provider
+            // cache hits above still take priority.
+            val sharedCached = withContext(Dispatchers.IO) {
+                CommunityTtmlLyricsStore.readSharedCache(getApplication<Application>().filesDir, videoId)
+            }
+            if (generation != lyricsGeneration) return@launch
+            if (sharedCached != null) {
+                _lyrics.value = sharedCached
+                _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                _lyricsChecked.value = true
+                return@launch
+            }
+
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 sourceOrder, prioritizeSyllableSync,
@@ -505,8 +529,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         lines = selected.lines,
                     )
                 }
-            } else if (_lyrics.value == null) {
-                _lyricsSource.value = null
+            } else {
+                // Last-resort cross-device fallback: only query the community
+                // store after every enabled lyric provider has missed. A remote
+                // response is cached in its own directory and cannot replace a
+                // user-imported file in CommunityTtmlLyricsStore's local area.
+                val sharedLines = CommunityTtmlLyricsApi.fetch(videoId)?.let { ttml ->
+                    withContext(Dispatchers.IO) {
+                        CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(
+                            getApplication<Application>().filesDir,
+                            videoId,
+                            ttml,
+                        )
+                        CommunityTtmlLyricsStore.readSharedCache(
+                            getApplication<Application>().filesDir,
+                            videoId,
+                        ) ?: TtmlLyrics.parse(ttml).takeIf { lines -> lines.any { it.text.isNotBlank() } }
+                    }
+                }
+                if (generation != lyricsGeneration) return@launch
+                if (!sharedLines.isNullOrEmpty()) {
+                    _lyrics.value = sharedLines
+                    _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                } else if (_lyrics.value == null) {
+                    _lyricsSource.value = null
+                }
             }
             _lyricsChecked.value = true
         }

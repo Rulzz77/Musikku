@@ -97,6 +97,7 @@
     <string name="username">Nama pengguna</string>
     <string name="login_failed">Login gagal</string>
     <string name="song_cache_cleared">Cache lagu dibersihkan</string>
+    <string name="cache_cleanup_partial">%1$d dari %2$d item cache berhasil dihapus. %3$d item tidak bisa dihapus, kemungkinan masih sedang digunakan.</string>
     <string name="image_cache_cleared">Cache gambar dibersihkan</string>
     <string name="no_equalizer">Tidak ada ekualiser sistem di perangkat ini</string>
     <string name="no_dolby_atmos">Tidak ada panel Dolby Atmos di perangkat ini</string>

@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  * community lyrics live in their own cache so an existing local import wins.
  */
 internal object CommunityTtmlLyricsApi {
-    private const val MAX_RESPONSE_BYTES = CommunityTtmlLyricsStore.MAX_TTML_BYTES + 16 * 1024
+    private const val MAX_RESPONSE_BYTES = CommunityTtmlLyricsStore.MAX_TTML_BYTES * 6 + 16 * 1024
     private val mediaType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
 

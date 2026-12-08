@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.withCorrectedType
+import com.music.bitchord.data.preserveCorruptSnapshot
 
 /**
  * What's been searched for lately, kept on this device only.
@@ -28,6 +29,8 @@ object SearchHistory {
     private const val MAX_ENTRIES = 20
 
     private lateinit var prefs: SharedPreferences
+    @Volatile private var historyPersistenceBlocked = false
+    @Volatile private var addonPersistenceBlocked = false
     private val json = Json
     private val serializer = ListSerializer(SearchHistoryEntity.serializer())
     private val addonSerializer = ListSerializer(String.serializer())
@@ -58,11 +61,22 @@ object SearchHistory {
 
     private fun saveAddon(value: List<String>) {
         _addonRecent.value = value
-        prefs.edit().putString(KEY_ADDON_HISTORY, json.encodeToString(addonSerializer, value)).apply()
+        if (!addonPersistenceBlocked) {
+            prefs.edit().putString(KEY_ADDON_HISTORY, json.encodeToString(addonSerializer, value)).apply()
+        }
     }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        historyPersistenceBlocked = false
+        addonPersistenceBlocked = false
+        reload()
+    }
+
+    internal fun initForTesting(testPrefs: SharedPreferences) {
+        prefs = testPrefs
+        historyPersistenceBlocked = false
+        addonPersistenceBlocked = false
         reload()
     }
 
@@ -75,13 +89,38 @@ object SearchHistory {
      */
     fun reload() {
         if (!this::prefs.isInitialized) return
-        _recent.value = runCatching {
-            json.decodeFromString(serializer, prefs.getString(KEY_HISTORY, null) ?: "[]")
-                .map { it.withCorrectedType() }
-        }.getOrDefault(emptyList())
-        _addonRecent.value = runCatching {
-            json.decodeFromString(addonSerializer, prefs.getString(KEY_ADDON_HISTORY, null) ?: "[]")
-        }.getOrDefault(emptyList())
+        val historyRaw = runCatching { prefs.getString(KEY_HISTORY, null) }.getOrElse {
+            historyPersistenceBlocked = true
+            null
+        }
+        if (historyRaw == null) {
+            _recent.value = emptyList()
+            if (!historyPersistenceBlocked) historyPersistenceBlocked = false
+        } else {
+            val decoded = runCatching {
+                json.decodeFromString(serializer, historyRaw).map { it.withCorrectedType() }
+            }
+            _recent.value = decoded.getOrElse {
+                historyPersistenceBlocked = !prefs.preserveCorruptSnapshot(KEY_HISTORY, historyRaw)
+                emptyList()
+            }
+            if (decoded.isSuccess) historyPersistenceBlocked = false
+        }
+
+        val addonRaw = runCatching { prefs.getString(KEY_ADDON_HISTORY, null) }.getOrElse {
+            addonPersistenceBlocked = true
+            null
+        }
+        if (addonRaw == null) {
+            _addonRecent.value = emptyList()
+        } else {
+            val decoded = runCatching { json.decodeFromString(addonSerializer, addonRaw) }
+            _addonRecent.value = decoded.getOrElse {
+                addonPersistenceBlocked = !prefs.preserveCorruptSnapshot(KEY_ADDON_HISTORY, addonRaw)
+                emptyList()
+            }
+            if (decoded.isSuccess) addonPersistenceBlocked = false
+        }
     }
 
     /**
@@ -101,7 +140,9 @@ object SearchHistory {
 
     private fun save(value: List<SearchHistoryEntity>) {
         _recent.value = value
-        prefs.edit().putString(KEY_HISTORY, json.encodeToString(serializer, value)).apply()
+        if (!historyPersistenceBlocked) {
+            prefs.edit().putString(KEY_HISTORY, json.encodeToString(serializer, value)).apply()
+        }
     }
 
     private const val KEY_HISTORY = "search_history"

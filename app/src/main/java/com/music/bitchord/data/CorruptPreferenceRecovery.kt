@@ -34,3 +34,18 @@ internal fun SharedPreferences.preserveCorruptSnapshot(storageKey: String, raw: 
             else -> edit().putString(key, raw).commit()
         }
     }.getOrDefault(false)
+
+/** The fixed marker keeps the current bad payload; older marker values rotate into bounded slots. */
+internal data class CorruptRecoveryRotation(
+    val previousSnapshot: String?,
+    val currentSnapshot: String?,
+)
+
+internal fun planCorruptRecoveryRotation(
+    existingSnapshot: String?,
+    currentSnapshot: String,
+): CorruptRecoveryRotation = when (existingSnapshot) {
+    null -> CorruptRecoveryRotation(previousSnapshot = null, currentSnapshot = currentSnapshot)
+    currentSnapshot -> CorruptRecoveryRotation(previousSnapshot = null, currentSnapshot = null)
+    else -> CorruptRecoveryRotation(previousSnapshot = existingSnapshot, currentSnapshot = currentSnapshot)
+}

@@ -27,6 +27,8 @@ func setupTestServer() *httptest.Server {
 	mux.HandleFunc("GET /{$}", handleRoot)
 	mux.HandleFunc("GET /healthz", handleHealthz)
 	mux.HandleFunc("GET /api/time", handleTime)
+	mux.HandleFunc("GET /api/community-lyrics/{trackID}", handleGetCommunityLyrics)
+	mux.HandleFunc("POST /api/community-lyrics/{trackID}", handlePostCommunityLyrics)
 	mux.HandleFunc("POST /api/parties", handleCreateParty)
 	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
 	mux.HandleFunc("GET /api/parties/{code}", handleGetParty)

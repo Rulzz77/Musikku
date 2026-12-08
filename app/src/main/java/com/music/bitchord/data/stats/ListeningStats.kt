@@ -58,6 +58,22 @@ import java.util.concurrent.ConcurrentHashMap
  * out as JSON because the user asked it to, and that is the only way any of this
  * goes anywhere.
  */
+/**
+ * Raw on-device snapshot for rolling back a multi-store Backup restore.
+ *
+ * Decoded buckets are not sufficient here: an unreadable month must survive
+ * a failed restore byte-for-byte, together with the quarantine state that keeps
+ * normal playback writes away from it.
+ */
+internal data class ListeningStatsRollbackSnapshot(
+    val directoryExisted: Boolean,
+    val files: Map<String, ByteArray>,
+    val unreadableMonths: Set<String>,
+    val writeBlockedMonths: Set<String>,
+    val openBucket: StoredBucket?,
+    val dirty: Boolean,
+)
+
 object ListeningStats {
 
     private lateinit var directory: File
@@ -599,6 +615,133 @@ object ListeningStats {
     }
 
     // ── Backup ──────────────────────────────────────────────────────────────
+
+    /** True after an export/scan finds one or more months whose bytes could not be decoded. */
+    fun hasUnreadableData(): Boolean = unreadableMonths.isNotEmpty()
+
+    /**
+     * Captures both the raw history directory and its in-memory write state.
+     * exportAll() is called first by Backup so every month has been checked and
+     * any unreadable month is already marked before this snapshot is taken.
+     */
+    internal suspend fun snapshotForBackupRollback(): ListeningStatsRollbackSnapshot = withContext(Dispatchers.IO) {
+        check(ready) { "Listening history is not initialized" }
+        flushAndAwait()
+        writeLock.withLock {
+            synchronized(lock) {
+                val files = if (directory.exists()) {
+                    directory.walkTopDown()
+                        .filter { it.isFile }
+                        .associate { file ->
+                            file.relativeTo(directory).invariantSeparatorsPath to file.readBytes()
+                        }
+                } else {
+                    emptyMap()
+                }
+                // StoredBucket snapshots share mutable entry objects with the
+                // active playback bucket. Round-trip through the serializer so
+                // later playback samples cannot mutate this rollback snapshot.
+                val current = open?.snapshot()?.let { bucket ->
+                    json.decodeFromString(
+                        StoredBucket.serializer(),
+                        json.encodeToString(StoredBucket.serializer(), bucket),
+                    )
+                }
+                val currentCanBeRewritten = open?.key?.let {
+                    it !in unreadableMonths && it !in writeBlockedMonths
+                } == true
+                ListeningStatsRollbackSnapshot(
+                    directoryExisted = directory.exists(),
+                    files = files,
+                    unreadableMonths = unreadableMonths.toSet(),
+                    writeBlockedMonths = writeBlockedMonths.toSet(),
+                    openBucket = current,
+                    // Keep an in-memory current month dirty on rollback. This
+                    // also covers a flush that failed after pending() cleared it.
+                    dirty = dirty || currentCanBeRewritten,
+                )
+            }
+        }
+    }
+
+    /**
+     * Restores the exact raw snapshot, including unreadable month bytes. This is
+     * intentionally separate from importAll(), whose inputs are decoded backup
+     * buckets and therefore cannot represent corrupt local files.
+     */
+    internal suspend fun restoreBackupRollbackSnapshot(snapshot: ListeningStatsRollbackSnapshot) =
+        withContext(Dispatchers.IO) {
+            if (!ready) return@withContext
+            val parent = directory.parentFile ?: error("Listening history has no parent directory")
+            check(parent.exists() || parent.mkdirs()) { "Couldn't prepare listening history storage" }
+            val staging = File(parent, "$DIRECTORY.rollback-importing")
+            val previous = File(parent, "$DIRECTORY.rollback-previous")
+            if (staging.exists()) check(staging.deleteRecursively()) {
+                "Couldn't clear a previous listening-history rollback staging directory"
+            }
+            if (previous.exists()) check(previous.deleteRecursively()) {
+                "Couldn't clear a previous listening-history rollback directory"
+            }
+
+            try {
+                if (snapshot.directoryExisted) {
+                    check(staging.mkdirs()) { "Couldn't create listening-history rollback staging directory" }
+                    val root = staging.canonicalFile
+                    snapshot.files.forEach { (relativePath, bytes) ->
+                        require(relativePath.isNotBlank() && !relativePath.startsWith("/") &&
+                            relativePath.split('/').none { it == ".." }
+                        ) { "Invalid path in listening-history rollback snapshot" }
+                        val target = File(staging, relativePath).canonicalFile
+                        check(target.path.startsWith(root.path + File.separator)) {
+                            "Invalid path in listening-history rollback snapshot"
+                        }
+                        check(target.parentFile?.exists() == true || target.parentFile?.mkdirs() == true) {
+                            "Couldn't create listening-history rollback folder"
+                        }
+                        target.writeBytes(bytes)
+                    }
+                }
+
+                writeLock.withLock {
+                    synchronized(lock) {
+                        // Invalidate any flush captured before the directory swap.
+                        writeGeneration++
+                        val hadCurrent = directory.exists()
+                        if (hadCurrent && !directory.renameTo(previous)) {
+                            error("Couldn't move current listening history aside for rollback")
+                        }
+
+                        var installed = false
+                        try {
+                            if (snapshot.directoryExisted && !staging.renameTo(directory)) {
+                                error("Couldn't install the previous listening history snapshot")
+                            }
+                            installed = true
+                        } finally {
+                            if (!installed && hadCurrent && !directory.exists() && !previous.renameTo(directory)) {
+                                error("Couldn't restore the active listening history after rollback failed")
+                            }
+                        }
+
+                        open = snapshot.openBucket?.let { OpenBucket.of(it.month, it) }
+                        dirty = snapshot.dirty
+                        unreadableMonths.clear()
+                        unreadableMonths.addAll(snapshot.unreadableMonths)
+                        writeBlockedMonths.clear()
+                        writeBlockedMonths.addAll(snapshot.writeBlockedMonths)
+                        version++
+                        _revision.value = version
+                        cached = null
+                    }
+                }
+            } finally {
+                if (staging.exists()) runCatching { staging.deleteRecursively() }
+            }
+            // The restored directory is now active; the displaced imported
+            // directory is cleanup only and may be removed independently.
+            if (previous.exists()) runCatching { previous.deleteRecursively() }
+        }
+
 
     /** Every bucket, for [Backup]. */
     suspend fun exportAll(): List<StoredBucket> {

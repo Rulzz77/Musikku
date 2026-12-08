@@ -17,6 +17,13 @@ data class SpotifyImportCachedMatch(
 )
 
 /**
+ * Opaque platform snapshot used only to roll back a failed multi-store restore.
+ * It preserves unreadable preference bytes and recovery markers without making
+ * the shared importer depend on Android storage APIs.
+ */
+data class SpotifyImportMatchCachePersistenceSnapshot(val platformState: Any)
+
+/**
  * Platform-owned storage for the import matcher cache.
  *
  * The shared matcher deliberately knows nothing about Android preferences or
@@ -26,6 +33,17 @@ data class SpotifyImportCachedMatch(
 interface SpotifyImportMatchCachePersistence {
     fun load(): List<SpotifyImportCachedMatch>
     fun save(entries: List<SpotifyImportCachedMatch>)
+    fun isReadable(): Boolean = true
+
+    /** Captures the exact platform state before a transactional Backup restore. */
+    fun snapshot(): SpotifyImportMatchCachePersistenceSnapshot? = null
+
+    /** Restores a snapshot produced by [snapshot] after a later store failed. */
+    fun restoreSnapshot(snapshot: SpotifyImportMatchCachePersistenceSnapshot): Boolean = false
+
+    /** Explicit user-confirmed restore; implementations may replace a quarantined store. */
+    fun replace(entries: List<SpotifyImportCachedMatch>): Boolean =
+        runCatching { save(entries) }.isSuccess
 }
 
 /**
@@ -42,10 +60,7 @@ interface SpotifyImportMatchCachePersistence {
 internal class SpotifyImportMatchCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
-    private val entries = object : LinkedHashMap<String, Song>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Song>?): Boolean =
-            size > maxEntries
-    }
+    private val entries = LinkedHashMap<String, Song>(16, 0.75f, true)
 
     private val manualKeys = LinkedHashSet<String>()
     private var persistence: SpotifyImportMatchCachePersistence? = null
@@ -73,7 +88,7 @@ internal class SpotifyImportMatchCache(
             if (key in manualKeys && !manual) return
             entries[key] = song
             if (manual) manualKeys.add(key)
-            manualKeys.retainAll(entries.keys)
+            trimToCapacity()
             putsSinceCheckpoint++
             if (putsSinceCheckpoint >= PERSIST_EVERY_INSERTS) persistLocked()
         }
@@ -101,15 +116,14 @@ internal class SpotifyImportMatchCache(
                 manualKeys.clear()
             }
             incoming.filter { it.manual && it.cacheKey.isNotBlank() && it.song.videoId.isNotBlank() }
-                .takeLast(maxEntries)
                 .forEach { item ->
                     if (merge && item.cacheKey in manualKeys) return@forEach
                     entries[item.cacheKey] = item.song
                     manualKeys.add(item.cacheKey)
                 }
-            manualKeys.retainAll(entries.keys)
+            trimToCapacity()
             putsSinceCheckpoint = PERSIST_EVERY_INSERTS
-            persistLocked()
+            persistReplacementLocked()
         }
     }
 
@@ -135,8 +149,9 @@ internal class SpotifyImportMatchCache(
                 manualKeys.retainAll(entries.keys)
             }
 
-            restored.takeLast(maxEntries).forEach(::restoreEntry)
+            retainManualAndRecentAutomatic(restored, maxEntries).forEach(::restoreEntry)
             inMemory.forEach(::restoreEntry)
+            trimToCapacity()
             putsSinceCheckpoint = 0
             if (inMemory.isNotEmpty()) persistLocked()
         }
@@ -156,6 +171,67 @@ internal class SpotifyImportMatchCache(
     }
 
     internal fun size(): Int = synchronized(entries) { entries.size }
+
+    fun hasUnreadablePersistence(): Boolean = synchronized(entries) {
+        persistence?.isReadable() == false
+    }
+
+    /** Captures the platform-owned bytes and recovery flags without decoding them. */
+    fun persistenceSnapshot(): SpotifyImportMatchCachePersistenceSnapshot? =
+        synchronized(entries) { persistence?.snapshot() }
+
+    /** Restores the exact persisted state after the rest of Backup has rolled back. */
+    fun restorePersistenceSnapshot(snapshot: SpotifyImportMatchCachePersistenceSnapshot?): Boolean =
+        synchronized(entries) {
+            val target = persistence
+            when {
+                target == null -> snapshot == null
+                snapshot == null -> false
+                else -> target.restoreSnapshot(snapshot)
+            }
+        }
+
+    /**
+     * Keep every listener-confirmed choice and only the newest automatic
+     * guesses that fit the remaining cache budget.
+     */
+    private fun retainManualAndRecentAutomatic(
+        candidates: List<SpotifyImportCachedMatch>,
+        capacity: Int,
+    ): List<SpotifyImportCachedMatch> {
+        val manualCount = candidates.count { it.manual }
+        val automaticCount = candidates.size - manualCount
+        val automaticCapacity = (capacity - manualCount).coerceAtLeast(0)
+        val automaticToSkip = (automaticCount - automaticCapacity).coerceAtLeast(0)
+        var automaticIndex = 0
+        return candidates.filter { entry ->
+            if (entry.manual) true else automaticIndex++ >= automaticToSkip
+        }
+    }
+
+    /**
+     * Automatic guesses are disposable; a listener's explicit replacement is
+     * not. Evict the oldest automatic row first and keep manual rows even when
+     * they temporarily take the cache above its nominal capacity.
+     */
+    private fun trimToCapacity() {
+        while (entries.size > maxEntries) {
+            val oldestAutomatic = entries.keys.firstOrNull { it !in manualKeys } ?: break
+            entries.remove(oldestAutomatic)
+        }
+        manualKeys.retainAll(entries.keys)
+    }
+
+    private fun persistReplacementLocked() {
+        val target = persistence ?: return
+        val snapshot = entries.entries.map { (key, song) ->
+            SpotifyImportCachedMatch(cacheKey = key, song = song, manual = key in manualKeys)
+        }
+        check(runCatching { target.replace(snapshot) }.getOrDefault(false)) {
+            "Could not persist restored Spotify match corrections"
+        }
+        putsSinceCheckpoint = 0
+    }
 
     private fun persistLocked() {
         val target = persistence ?: return

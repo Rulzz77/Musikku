@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.music.bitchord.data.storage.decodeJsonStore
+import com.music.bitchord.data.preserveCorruptSnapshot
+import com.music.bitchord.data.planCorruptRecoveryRotation
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -212,10 +214,20 @@ object SmartPlaylists {
         _isReadOnly.value = false
     }
 
+    private fun preserveLatestUnreadableBackup(raw: String): Boolean {
+        val existing = runCatching { prefs.getString(KEY_UNREADABLE_RULES, null) }.getOrElse { return false }
+        val rotation = planCorruptRecoveryRotation(existing, raw)
+        if (rotation.previousSnapshot != null &&
+            !prefs.preserveCorruptSnapshot(KEY_UNREADABLE_RULES, rotation.previousSnapshot)
+        ) return false
+        return rotation.currentSnapshot?.let { snapshot ->
+            prefs.edit().putString(KEY_UNREADABLE_RULES, snapshot).commit()
+        } ?: true
+    }
+
     private fun ensureUnreadableBackup(): Boolean {
-        if (prefs.contains(KEY_UNREADABLE_RULES)) return true
         val raw = prefs.getString(KEY_RULES, null) ?: return false
-        return prefs.edit().putString(KEY_UNREADABLE_RULES, raw).commit()
+        return preserveLatestUnreadableBackup(raw)
     }
 
     /** Restores the original unreadable bytes if a multi-store backup transaction rolls back. */
@@ -300,12 +312,7 @@ object SmartPlaylists {
         }
         if (result.isReadOnly) {
             _isReadOnly.value = true
-            result.unreadableRaw?.let { raw ->
-                if (!prefs.contains(KEY_UNREADABLE_RULES)) {
-                    // Keep the primary preference untouched; this is an extra recovery copy.
-                    prefs.edit().putString(KEY_UNREADABLE_RULES, raw).commit()
-                }
-            }
+            result.unreadableRaw?.let(::preserveLatestUnreadableBackup)
         }
         return result.value
     }

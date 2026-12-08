@@ -61,6 +61,18 @@ object SpotifyImporter {
     /** Only explicit listener-selected replacements are included in portable backups. */
     fun manualMatchesSnapshot(): List<SpotifyImportCachedMatch> = matchCache.manualMatchesSnapshot()
 
+    /** Backup must not silently omit manual corrections from a quarantined cache. */
+    fun hasUnreadableManualMatches(): Boolean = matchCache.hasUnreadablePersistence()
+
+    /** Captures raw platform storage so a failed Replace can restore corrupt bytes too. */
+    fun manualMatchesPersistenceSnapshot(): SpotifyImportMatchCachePersistenceSnapshot? =
+        matchCache.persistenceSnapshot()
+
+    /** Restores the raw persistence state after readable manual rows are put back in memory. */
+    fun restoreManualMatchesPersistenceSnapshot(
+        snapshot: SpotifyImportMatchCachePersistenceSnapshot?,
+    ): Boolean = matchCache.restorePersistenceSnapshot(snapshot)
+
     /** Restores listener-selected replacements without treating automatic matches as user decisions. */
     fun restoreManualMatches(matches: List<SpotifyImportCachedMatch>, merge: Boolean) {
         matchCache.restoreManualMatches(matches, merge)

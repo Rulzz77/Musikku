@@ -26,6 +26,22 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+internal enum class BackupStoreAction { EXPORT, MERGE }
+
+internal fun backupStoreSafetyMessage(action: BackupStoreAction, unreadableStores: List<String>): String? {
+    val affected = unreadableStores.distinct()
+    if (affected.isEmpty()) return null
+    val names = affected.joinToString()
+    return when (action) {
+        BackupStoreAction.EXPORT ->
+            "Cannot export a complete backup because these stores contain unreadable data: $names. " +
+                "Restore them with a Replace backup first."
+        BackupStoreAction.MERGE ->
+            "Cannot merge while these stores contain unreadable data: $names. " +
+                "Choose Replace after confirming the backup contains the data you want to keep."
+    }
+}
+
 /**
  * A portable snapshot of user-owned MusikKu data.
  *
@@ -53,12 +69,15 @@ object Backup {
 
     suspend fun exportTo(context: Context, target: Uri): Result<ExportSummary> = withContext(Dispatchers.IO) {
         runCatching {
-            check(!PlaylistFolders.isReadOnly.value) {
-                "Cannot export backup because playlist folder data is unreadable and has been preserved for recovery"
+            val unreadableStores = buildList {
+                if (LocalPlaylistStore.hasUnreadablePlaylists()) add("Spotify playlists")
+                if (LocalPlaylistStore.hasUnreadableRemoteImports()) add("Spotify import mappings")
+                if (OfflinePlaylists.hasUnreadableData()) add("device playlists")
+                if (PlaylistFolders.isReadOnly.value) add("playlist folders")
+                if (SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
             }
-            check(!SmartPlaylists.isReadOnly.value) {
-                "Cannot export backup because Smart Playlist data is unreadable and has been preserved for recovery"
-            }
+            backupStoreSafetyMessage(BackupStoreAction.EXPORT, unreadableStores)?.let { error(it) }
+
             val buckets = ListeningStats.exportAll()
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
@@ -125,17 +144,18 @@ object Backup {
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
             val manualSpotifyMatches = file.manualSpotifyMatches.map { it.toCachedManualMatch() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
-            // A quarantined store can be recovered from a complete backup only
-            // in Replace mode; Merge cannot safely combine data it cannot read.
-            if (file.version >= 3 && PlaylistFolders.isReadOnly.value) {
-                check(!mergePlaylists) {
-                    "Unreadable playlist folder data can only be recovered with a Replace restore, not Merge"
+            // Merge must never turn an unreadable collection into an apparently
+            // valid but incomplete collection. Only stores present in this backup
+            // schema are part of the operation; Replace is the explicit recovery path.
+            if (file.version >= 2 && mergePlaylists) {
+                val unreadableStores = buildList {
+                    if (LocalPlaylistStore.hasUnreadablePlaylists()) add("Spotify playlists")
+                    if (LocalPlaylistStore.hasUnreadableRemoteImports()) add("Spotify import mappings")
+                    if (OfflinePlaylists.hasUnreadableData()) add("device playlists")
+                    if (file.version >= 3 && PlaylistFolders.isReadOnly.value) add("playlist folders")
+                    if (file.version >= 4 && SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
                 }
-            }
-            if (file.version >= 4 && SmartPlaylists.isReadOnly.value) {
-                check(!mergePlaylists) {
-                    "Unreadable Smart Playlist data can only be recovered with a Replace restore, not Merge"
-                }
+                backupStoreSafetyMessage(BackupStoreAction.MERGE, unreadableStores)?.let { error(it) }
             }
 
             // Snapshot every store that this restore can replace. All file
@@ -153,6 +173,9 @@ object Backup {
             val previousSpotifyPlaylists = LocalPlaylistStore.playlists.value.toList()
             val previousRemoteImports = LocalPlaylistStore.remoteSpotifyImportsSnapshot()
             val previousDevicePlaylists = OfflinePlaylists.playlists.value.toList()
+            val previousSpotifyPlaylistsUnreadable = LocalPlaylistStore.hasUnreadablePlaylists()
+            val previousRemoteImportsUnreadable = LocalPlaylistStore.hasUnreadableRemoteImports()
+            val previousDevicePlaylistsUnreadable = OfflinePlaylists.hasUnreadableData()
             val previousPlaylistFolders = PlaylistFolders.folders.value.toList()
             val previousSmartPlaylistRules = SmartPlaylists.rules.value.toList()
             val previousManualSpotifyMatches = SpotifyImporter.manualMatchesSnapshot()
@@ -186,14 +209,18 @@ object Backup {
                 val rollbackFailures = mutableListOf<Throwable>()
                 if (collectionsAttempted) {
                     runCatching {
-                        LocalPlaylistStore.restoreFromBackup(
-                            previousSpotifyPlaylists,
-                            previousRemoteImports,
-                            merge = false,
+                        LocalPlaylistStore.rollbackFromBackup(
+                            previousPlaylists = previousSpotifyPlaylists,
+                            previousRemoteImports = previousRemoteImports,
+                            previousPlaylistsUnreadable = previousSpotifyPlaylistsUnreadable,
+                            previousRemoteImportsUnreadable = previousRemoteImportsUnreadable,
                         )
                     }.exceptionOrNull()?.let(rollbackFailures::add)
                     runCatching {
-                        OfflinePlaylists.restoreFromBackup(previousDevicePlaylists, merge = false)
+                        OfflinePlaylists.rollbackFromBackup(
+                            previousPlaylists = previousDevicePlaylists,
+                            previousWasUnreadable = previousDevicePlaylistsUnreadable,
+                        )
                     }.exceptionOrNull()?.let(rollbackFailures::add)
                     if (file.version >= 3) {
                         runCatching {
@@ -243,6 +270,14 @@ object Backup {
                     ).also { error -> rollbackFailures.forEach(error::addSuppressed) }
                 }
                 throw failure
+            }
+
+            // The multi-store restore is now complete. Removing these pointer
+            // markers is cleanup only: if it fails, the stores remain safe and
+            // the next launch conservatively asks for recovery again.
+            if (file.version >= 2) {
+                runCatching { LocalPlaylistStore.finalizeBackupRestore() }
+                runCatching { OfflinePlaylists.finalizeBackupRestore() }
             }
 
             val restoredSpotifyPlaylists = if (file.version >= 2) {

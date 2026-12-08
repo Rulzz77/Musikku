@@ -110,7 +110,8 @@ object OfflinePlaylists {
     }
 
     private fun ensureUnreadablePayload(): Boolean {
-        if (hasUnreadableRecoveryReference()) return true
+        val savedKey = prefs.getString(KEY_UNREADABLE_PLAYLISTS, null)
+        if (!savedKey.isNullOrBlank() && prefs.contains(savedKey)) return true
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return false
         return preserveUnreadablePayload(raw)
     }

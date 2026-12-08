@@ -80,6 +80,9 @@ object Backup {
             backupStoreSafetyMessage(BackupStoreAction.EXPORT, unreadableStores)?.let { error(it) }
 
             val buckets = ListeningStats.exportAll()
+            check(!ListeningStats.hasUnreadableData()) {
+                "Cannot export a complete backup because listening history contains unreadable months. Restore them with a Replace backup first."
+            }
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
             val playlistFolders = PlaylistFolders.folders.value.map { it.toBackupFolder() }
@@ -145,6 +148,9 @@ object Backup {
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
             val manualSpotifyMatches = file.manualSpotifyMatches.map { it.toCachedManualMatch() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
+            // Export the existing months first so unreadable files are discovered
+            // before Merge decides whether the local history can be combined.
+            val previousListening = ListeningStats.exportAll()
             // Merge must never turn an unreadable collection into an apparently
             // valid but incomplete collection. Only stores present in this backup
             // schema are part of the operation; Replace is the explicit recovery path.
@@ -156,6 +162,7 @@ object Backup {
                     if (file.version >= 3 && PlaylistFolders.isReadOnly.value) add("playlist folders")
                     if (file.version >= 4 && SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
                     if (file.version >= 6 && SpotifyImporter.hasUnreadableManualMatches()) add("Spotify manual corrections")
+                    if (ListeningStats.hasUnreadableData()) add("listening history")
                 }
                 backupStoreSafetyMessage(BackupStoreAction.MERGE, unreadableStores)?.let { error(it) }
             }
@@ -164,7 +171,6 @@ object Backup {
             // parsing and validation has already completed in readBackup().
             // Keep the cross-store commit ordered and roll all stores back if
             // any later persistence step fails.
-            val previousListening = ListeningStats.exportAll()
             val previousSettings = AppSettings.exportPrefs()
             // These passwords are intentionally absent from backup files. Keep
             // an in-memory rollback copy because importing a different remote

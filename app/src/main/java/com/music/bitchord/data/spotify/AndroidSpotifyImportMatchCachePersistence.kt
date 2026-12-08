@@ -80,6 +80,8 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
         recoverySnapshotPreserved = preferences.preserveCorruptSnapshot(KEY_CACHE, raw)
     }
 
+    override fun isReadable(): Boolean = !persistenceBlocked
+
     override fun save(entries: List<SpotifyImportCachedMatch>) {
         if (persistenceBlocked) return
         runCatching {

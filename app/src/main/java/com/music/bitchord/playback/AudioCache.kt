@@ -294,7 +294,13 @@ object AudioCache {
     }
 
     /** Drops everything on disk. The listener asked; no grace period. */
-    fun clear(onComplete: (CacheClearResult) -> Unit = {}) {
+    /** Keeps the original callback contract for existing call sites. */
+    fun clear(onComplete: () -> Unit = {}) {
+        clearWithResult { onComplete() }
+    }
+
+    /** Clears every removable entry and returns an accurate per-entry outcome. */
+    fun clearWithResult(onComplete: (CacheClearResult) -> Unit) {
         cancel()
         // The bookkeeping describes bytes that are about to stop existing: a
         // one-round-per-track claim over an entry that just got deleted starts

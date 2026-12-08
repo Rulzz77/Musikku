@@ -1481,6 +1481,7 @@
     <string name="clear_canvas_cache">Bersihkan cache Canvas</string>
     <string name="clear_canvas_cache_subtitle">Hapus klip berulang yang tersimpan di cache. MusikKu akan mengunduhnya lagi saat diperlukan.</string>
     <string name="canvas_cache_cleared">Cache Canvas berhasil dibersihkan</string>
+    <string name="storage_cleanup_partial">Sebagian file cache masih digunakan atau gagal dihapus. Coba lagi saat file tersebut tidak lagi digunakan.</string>
     <string name="playlist_folders_title">Folder playlist</string>
     <string name="create_playlist_folder">Folder baru</string>
     <string name="edit_playlist_folder">Atur folder</string>

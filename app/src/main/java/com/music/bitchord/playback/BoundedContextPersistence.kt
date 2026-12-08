@@ -42,6 +42,7 @@ object BoundedContextPersistence {
 
     private lateinit var prefs: SharedPreferences
     @Volatile private var persistenceBlocked = false
+    @Volatile private var recoveryChecked = false
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -52,6 +53,7 @@ object BoundedContextPersistence {
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         persistenceBlocked = false
+        recoveryChecked = false
     }
 
     /** Test-only dependency injection; production uses [init]. */
@@ -59,6 +61,7 @@ object BoundedContextPersistence {
     internal fun initForTesting(testPrefs: SharedPreferences) {
         prefs = testPrefs
         persistenceBlocked = false
+        recoveryChecked = false
         writer = Executor { it.run() }
     }
 
@@ -78,6 +81,7 @@ object BoundedContextPersistence {
     private var generation = 0L
 
     fun save(state: State) {
+        ensureRecoveryChecked()
         synchronized(this) {
             if (persistenceBlocked) return
             val queued = pending != null
@@ -101,6 +105,7 @@ object BoundedContextPersistence {
     }
 
     fun saveImmediately(state: State) {
+        ensureRecoveryChecked()
         synchronized(this) {
             if (persistenceBlocked) return
             generation += 1
@@ -133,9 +138,14 @@ object BoundedContextPersistence {
             .apply()
     }
 
+    private fun ensureRecoveryChecked() {
+        if (!recoveryChecked) load()
+    }
+
     /** Malformed snapshots are preserved before a later queue save may replace them. */
     @Synchronized
     fun load(): State? {
+        recoveryChecked = true
         val raw = try {
             prefs.getString(KEY_STATE, null)
         } catch (_: Exception) {
@@ -160,6 +170,7 @@ object BoundedContextPersistence {
         generation += 1
         pending = null
         persistenceBlocked = false
+        recoveryChecked = true
         prefs.edit().clear().apply()
     }
 
@@ -168,6 +179,7 @@ object BoundedContextPersistence {
         generation += 1
         pending = null
         persistenceBlocked = false
+        recoveryChecked = true
         prefs.edit().clear().commit()
     }
 

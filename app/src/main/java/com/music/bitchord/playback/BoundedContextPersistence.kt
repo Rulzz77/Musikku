@@ -6,6 +6,7 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.preserveCorruptSnapshot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -40,6 +41,7 @@ object BoundedContextPersistence {
     )
 
     private lateinit var prefs: SharedPreferences
+    @Volatile private var persistenceBlocked = false
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -49,12 +51,14 @@ object BoundedContextPersistence {
     @Synchronized
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        persistenceBlocked = false
     }
 
     /** Test-only dependency injection; production uses [init]. */
     @Synchronized
     internal fun initForTesting(testPrefs: SharedPreferences) {
         prefs = testPrefs
+        persistenceBlocked = false
         writer = Executor { it.run() }
     }
 
@@ -75,6 +79,7 @@ object BoundedContextPersistence {
 
     fun save(state: State) {
         synchronized(this) {
+            if (persistenceBlocked) return
             val queued = pending != null
             pending = state
             if (queued) return
@@ -90,13 +95,14 @@ object BoundedContextPersistence {
         }
         val encoded = encode(state) ?: return
         synchronized(this) {
-            if (startedAt != generation) return
+            if (startedAt != generation || persistenceBlocked) return
             write(state, encoded).apply()
         }
     }
 
     fun saveImmediately(state: State) {
         synchronized(this) {
+            if (persistenceBlocked) return
             generation += 1
             pending = null
         }
@@ -120,18 +126,27 @@ object BoundedContextPersistence {
      */
     @Synchronized
     fun savePlaybackState(currentEntryId: String?, positionMs: Long) {
-        if (currentEntryId.isNullOrBlank() || !prefs.contains(KEY_STATE)) return
+        if (persistenceBlocked || currentEntryId.isNullOrBlank() || !prefs.contains(KEY_STATE)) return
         if (runCatching { prefs.getString(KEY_CURRENT_ENTRY_ID, null) }.getOrNull() != currentEntryId) return
         prefs.edit()
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
             .apply()
     }
 
-    /** A malformed snapshot is treated as absent by design. */
+    /** Malformed snapshots are preserved before a later queue save may replace them. */
     @Synchronized
     fun load(): State? {
-        val raw = runCatching { prefs.getString(KEY_STATE, null) }.getOrNull() ?: return null
-        val state = decode(raw) ?: return null
+        val raw = try {
+            prefs.getString(KEY_STATE, null)
+        } catch (_: Exception) {
+            persistenceBlocked = true
+            return null
+        } ?: return null
+        val state = decode(raw) ?: run {
+            persistenceBlocked = !prefs.preserveCorruptSnapshot(KEY_STATE, raw)
+            return null
+        }
+        persistenceBlocked = false
         val currentEntryId = state.entries[state.currentIndex].song.queueEntryId
         val scalarEntryId = runCatching { prefs.getString(KEY_CURRENT_ENTRY_ID, null) }.getOrNull()
         if (currentEntryId != scalarEntryId) return state
@@ -144,6 +159,7 @@ object BoundedContextPersistence {
     fun clear() {
         generation += 1
         pending = null
+        persistenceBlocked = false
         prefs.edit().clear().apply()
     }
 
@@ -151,6 +167,7 @@ object BoundedContextPersistence {
     fun clearImmediately() {
         generation += 1
         pending = null
+        persistenceBlocked = false
         prefs.edit().clear().commit()
     }
 

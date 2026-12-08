@@ -126,6 +126,33 @@ class SpotifyImportMatchCacheTest {
     }
 
     @Test
+    fun manualMatchesAreNotEvictedByLaterAutomaticImports() {
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        val manual = song("yt-manual")
+
+        cache.put("spotify-manual", manual, manual = true)
+        cache.put("spotify-auto-one", song("yt-auto-one"))
+        cache.put("spotify-auto-two", song("yt-auto-two"))
+
+        assertEquals(manual, cache.get("spotify-manual"))
+        assertNull(cache.get("spotify-auto-one"))
+        assertEquals("yt-auto-two", cache.get("spotify-auto-two")?.videoId)
+        assertEquals(2, cache.size())
+        assertEquals("yt-manual", cache.manualMatchesSnapshot().single().song.videoId)
+    }
+
+    @Test
+    fun manualMatchesMayExceedAutomaticCacheCapacityWithoutBeingDiscarded() {
+        val cache = SpotifyImportMatchCache(maxEntries = 2)
+        cache.put("spotify-manual-one", song("yt-one"), manual = true)
+        cache.put("spotify-manual-two", song("yt-two"), manual = true)
+        cache.put("spotify-manual-three", song("yt-three"), manual = true)
+
+        assertEquals(3, cache.size())
+        assertEquals(3, cache.manualMatchesSnapshot().size)
+    }
+
+    @Test
     fun restoresConfirmedMatchesAndLanguageKeysAfterProcessRestart() {
         val storage = MemoryPersistence()
         val beforeRestart = SpotifyImportMatchCache()

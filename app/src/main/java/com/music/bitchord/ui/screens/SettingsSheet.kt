@@ -1752,13 +1752,19 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.clear_canvas_cache_subtitle),
                     onClick = {
                         backupScope.launch {
-                            CanvasCache.clear()
+                            val result = CanvasCache.clear()
                             storageRefreshSignal++
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.canvas_cache_cleared),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            val message = if (result.isComplete) {
+                                context.getString(R.string.canvas_cache_cleared)
+                            } else {
+                                context.getString(
+                                    R.string.cache_cleanup_partial,
+                                    result.removedEntries,
+                                    result.totalEntries,
+                                    result.failedEntries,
+                                )
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
                     },
                 )
@@ -2173,9 +2179,19 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearSongCache = false
-                    AudioCache.clear {
+                    AudioCache.clear { result ->
                         storageRefreshSignal++
-                        Toast.makeText(context, context.getString(R.string.song_cache_cleared), Toast.LENGTH_SHORT).show()
+                        val message = if (result.isComplete) {
+                            context.getString(R.string.song_cache_cleared)
+                        } else {
+                            context.getString(
+                                R.string.cache_cleanup_partial,
+                                result.removedEntries,
+                                result.totalEntries,
+                                result.failedEntries,
+                            )
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     }
                 }) {
                     Text(stringResource(R.string.clear))

@@ -20,15 +20,19 @@ object LastPlayed {
 
     private lateinit var prefs: SharedPreferences
     @Volatile private var persistenceBlocked = false
+    @Volatile private var recoveryChecked = false
     private val json = Json { ignoreUnknownKeys = true }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        persistenceBlocked = false
+        recoveryChecked = false
     }
 
     internal fun initForTesting(testPrefs: SharedPreferences) {
         prefs = testPrefs
         persistenceBlocked = false
+        recoveryChecked = false
     }
 
     internal fun window(size: Int, index: Int): IntRange {
@@ -40,6 +44,7 @@ object LastPlayed {
 
     /** Persist at most 25 previous entries, the current one, and 50 upcoming entries. */
     fun saveQueue(songs: List<Song>, index: Int) {
+        ensureRecoveryChecked()
         if (persistenceBlocked) return
         if (songs.isEmpty()) {
             clear()
@@ -65,6 +70,7 @@ object LastPlayed {
      * that boundary would be worse than the small cost of a synchronous write.
      */
     fun saveQueueImmediately(songs: List<Song>, index: Int, positionMs: Long) {
+        ensureRecoveryChecked()
         if (persistenceBlocked) return
         if (songs.isEmpty()) {
             clearImmediately()
@@ -95,6 +101,7 @@ object LastPlayed {
     }
 
     fun load(): Snapshot? {
+        recoveryChecked = true
         val raw = try {
             prefs.getString(KEY_QUEUE, null)
         } catch (_: Exception) {
@@ -128,6 +135,10 @@ object LastPlayed {
         )
     }
 
+    private fun ensureRecoveryChecked() {
+        if (!recoveryChecked) load()
+    }
+
     private fun preserveUnreadableQueue(raw: String) {
         persistenceBlocked = !prefs.preserveCorruptSnapshot(KEY_QUEUE, raw)
     }
@@ -135,12 +146,14 @@ object LastPlayed {
     /** An explicit queue clear is allowed to discard the active snapshot. */
     fun clear() {
         persistenceBlocked = false
+        recoveryChecked = true
         prefs.edit().clear().apply()
     }
 
     /** Remove a stale queue before another one is installed. */
     fun clearImmediately() {
         persistenceBlocked = false
+        recoveryChecked = true
         prefs.edit().clear().commit()
     }
 

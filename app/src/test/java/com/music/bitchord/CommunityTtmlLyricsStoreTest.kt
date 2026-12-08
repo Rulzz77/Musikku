@@ -38,6 +38,7 @@ class CommunityTtmlLyricsStoreTest {
 
         val lines = CommunityTtmlLyricsStore.read(root, "video-id-1")
         assertNotNull(lines)
+        assertEquals(validTtml, CommunityTtmlLyricsStore.readRaw(root, "video-id-1"))
         val sung = lines!!.filter { it.text.isNotBlank() }.single()
         assertEquals("community lyrics", sung.text)
         assertTrue(sung.isWordSynced)

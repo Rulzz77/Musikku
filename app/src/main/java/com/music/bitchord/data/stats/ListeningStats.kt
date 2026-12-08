@@ -600,6 +600,9 @@ object ListeningStats {
 
     // ── Backup ──────────────────────────────────────────────────────────────
 
+    /** True after an export/scan finds one or more months whose bytes could not be decoded. */
+    fun hasUnreadableData(): Boolean = unreadableMonths.isNotEmpty()
+
     /** Every bucket, for [Backup]. */
     suspend fun exportAll(): List<StoredBucket> {
         if (!ready) return emptyList()

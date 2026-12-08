@@ -164,11 +164,14 @@ class SpotifyImportMatchCacheTest {
         val cache = SpotifyImportMatchCache(maxEntries = 2)
         cache.attachPersistence(persistence)
 
-        cache.restoreManualMatches(
-            listOf(SpotifyImportCachedMatch("spotify-1", song("yt-manual"), manual = true)),
-            merge = false,
-        )
+        val result = runCatching {
+            cache.restoreManualMatches(
+                listOf(SpotifyImportCachedMatch("spotify-1", song("yt-manual"), manual = true)),
+                merge = false,
+            )
+        }
 
+        assertTrue(result.isFailure)
         assertEquals(1, persistence.replacements)
         assertTrue(persistence.rows.isEmpty())
     }

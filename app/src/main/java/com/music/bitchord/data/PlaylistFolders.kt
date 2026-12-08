@@ -117,7 +117,11 @@ object PlaylistFolders {
      * and combines memberships; replace uses only the incoming folder list.
      */
     fun restoreFromBackup(incoming: List<PlaylistFolder>, merge: Boolean): Int {
-        checkWritable()
+        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        if (_isReadOnly.value) {
+            require(!merge) { "Unreadable playlist folder data can only be recovered with a Replace restore" }
+            check(ensureUnreadableBackup()) { "Could not preserve the unreadable playlist folder data before recovery" }
+        }
         val normalizedIncoming = normalizePlaylistFolders(incoming)
         synchronized(lock) {
             val next = if (merge) mergePlaylistFolders(_folders.value, normalizedIncoming) else normalizedIncoming
@@ -126,6 +130,7 @@ object PlaylistFolders {
                 "Could not save restored playlist folders"
             }
             _folders.value = next
+            _isReadOnly.value = false
             return next.size
         }
     }
@@ -143,11 +148,41 @@ object PlaylistFolders {
             "Could not save playlist folders"
         }
         _folders.value = normalized
+        _isReadOnly.value = false
+    }
+
+    private fun ensureUnreadableBackup(): Boolean {
+        if (prefs.contains(KEY_UNREADABLE_FOLDERS)) return true
+        val raw = prefs.getString(KEY_FOLDERS, null) ?: return false
+        return prefs.edit().putString(KEY_UNREADABLE_FOLDERS, raw).commit()
+    }
+
+    /** Restores the original unreadable bytes if a multi-store backup transaction rolls back. */
+    fun restoreUnreadableBackup() {
+        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        val raw = prefs.getString(KEY_UNREADABLE_FOLDERS, null)
+            ?: error("No preserved playlist folder data is available")
+        check(prefs.edit().putString(KEY_FOLDERS, raw).commit()) {
+            "Could not roll back the unreadable playlist folder data"
+        }
+        _folders.value = emptyList()
+        _isReadOnly.value = true
+    }
+
+    /** Drops the quarantine copy only after the full Backup & Restore transaction commits. */
+    fun finishRecovery() {
+        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        if (!_isReadOnly.value) {
+            check(prefs.edit().remove(KEY_UNREADABLE_FOLDERS).commit()) {
+                "Could not clear the recovered playlist folder backup"
+            }
+        }
     }
 
     private fun load(): List<PlaylistFolder> {
+        val raw = prefs.getString(KEY_FOLDERS, null)
         val result = decodeJsonStore(
-            raw = prefs.getString(KEY_FOLDERS, null),
+            raw = raw,
             emptyValue = emptyList(),
         ) { raw ->
             val array = JSONArray(raw)
@@ -184,6 +219,10 @@ object PlaylistFolders {
                     prefs.edit().putString(KEY_UNREADABLE_FOLDERS, raw).commit()
                 }
             }
+        } else if (raw != null && prefs.contains(KEY_UNREADABLE_FOLDERS)) {
+            // A valid primary value means a previous replacement completed before
+            // the process died; its old quarantine copy is now stale.
+            prefs.edit().remove(KEY_UNREADABLE_FOLDERS).commit()
         }
         return result.value
     }

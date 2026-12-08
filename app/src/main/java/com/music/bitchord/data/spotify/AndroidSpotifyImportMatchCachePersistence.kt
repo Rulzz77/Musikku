@@ -10,9 +10,10 @@ import org.json.JSONObject
 /**
  * Device-local storage for confirmed Spotify-to-YouTube Music match decisions.
  *
- * This is intentionally a cache, not an account sync format: it contains no
- * Spotify/Google credentials and is not part of the portable Backup & Restore
- * payload. A cache miss still goes through the normal strict matcher.
+ * This is device-local cache storage, not an account sync format. Entries
+ * contain no Spotify/Google credentials. Explicit listener-selected rows carry
+ * a provenance flag so Backup & Restore can export only those decisions;
+ * automatic guesses remain disposable cache data.
  */
 class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImportMatchCachePersistence {
     private val preferences: SharedPreferences = context.applicationContext.getSharedPreferences(
@@ -24,7 +25,8 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
         val raw = runCatching { preferences.getString(KEY_CACHE, null) }.getOrNull()
             ?: return emptyList()
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
-        if (root.optInt(KEY_VERSION, -1) != SCHEMA_VERSION) return emptyList()
+        val version = root.optInt(KEY_VERSION, -1)
+        if (version !in MIN_SCHEMA_VERSION..SCHEMA_VERSION) return emptyList()
         val array = root.optJSONArray(KEY_ENTRIES) ?: return emptyList()
 
         val firstIndex = (array.length() - MAX_ENTRIES).coerceAtLeast(0)
@@ -35,7 +37,15 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
                     .takeIf { it.isNotBlank() && it.length <= MAX_CACHE_KEY_LENGTH }
                     ?: continue
                 val song = item.optJSONObject("song")?.toCachedSong() ?: continue
-                add(SpotifyImportCachedMatch(cacheKey = key, song = song))
+                add(
+                    SpotifyImportCachedMatch(
+                        cacheKey = key,
+                        song = song,
+                        // Schema v1 did not record provenance; do not silently
+                        // promote old automatic guesses to portable manual choices.
+                        manual = version >= 2 && item.optBoolean("manual", false),
+                    ),
+                )
             }
         }
     }
@@ -51,7 +61,8 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
                 array.put(
                     JSONObject()
                         .put("key", entry.cacheKey)
-                        .put("song", entry.song.toCacheJson()),
+                        .put("song", entry.song.toCacheJson())
+                        .put("manual", entry.manual),
                 )
             }
             val root = JSONObject()
@@ -140,7 +151,8 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
         const val KEY_CACHE = "confirmed_matches_json"
         const val KEY_VERSION = "schema_version"
         const val KEY_ENTRIES = "entries"
-        const val SCHEMA_VERSION = 1
+        const val MIN_SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val MAX_ENTRIES = 512
         const val MAX_CACHE_KEY_LENGTH = 128
         const val MAX_VIDEO_ID_LENGTH = 256

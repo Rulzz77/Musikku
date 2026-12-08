@@ -2234,6 +2234,7 @@ fun SettingsScreen(
                         appendLine(context.getString(R.string.backup_preview_remote, preview.remotePlaylistMappings))
                         appendLine(context.getString(R.string.backup_preview_folders, preview.playlistFolders))
                         appendLine(context.getString(R.string.backup_preview_smart_playlists, preview.smartPlaylistRules))
+                         appendLine(context.getString(R.string.backup_preview_spotify_corrections, preview.manualSpotifyMatches))
                         appendLine()
                         append(
                             context.getString(

@@ -1371,6 +1371,10 @@
     <string name="playlist_folder_no_playlists">No playlists are available yet.</string>
     <string name="playlist_folder_delete_notice">Deleting this folder won\'t delete any playlists or songs.</string>
     <string name="playlist_folder_count">%1$d playlists</string>
+    <string name="playlist_folder_storage_read_only">Playlist folder data could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
+    <string name="playlist_folder_unavailable_count">%1$d unavailable playlist references</string>
+    <string name="playlist_folder_missing_playlist">Playlist is no longer available</string>
+    <string name="smart_playlist_storage_read_only">Smart Playlist rules could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
     <string name="smart_playlists_title">Smart playlists</string>
     <string name="smart_playlist_hint">Dynamic mixes that follow your listening.</string>
     <string name="smart_playlist_create">Create smart playlist</string>

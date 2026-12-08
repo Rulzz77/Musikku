@@ -98,7 +98,6 @@ internal class SpotifyImportMatchCache(
                 manualKeys.clear()
             }
             incoming.filter { it.manual && it.cacheKey.isNotBlank() && it.song.videoId.isNotBlank() }
-                .takeLast(maxEntries)
                 .forEach { item ->
                     if (merge && item.cacheKey in manualKeys) return@forEach
                     entries[item.cacheKey] = item.song

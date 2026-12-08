@@ -59,6 +59,7 @@ object OfflinePlaylists {
     private const val KEY_PLAYLISTS = "playlists_json"
 
     private lateinit var prefs: SharedPreferences
+    private var persistenceBlocked = false
     private val lock = Any()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -215,6 +216,7 @@ object OfflinePlaylists {
             val next = if (merge) mergeOfflinePlaylists(_playlists.value, normalized) else normalized
             val committed = prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(next)).commit()
             check(committed) { "Could not save restored device playlists" }
+            persistenceBlocked = false
             publish(next)
             next.size
         }
@@ -323,10 +325,15 @@ object OfflinePlaylists {
                     coverUrl = obj.optString("coverUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
                 )
             }
-        }.getOrElse {
-            DebugLog.w("BitChord", "Offline playlists unreadable: ${it.message}")
-            emptyList()
-        }
+        }.onFailure { failure ->
+            val preserved = prefs.preserveCorruptSnapshot(KEY_PLAYLISTS, raw)
+            persistenceBlocked = !preserved
+            DebugLog.w(
+                "BitChord",
+                if (preserved) "Preserved unreadable offline playlists before recovery"
+                else "Could not preserve unreadable offline playlists; writes are blocked: ${failure.message}",
+            )
+        }.getOrElse { emptyList() }
     }
 
     private fun encodePlaylists(list: List<OfflinePlaylist>): String {
@@ -351,7 +358,7 @@ object OfflinePlaylists {
             // A newer StateFlow value may have arrived while this conflated
             // collector was waiting for IO. Never let an older snapshot land
             // after a restore or a more recent playlist edit.
-            if (list !== _playlists.value) return@synchronized
+            if (list !== _playlists.value || persistenceBlocked) return@synchronized
             runCatching {
                 prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(list)).apply()
             }.onFailure { DebugLog.w("BitChord", "Offline playlists not saved: ${it.message}") }

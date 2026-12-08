@@ -121,6 +121,8 @@ object PlaylistFolders {
         if (_isReadOnly.value) {
             require(!merge) { "Unreadable playlist folder data can only be recovered with a Replace restore" }
             check(ensureUnreadableBackup()) { "Could not preserve the unreadable playlist folder data before recovery" }
+        } else {
+            checkWritable()
         }
         val normalizedIncoming = normalizePlaylistFolders(incoming)
         synchronized(lock) {
@@ -139,6 +141,11 @@ object PlaylistFolders {
         check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
         check(!_isReadOnly.value) {
             "Playlist folder data could not be read. The original data was preserved; editing is disabled."
+        }
+        if (prefs.contains(KEY_UNREADABLE_FOLDERS)) {
+            check(prefs.edit().remove(KEY_UNREADABLE_FOLDERS).commit()) {
+                "Could not clear the previous playlist folder recovery copy before editing"
+            }
         }
     }
 
@@ -167,16 +174,6 @@ object PlaylistFolders {
         }
         _folders.value = emptyList()
         _isReadOnly.value = true
-    }
-
-    /** Drops the quarantine copy only after the full Backup & Restore transaction commits. */
-    fun finishRecovery() {
-        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
-        if (!_isReadOnly.value) {
-            check(prefs.edit().remove(KEY_UNREADABLE_FOLDERS).commit()) {
-                "Could not clear the recovered playlist folder backup"
-            }
-        }
     }
 
     private fun load(): List<PlaylistFolder> {
@@ -219,10 +216,6 @@ object PlaylistFolders {
                     prefs.edit().putString(KEY_UNREADABLE_FOLDERS, raw).commit()
                 }
             }
-        } else if (raw != null && prefs.contains(KEY_UNREADABLE_FOLDERS)) {
-            // A valid primary value means a previous replacement completed before
-            // the process died; its old quarantine copy is now stale.
-            prefs.edit().remove(KEY_UNREADABLE_FOLDERS).commit()
         }
         return result.value
     }

@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.SystemClock
 import com.music.bitchord.R
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.storage.StorageCleanupResult
+import com.music.bitchord.data.storage.clearStorageResources
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -291,8 +293,23 @@ object AudioCache {
             .onFailure { legacy.deleteRecursively() }
     }
 
-    /** Drops everything on disk. The listener asked; no grace period. */
+    /** Keeps the original callback API while exposing whether every entry was removed. */
     fun clear(onComplete: () -> Unit = {}) {
+        clearWithResult { onComplete() }
+    }
+
+    /**
+     * Clears cached audio without interrupting the active player.
+     *
+     * Media3 refuses to remove an entry while playback holds its cache lock.
+     * Those entries are left intact and included in [StorageCleanupResult.failed]
+     * so Settings never reports a full cleanup when bytes remain in use.
+     */
+    fun clearWithResult(onComplete: (StorageCleanupResult) -> Unit = {}) {
+        if (!::cache.isInitialized) {
+            onComplete(StorageCleanupResult(attempted = 0, removed = 0, failed = 0))
+            return
+        }
         cancel()
         // The bookkeeping describes bytes that are about to stop existing: a
         // one-round-per-track claim over an entry that just got deleted starts
@@ -306,9 +323,14 @@ object AudioCache {
         analysisHeadWant.clear()
         renditionKeys.clear()
         scope.launch {
-            cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
+            val result = runCatching {
+                clearStorageResources(cache.keys.toList()) { key -> cache.removeResource(key) }
+            }.getOrElse { error ->
+                TrackLog.d(TAG, "could not enumerate song cache entries for cleanup: ${error.message}")
+                StorageCleanupResult(attempted = 1, removed = 0, failed = 1)
+            }
             _contentsChanged.value++
-            withContext(Dispatchers.Main) { onComplete() }
+            withContext(Dispatchers.Main) { onComplete(result) }
         }
     }
 

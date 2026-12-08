@@ -96,12 +96,13 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
-      # A successful DEX build is not enough: ART must actually load the player,
-      # mini-player and Settings classes. Run the smoke tests on a real emulator.
+      # The emulator image repository currently provides API 36; API 37 is
+      # used for compilation, but is not yet installable as an emulator image
+      # on this runner. API 36 exercises the app's runtime class verification.
       - name: Verify critical UI classes on Android Runtime
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 37
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_6

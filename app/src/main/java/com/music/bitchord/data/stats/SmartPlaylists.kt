@@ -360,6 +360,42 @@ internal fun applySmartPlaylistRule(
     return sorted.take(MAX_SMART_PLAYLIST_TRACKS)
 }
 
+/**
+ * The next instant at which a time-based Smart Playlist can change membership.
+ * Forgotten tracks enter at 30 days; a last-played window expires just after
+ * its inclusive boundary. Null means the current inputs have no future deadline.
+ */
+internal fun nextSmartPlaylistRefreshAt(
+    tracks: List<RankedSong>,
+    rules: List<SmartPlaylistRule>,
+    nowMs: Long,
+): Long? {
+    val windows = rules.mapNotNull { it.lastPlayedWithinDays }.distinct()
+    var next: Long? = null
+
+    fun consider(deadline: Long) {
+        if (deadline > nowMs && (next == null || deadline < next!!)) {
+            next = deadline
+        }
+    }
+
+    tracks.forEach { track ->
+        val lastPlayed = track.lastPlayedAt
+        if (lastPlayed <= 0L) return@forEach
+
+        if (lastPlayed <= Long.MAX_VALUE - FORGOTTEN_AFTER_MS) {
+            consider(lastPlayed + FORGOTTEN_AFTER_MS)
+        }
+        windows.forEach { days ->
+            val windowMs = days.toLong() * MILLIS_PER_DAY
+            if (lastPlayed <= Long.MAX_VALUE - windowMs - 1L) {
+                consider(lastPlayed + windowMs + 1L)
+            }
+        }
+    }
+    return next
+}
+
 /** Parses m:ss, h:mm:ss, or a labelled duration; unknown text is not guessed. */
 internal fun parseSmartPlaylistDurationSeconds(value: String?): Int? {
     val raw = value?.trim()?.takeIf(String::isNotEmpty) ?: return null

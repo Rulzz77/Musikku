@@ -200,6 +200,22 @@ class PartyPersonalQueueStashTest {
     }
 
     @Test
+    fun testFirstPartyStashSavePreservesCorruptSnapshotBeforeReplacingIt() {
+        val damaged = """{"tracks":"""
+        fakePrefs.edit().putString("stashed_queue", damaged).commit()
+
+        PartyPersonalQueueStash.stash(
+            songs = listOf(Song(videoId = "fresh-personal", title = "Fresh", artist = "Artist", thumbnailUrl = null)),
+            index = 0,
+            positionMs = 5_000L,
+            wasPlaying = false,
+        )
+
+        assertEquals(damaged, fakePrefs.getString("stashed_queue.recovery.1", null))
+        assertEquals("fresh-personal", PartyPersonalQueueStash.load()?.songs?.single()?.videoId)
+    }
+
+    @Test
     fun testCorruptPartyStashIsPreservedAndNotReplacedWhenRecoveryIsFull() {
         val damaged = """{"tracks":"""
         fakePrefs.edit()

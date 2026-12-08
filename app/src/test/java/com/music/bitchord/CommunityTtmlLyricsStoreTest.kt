@@ -70,7 +70,7 @@ class CommunityTtmlLyricsStoreTest {
 
 
     @Test
-    fun \`shared cache never replaces or removes the users local TTML\`() {
+    fun sharedCacheNeverReplacesOrRemovesUsersLocalTtml() {
         val root = tempDirectory("community-ttml-shared-cache")
         assertTrue(CommunityTtmlLyricsStore.save(root, "video-id-shared", validTtml))
 

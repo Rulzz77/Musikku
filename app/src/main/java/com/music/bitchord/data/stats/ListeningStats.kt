@@ -16,11 +16,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What this device has listened to, kept on this device.
@@ -91,6 +93,12 @@ object ListeningStats {
     private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeLock = Mutex()
 
+    /** Months whose on-disk JSON could not be decoded. */
+    private val unreadableMonths = ConcurrentHashMap.newKeySet<String>()
+
+    /** Months that must not be replaced because recovery-copy creation failed. */
+    private val writeBlockedMonths = ConcurrentHashMap.newKeySet<String>()
+
     /**
      * Bumped by every completed write and every import, so [summary] can tell
      * whether the answer it already has is still the answer.
@@ -119,6 +127,8 @@ object ListeningStats {
 
     fun init(context: Context) {
         directory = File(context.filesDir, DIRECTORY)
+        unreadableMonths.clear()
+        writeBlockedMonths.clear()
         recoverInterruptedImport()
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
@@ -336,7 +346,7 @@ object ListeningStats {
         snapshot: StoredBucket,
         generation: Long,
     ) = writeLock.withLock {
-        if (generation != writeGeneration) return@withLock
+        if (generation != writeGeneration || key in writeBlockedMonths) return@withLock
         val temporary = File(directory, "$key.json.tmp")
         runCatching {
             directory.mkdirs()
@@ -345,6 +355,8 @@ object ListeningStats {
             // Os.rename atomically replaces the target on the same filesystem;
             // a failed write leaves the previous valid month untouched.
             Os.rename(temporary.absolutePath, file.absolutePath)
+            unreadableMonths.remove(key)
+            writeBlockedMonths.remove(key)
             version++
             _revision.value = version
         }.onFailure {
@@ -509,10 +521,22 @@ object ListeningStats {
     }
 
     private fun read(key: String): StoredBucket? {
+        if (key in unreadableMonths) return null
         val file = File(directory, "$key.json")
         if (!file.exists()) return null
         return runCatching { json.decodeFromString(StoredBucket.serializer(), file.readText()) }
-            .onFailure { Log.w(TAG, "Discarding unreadable listening bucket $key", it) }
+            .onFailure { failure ->
+                unreadableMonths.add(key)
+                val recoveryDirectory = File(directory.parentFile, "$DIRECTORY.recovery")
+                val preserved = preserveUnreadableBucket(file, recoveryDirectory)
+                if (!preserved) writeBlockedMonths.add(key)
+                Log.w(
+                    TAG,
+                    if (preserved) "Preserved unreadable listening bucket $key before recovery"
+                    else "Could not preserve unreadable listening bucket $key; writes are blocked",
+                    failure,
+                )
+            }
             .getOrNull()
     }
 
@@ -529,8 +553,10 @@ object ListeningStats {
     private fun prune() {
         val existing = months()
         if (existing.size > KEEP_MONTHS) {
-            existing.take(existing.size - KEEP_MONTHS).forEach {
-                File(directory, "$it.json").delete()
+            existing.take(existing.size - KEEP_MONTHS).forEach { month ->
+                if (month.toString() !in writeBlockedMonths) {
+                    File(directory, "$month.json").delete()
+                }
             }
         }
         val bucket = open ?: return
@@ -634,6 +660,8 @@ object ListeningStats {
                     writeGeneration++
                     open = null
                     dirty = false
+                    unreadableMonths.clear()
+                    writeBlockedMonths.clear()
                     version++
                     _revision.value = version
                     cached = null
@@ -1074,6 +1102,43 @@ object ListeningStats {
      */
     private const val MAX_TRACKS = 600
     private const val MAX_NAMES = 400
+}
+
+/**
+ * Keeps the exact bytes of a bucket that cannot be decoded. The digest makes
+ * repeated reads idempotent while allowing a different damaged revision to be
+ * preserved separately. Writes are staged and renamed so a partial copy is
+ * never mistaken for a recovery snapshot.
+ */
+internal fun preserveUnreadableBucket(source: File, recoveryDirectory: File): Boolean {
+    return runCatching {
+        if (!source.isFile) error("Listening bucket is not a regular file")
+        val bytes = source.readBytes()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and 0xff) }
+        if (!recoveryDirectory.exists()) {
+            check(recoveryDirectory.mkdirs() || recoveryDirectory.isDirectory) {
+                "Could not create listening recovery directory"
+            }
+        }
+        val recovered = File(recoveryDirectory, "${source.name}.$digest.corrupt")
+        if (!recovered.exists()) {
+            val temporary = File(recoveryDirectory, "${recovered.name}.tmp")
+            try {
+                temporary.writeBytes(bytes)
+                check(temporary.renameTo(recovered) || recovered.exists()) {
+                    "Could not commit listening recovery snapshot"
+                }
+            } finally {
+                if (temporary.exists()) temporary.delete()
+            }
+        }
+        check(recovered.readBytes().contentEquals(bytes)) {
+            "Listening recovery snapshot did not match the damaged source"
+        }
+        true
+    }.getOrDefault(false)
 }
 
 /** Daily-level listening for a single track or artist. */

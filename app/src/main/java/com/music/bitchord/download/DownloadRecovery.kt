@@ -24,6 +24,16 @@ internal data class DownloadRecoverySnapshot(
     }
 }
 
+/**
+ * Keep each recovery schema in its own preference slot. A downgraded build can
+ * then persist its own format without touching a snapshot written by a newer
+ * build. The v1 key is unchanged for existing installations.
+ */
+internal fun downloadRecoveryPreferenceKey(schemaVersion: Int): String {
+    require(schemaVersion > 0) { "Download recovery schema versions must be positive" }
+    return "download_recovery_session_v$schemaVersion"
+}
+
 @Serializable
 internal data class DownloadRecoveryItem(
     val videoId: String,

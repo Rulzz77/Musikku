@@ -181,15 +181,12 @@ object PlaylistFolders {
             require(array.length() <= 10_000) { "Too many playlist folders" }
             val decoded = (0 until array.length()).map { index ->
                 val item = array.optJSONObject(index) ?: error("Invalid playlist folder at index $index")
-                val id = item.optString("id").trim().takeIf(String::isNotEmpty)
+                val id = (item.opt("id") as? String)?.trim()?.takeIf(String::isNotEmpty)
                     ?: error("Playlist folder is missing its id")
-                val title = item.optString("title").trim().takeIf(String::isNotEmpty)
+                val title = (item.opt("title") as? String)?.trim()?.takeIf(String::isNotEmpty)
                     ?: error("Playlist folder is missing its title")
-                val playlistIds = if (item.has("playlists")) {
-                    item.optJSONArray("playlists") ?: error("Playlist folder has invalid membership data")
-                } else {
-                    JSONArray()
-                }
+                val playlistIds = item.optJSONArray("playlists")
+                    ?: error("Playlist folder has invalid or missing membership data")
                 val memberships = (0 until playlistIds.length()).map { playlistIndex ->
                     (playlistIds.get(playlistIndex) as? String)?.trim()?.takeIf(String::isNotEmpty)
                         ?: error("Playlist folder has an invalid playlist reference")

@@ -100,7 +100,10 @@ object LocalPlaylistStore {
             }
             list
         }
-        decoded.onSuccess { _playlists.value = it }
+        decoded.onSuccess {
+            playlistPersistenceBlocked = false
+            _playlists.value = it
+        }
             .onFailure { failure ->
                 val preserved = prefs.preserveCorruptSnapshot(KEY_PLAYLISTS, raw)
                 playlistPersistenceBlocked = !preserved
@@ -122,7 +125,10 @@ object LocalPlaylistStore {
                 val ids = root.optJSONArray(key) ?: JSONArray()
                 (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }.toSet()
             }
-        }.onSuccess { remoteSpotifyImports.value = it }
+        }.onSuccess {
+            remoteImportPersistenceBlocked = false
+            remoteSpotifyImports.value = it
+        }
             .onFailure { failure ->
                 val preserved = prefs.preserveCorruptSnapshot(KEY_REMOTE_SPOTIFY_IMPORTS, raw)
                 remoteImportPersistenceBlocked = !preserved

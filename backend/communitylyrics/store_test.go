@@ -91,7 +91,7 @@ func TestRejectsInvalidTrackIDsAndUnsafeOrUntimedDocuments(t *testing.T) {
 		"",
 		"<not-ttml/>",
 		"<tt><body><div><p>untimed words</p></div></body></tt>",
-		strings.Replace(validTTML, "begin=\"1.0\"", "begin=\"not-a-time\"", 1),
+		strings.ReplaceAll(strings.ReplaceAll(validTTML, "begin=\"1.0\"", "begin=\"not-a-time\""), "begin=\"1.5\"", "begin=\"not-a-time\""),
 		"<!DOCTYPE tt [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><tt/>",
 		validTTML + strings.Repeat(" ", MaxTTMLBytes),
 	} {

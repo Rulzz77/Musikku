@@ -119,14 +119,14 @@ object Backup {
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
             // Refuse before changing any other store when a local JSON store is
             // quarantined. Its raw preference remains the only recoverable copy.
-            if (file.version >= 3) {
-                check(!PlaylistFolders.isReadOnly.value) {
-                    "Cannot restore playlist folders while their existing data is unreadable and preserved for recovery"
+            if (file.version >= 3 && PlaylistFolders.isReadOnly.value) {
+                check(!mergePlaylists) {
+                    "Unreadable playlist folder data can only be recovered with a Replace restore, not Merge"
                 }
             }
-            if (file.version >= 4) {
-                check(!SmartPlaylists.isReadOnly.value) {
-                    "Cannot restore Smart Playlist rules while their existing data is unreadable and preserved for recovery"
+            if (file.version >= 4 && SmartPlaylists.isReadOnly.value) {
+                check(!mergePlaylists) {
+                    "Unreadable Smart Playlist data can only be recovered with a Replace restore, not Merge"
                 }
             }
 
@@ -147,6 +147,8 @@ object Backup {
             val previousDevicePlaylists = OfflinePlaylists.playlists.value.toList()
             val previousPlaylistFolders = PlaylistFolders.folders.value.toList()
             val previousSmartPlaylistRules = SmartPlaylists.rules.value.toList()
+            val previousPlaylistFoldersReadOnly = PlaylistFolders.isReadOnly.value
+            val previousSmartPlaylistsReadOnly = SmartPlaylists.isReadOnly.value
 
             var listeningAttempted = false
             var settingsAttempted = false
@@ -179,14 +181,22 @@ object Backup {
                     runCatching {
                         OfflinePlaylists.restoreFromBackup(previousDevicePlaylists, merge = false)
                     }.exceptionOrNull()?.let(rollbackFailures::add)
-                    if (!PlaylistFolders.isReadOnly.value) {
+                    if (file.version >= 3) {
                         runCatching {
-                            PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
+                            if (previousPlaylistFoldersReadOnly) {
+                                PlaylistFolders.restoreUnreadableBackup()
+                            } else {
+                                PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
+                            }
                         }.exceptionOrNull()?.let(rollbackFailures::add)
                     }
-                    if (!SmartPlaylists.isReadOnly.value) {
+                    if (file.version >= 4) {
                         runCatching {
-                            SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
+                            if (previousSmartPlaylistsReadOnly) {
+                                SmartPlaylists.restoreUnreadableBackup()
+                            } else {
+                                SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
+                            }
                         }.exceptionOrNull()?.let(rollbackFailures::add)
                     }
                 }

@@ -3,9 +3,9 @@ package party
 import (
 	"crypto/rand"
 	"crypto/subtle"
-	"io"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"sort"
 	"sync"
 

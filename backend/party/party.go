@@ -842,9 +842,12 @@ func (s *PartyStore) CreateWithLimits(maxParties, maxMembers int) (*Party, error
 	}
 
 	for i := 0; i < 12; i++ {
-		code := codes.NewCode()
+		code, err := codes.NewCode()
+		if err != nil {
+			return nil, NewPartyError(503, "code_generation_failed", "Could not securely generate a party code.")
+		}
 		if _, exists := s.parties[code]; !exists {
-		p := NewPartyWithMaxMembers(code, maxMembers)
+			p := NewPartyWithMaxMembers(code, maxMembers)
 			s.parties[code] = p
 			return p, nil
 		}

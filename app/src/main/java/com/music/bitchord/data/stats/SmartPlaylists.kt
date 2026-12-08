@@ -130,7 +130,11 @@ object SmartPlaylists {
      * rules for matching ids and appends imported rules that are not on device.
      */
     fun restoreFromBackup(incoming: List<SmartPlaylistRule>, merge: Boolean): Int {
-        checkWritable()
+        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        if (_isReadOnly.value) {
+            require(!merge) { "Unreadable Smart Playlist rules can only be recovered with a Replace restore" }
+            check(ensureUnreadableBackup()) { "Could not preserve the unreadable Smart Playlist rules before recovery" }
+        }
         require(incoming.size <= MAX_RULES) { "Backup contains too many Smart Playlists" }
         incoming.forEach { rule ->
             require(rule.id.isNotBlank() && rule.id.length <= 512) {
@@ -198,11 +202,41 @@ object SmartPlaylists {
             "Could not save Smart Playlist rules"
         }
         _rules.value = value
+        _isReadOnly.value = false
+    }
+
+    private fun ensureUnreadableBackup(): Boolean {
+        if (prefs.contains(KEY_UNREADABLE_RULES)) return true
+        val raw = prefs.getString(KEY_RULES, null) ?: return false
+        return prefs.edit().putString(KEY_UNREADABLE_RULES, raw).commit()
+    }
+
+    /** Restores the original unreadable bytes if a multi-store backup transaction rolls back. */
+    fun restoreUnreadableBackup() {
+        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        val raw = prefs.getString(KEY_UNREADABLE_RULES, null)
+            ?: error("No preserved Smart Playlist data is available")
+        check(prefs.edit().putString(KEY_RULES, raw).commit()) {
+            "Could not roll back the unreadable Smart Playlist data"
+        }
+        _rules.value = emptyList()
+        _isReadOnly.value = true
+    }
+
+    /** Drops the quarantine copy only after the full Backup & Restore transaction commits. */
+    fun finishRecovery() {
+        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        if (!_isReadOnly.value) {
+            check(prefs.edit().remove(KEY_UNREADABLE_RULES).commit()) {
+                "Could not clear the recovered Smart Playlist backup"
+            }
+        }
     }
 
     private fun load(): List<SmartPlaylistRule> {
+        val raw = prefs.getString(KEY_RULES, null)
         val result = decodeJsonStore(
-            raw = prefs.getString(KEY_RULES, null),
+            raw = raw,
             emptyValue = emptyList(),
         ) { raw ->
             val array = JSONArray(raw)
@@ -274,6 +308,10 @@ object SmartPlaylists {
                     prefs.edit().putString(KEY_UNREADABLE_RULES, raw).commit()
                 }
             }
+        } else if (raw != null && prefs.contains(KEY_UNREADABLE_RULES)) {
+            // A valid primary value means a previous replacement completed before
+            // the process died; its old quarantine copy is now stale.
+            prefs.edit().remove(KEY_UNREADABLE_RULES).commit()
         }
         return result.value
     }

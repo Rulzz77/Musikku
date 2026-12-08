@@ -402,7 +402,9 @@ internal fun nextSmartPlaylistRefreshAt(
     rules: List<SmartPlaylistRule>,
     nowMs: Long,
 ): Long? {
-    val windows = rules.mapNotNull { it.lastPlayedWithinDays }.distinct()
+    val windowsByMinimumPlays = rules
+        .filter { it.lastPlayedWithinDays != null }
+        .groupBy { it.minimumPlays }
     var next: Long? = null
 
     fun consider(deadline: Long) {
@@ -418,6 +420,12 @@ internal fun nextSmartPlaylistRefreshAt(
         if (lastPlayed <= Long.MAX_VALUE - FORGOTTEN_AFTER_MS) {
             consider(lastPlayed + FORGOTTEN_AFTER_MS)
         }
+        val windows = windowsByMinimumPlays
+            .asSequence()
+            .filter { (minimumPlays, _) -> track.plays >= minimumPlays }
+            .flatMap { (_, matchingRules) -> matchingRules.asSequence() }
+            .mapNotNull { it.lastPlayedWithinDays }
+            .distinct()
         windows.forEach { days ->
             val windowMs = days.toLong() * MILLIS_PER_DAY
             if (lastPlayed <= Long.MAX_VALUE - windowMs - 1L) {

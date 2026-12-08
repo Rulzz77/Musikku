@@ -24,8 +24,9 @@ internal fun findCorruptPreferenceRecoveryKey(
 }
 
 /** Commits an exact copy before a store is allowed to replace malformed data. */
-internal fun SharedPreferences.preserveCorruptSnapshot(storageKey: String, raw: String): Boolean {
-    val key = findCorruptPreferenceRecoveryKey(all, storageKey, raw) ?: return false
-    if (all[key] == raw) return true
-    return runCatching { edit().putString(key, raw).commit() }.getOrDefault(false)
-}
+internal fun SharedPreferences.preserveCorruptSnapshot(storageKey: String, raw: String): Boolean =
+    runCatching {
+        val currentValues = all
+        val key = findCorruptPreferenceRecoveryKey(currentValues, storageKey, raw) ?: return false
+        if (currentValues[key] == raw) true else edit().putString(key, raw).commit()
+    }.getOrDefault(false)

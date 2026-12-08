@@ -134,6 +134,8 @@ object SmartPlaylists {
         if (_isReadOnly.value) {
             require(!merge) { "Unreadable Smart Playlist rules can only be recovered with a Replace restore" }
             check(ensureUnreadableBackup()) { "Could not preserve the unreadable Smart Playlist rules before recovery" }
+        } else {
+            checkWritable()
         }
         require(incoming.size <= MAX_RULES) { "Backup contains too many Smart Playlists" }
         incoming.forEach { rule ->
@@ -175,6 +177,11 @@ object SmartPlaylists {
         check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
         check(!_isReadOnly.value) {
             "Smart Playlist data could not be read. The original data was preserved; editing is disabled."
+        }
+        if (prefs.contains(KEY_UNREADABLE_RULES)) {
+            check(prefs.edit().remove(KEY_UNREADABLE_RULES).commit()) {
+                "Could not clear the previous Smart Playlist recovery copy before editing"
+            }
         }
     }
 
@@ -221,16 +228,6 @@ object SmartPlaylists {
         }
         _rules.value = emptyList()
         _isReadOnly.value = true
-    }
-
-    /** Drops the quarantine copy only after the full Backup & Restore transaction commits. */
-    fun finishRecovery() {
-        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
-        if (!_isReadOnly.value) {
-            check(prefs.edit().remove(KEY_UNREADABLE_RULES).commit()) {
-                "Could not clear the recovered Smart Playlist backup"
-            }
-        }
     }
 
     private fun load(): List<SmartPlaylistRule> {
@@ -308,10 +305,6 @@ object SmartPlaylists {
                     prefs.edit().putString(KEY_UNREADABLE_RULES, raw).commit()
                 }
             }
-        } else if (raw != null && prefs.contains(KEY_UNREADABLE_RULES)) {
-            // A valid primary value means a previous replacement completed before
-            // the process died; its old quarantine copy is now stale.
-            prefs.edit().remove(KEY_UNREADABLE_RULES).commit()
         }
         return result.value
     }

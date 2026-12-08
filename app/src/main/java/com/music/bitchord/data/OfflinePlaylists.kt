@@ -268,12 +268,14 @@ object OfflinePlaylists {
         } else {
             encodePlaylists(previousPlaylists)
         }
-        check(prefs.edit().putString(KEY_PLAYLISTS, raw).commit()) {
-            "Could not roll back device playlist data"
+        synchronized(lock) {
+            check(prefs.edit().putString(KEY_PLAYLISTS, raw).commit()) {
+                "Could not roll back device playlist data"
+            }
+            dataUnreadable = previousWasUnreadable
+            persistenceBlocked = previousWasUnreadable
+            publish(if (previousWasUnreadable) emptyList() else previousPlaylists)
         }
-        dataUnreadable = previousWasUnreadable
-        persistenceBlocked = previousWasUnreadable
-        publish(if (previousWasUnreadable) emptyList() else previousPlaylists)
     }
 
     /** Remove the recovery marker once the full multi-store restore has succeeded. */

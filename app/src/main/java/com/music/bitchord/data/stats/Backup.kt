@@ -133,7 +133,10 @@ object Backup {
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
             // Scan existing months before Merge so unreadable history cannot be
             // silently omitted when importAll replaces the complete history directory.
-            val previousListening = ListeningStats.exportAll()
+            // Decode every month first so unreadable entries are marked, then
+            // capture raw files and in-memory quarantine state for exact rollback.
+            ListeningStats.exportAll()
+            val previousListeningRollback = ListeningStats.snapshotForBackupRollback()
             if (mergePlaylists && ListeningStats.hasUnreadableData()) {
                 error("Cannot merge while local listening history contains unreadable months. Choose Replace after confirming the backup.")
             }
@@ -172,6 +175,7 @@ object Backup {
             val previousPlaylistFolders = PlaylistFolders.folders.value.toList()
             val previousSmartPlaylistRules = SmartPlaylists.rules.value.toList()
             val previousManualSpotifyMatches = SpotifyImporter.manualMatchesSnapshot()
+            val previousManualSpotifyCache = SpotifyImporter.manualMatchesPersistenceSnapshot()
             val previousPlaylistFoldersReadOnly = PlaylistFolders.isReadOnly.value
             val previousSmartPlaylistsReadOnly = SmartPlaylists.isReadOnly.value
 
@@ -180,8 +184,8 @@ object Backup {
             var settingsAttempted = false
             var collectionsAttempted = false
             try {
-                ListeningStats.importAll(file.listening)
                 listeningAttempted = true
+                ListeningStats.importAll(file.listening)
 
                 if (file.version >= 2) {
                     collectionsAttempted = true
@@ -231,12 +235,17 @@ object Backup {
                     }
                 }
                 if (manualSpotifyMatchesAttempted) {
-                    runCatching { SpotifyImporter.restoreManualMatches(previousManualSpotifyMatches, merge = false) }
-                        .exceptionOrNull()?.let(rollbackFailures::add)
+                    runCatching {
+                        SpotifyImporter.restoreManualMatches(previousManualSpotifyMatches, merge = false)
+                        check(SpotifyImporter.restoreManualMatchesPersistenceSnapshot(previousManualSpotifyCache)) {
+                            "Could not restore the exact previous Spotify match cache state"
+                        }
+                    }.exceptionOrNull()?.let(rollbackFailures::add)
                 }
                 if (listeningAttempted) {
-                    runCatching { ListeningStats.importAll(previousListening) }
-                        .exceptionOrNull()?.let(rollbackFailures::add)
+                    runCatching {
+                        ListeningStats.restoreBackupRollbackSnapshot(previousListeningRollback)
+                    }.exceptionOrNull()?.let(rollbackFailures::add)
                 }
                 if (settingsAttempted) {
                     val settingsRollback = runCatching { AppSettings.importPrefs(previousSettings) }

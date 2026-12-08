@@ -156,6 +156,24 @@ internal class SpotifyImportMatchCache(
     internal fun size(): Int = synchronized(entries) { entries.size }
 
     /**
+     * Keep every listener-confirmed choice and only the newest automatic
+     * guesses that fit the remaining cache budget.
+     */
+    private fun retainManualAndRecentAutomatic(
+        candidates: List<SpotifyImportCachedMatch>,
+        capacity: Int,
+    ): List<SpotifyImportCachedMatch> {
+        val manualCount = candidates.count { it.manual }
+        val automaticCount = candidates.size - manualCount
+        val automaticCapacity = (capacity - manualCount).coerceAtLeast(0)
+        val automaticToSkip = (automaticCount - automaticCapacity).coerceAtLeast(0)
+        var automaticIndex = 0
+        return candidates.filter { entry ->
+            if (entry.manual) true else automaticIndex++ >= automaticToSkip
+        }
+    }
+
+    /**
      * Automatic guesses are disposable; a listener's explicit replacement is
      * not. Evict the oldest automatic row first and keep manual rows even when
      * they temporarily take the cache above its nominal capacity.

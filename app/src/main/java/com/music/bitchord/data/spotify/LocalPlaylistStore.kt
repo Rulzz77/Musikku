@@ -2,6 +2,8 @@ package com.music.bitchord.data.spotify
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import com.music.bitchord.data.preserveCorruptSnapshot
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +27,11 @@ object LocalPlaylistStore {
     private const val PREF_NAME = "bitchord_local_playlists"
     private const val KEY_PLAYLISTS = "playlists_json"
     private const val KEY_REMOTE_SPOTIFY_IMPORTS = "remote_spotify_imports_json"
+    private const val TAG = "LocalPlaylistStore"
 
     private lateinit var prefs: SharedPreferences
+    private var playlistPersistenceBlocked = false
+    private var remoteImportPersistenceBlocked = false
 
     private val _playlists = MutableStateFlow<List<LocalPlaylist>>(emptyList())
     val playlists = _playlists.asStateFlow()
@@ -42,7 +47,7 @@ object LocalPlaylistStore {
     private fun load() {
         if (!this::prefs.isInitialized) return
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return
-        runCatching {
+        val decoded = runCatching {
             val list = mutableListOf<LocalPlaylist>()
             val jsonArray = JSONArray(raw)
             for (i in 0 until jsonArray.length()) {
@@ -93,8 +98,19 @@ object LocalPlaylistStore {
                     .takeIf { !it.isNullOrBlank() && it != "null" }
                 list.add(LocalPlaylist(id, title, dedupeSongs(songs), coverUrl))
             }
-            _playlists.value = list
+            list
         }
+        decoded.onSuccess { _playlists.value = it }
+            .onFailure { failure ->
+                val preserved = prefs.preserveCorruptSnapshot(KEY_PLAYLISTS, raw)
+                playlistPersistenceBlocked = !preserved
+                Log.w(
+                    TAG,
+                    if (preserved) "Preserved unreadable Spotify playlists before recovery"
+                    else "Could not preserve unreadable Spotify playlists; writes are blocked",
+                    failure,
+                )
+            }
     }
 
     private fun loadRemoteSpotifyImports() {
@@ -102,11 +118,21 @@ object LocalPlaylistStore {
         val raw = prefs.getString(KEY_REMOTE_SPOTIFY_IMPORTS, null) ?: return
         runCatching {
             val root = JSONObject(raw)
-            remoteSpotifyImports.value = root.keys().asSequence().associateWith { key ->
+            root.keys().asSequence().associateWith { key ->
                 val ids = root.optJSONArray(key) ?: JSONArray()
                 (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }.toSet()
             }
-        }
+        }.onSuccess { remoteSpotifyImports.value = it }
+            .onFailure { failure ->
+                val preserved = prefs.preserveCorruptSnapshot(KEY_REMOTE_SPOTIFY_IMPORTS, raw)
+                remoteImportPersistenceBlocked = !preserved
+                Log.w(
+                    TAG,
+                    if (preserved) "Preserved unreadable Spotify import mappings before recovery"
+                    else "Could not preserve unreadable Spotify import mappings; writes are blocked",
+                    failure,
+                )
+            }
     }
 
     /** A defensive copy for backup export; callers cannot mutate the live mapping. */
@@ -151,6 +177,8 @@ object LocalPlaylistStore {
             .commit()
         check(committed) { "Could not save restored Spotify playlists" }
 
+        playlistPersistenceBlocked = false
+        remoteImportPersistenceBlocked = false
         _playlists.value = nextPlaylists
         remoteSpotifyImports.value = nextRemoteImports
         return nextPlaylists.size
@@ -203,7 +231,7 @@ object LocalPlaylistStore {
 
     @Synchronized
     private fun persistRemoteSpotifyImports(value: Map<String, Set<String>>) {
-        if (!this::prefs.isInitialized) return
+        if (!this::prefs.isInitialized || remoteImportPersistenceBlocked) return
         runCatching {
             val root = JSONObject()
             value.forEach { (id, videoIds) ->
@@ -412,7 +440,7 @@ object LocalPlaylistStore {
 
     @Synchronized
     private fun persist(list: List<LocalPlaylist>) {
-        if (!this::prefs.isInitialized) return
+        if (!this::prefs.isInitialized || playlistPersistenceBlocked) return
         runCatching {
             prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(list)).apply()
         }

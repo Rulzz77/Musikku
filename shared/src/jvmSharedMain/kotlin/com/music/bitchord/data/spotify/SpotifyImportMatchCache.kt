@@ -194,9 +194,10 @@ internal class SpotifyImportMatchCache(
         val snapshot = entries.entries.map { (key, song) ->
             SpotifyImportCachedMatch(cacheKey = key, song = song, manual = key in manualKeys)
         }
-        if (runCatching { target.replace(snapshot) }.getOrDefault(false)) {
-            putsSinceCheckpoint = 0
+        check(runCatching { target.replace(snapshot) }.getOrDefault(false)) {
+            "Could not persist restored Spotify match corrections"
         }
+        putsSinceCheckpoint = 0
     }
 
     private fun persistLocked() {

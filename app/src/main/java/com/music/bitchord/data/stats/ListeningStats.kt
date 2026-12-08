@@ -1110,9 +1110,9 @@ object ListeningStats {
  * preserved separately. Writes are staged and renamed so a partial copy is
  * never mistaken for a recovery snapshot.
  */
-internal fun preserveUnreadableBucket(source: File, recoveryDirectory: File): Boolean =
-    runCatching {
-        if (!source.isFile) return false
+internal fun preserveUnreadableBucket(source: File, recoveryDirectory: File): Boolean {
+    return runCatching {
+        if (!source.isFile) error("Listening bucket is not a regular file")
         val bytes = source.readBytes()
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(bytes)
@@ -1139,6 +1139,7 @@ internal fun preserveUnreadableBucket(source: File, recoveryDirectory: File): Bo
         }
         true
     }.getOrDefault(false)
+}
 
 /** Daily-level listening for a single track or artist. */
 @Serializable

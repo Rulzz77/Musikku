@@ -77,7 +77,8 @@ object LocalPlaylistStore {
     }
 
     private fun ensureUnreadablePayload(storageKey: String, markerKey: String): Boolean {
-        if (hasUnreadableRecoveryReference(markerKey)) return true
+        val savedKey = prefs.getString(markerKey, null)
+        if (!savedKey.isNullOrBlank() && prefs.contains(savedKey)) return true
         val raw = prefs.getString(storageKey, null) ?: return false
         return preserveUnreadablePayload(storageKey, markerKey, raw)
     }

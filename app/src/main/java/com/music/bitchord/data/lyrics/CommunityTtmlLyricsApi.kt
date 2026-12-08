@@ -93,13 +93,20 @@ internal object CommunityTtmlLyricsApi {
         ttml: String,
     ): UploadResult {
         val prefs = context.getSharedPreferences("community_lyrics_sync", Context.MODE_PRIVATE)
-        val key = "contributed_" + trackKey(trackId)
+        val contentHash = contentHash(ttml)
+        val key = "contributed_" + trackKey(trackId) + "_" + contentHash
         if (prefs.getBoolean(key, false)) return UploadResult.ALREADY_PRESENT
         val result = upload(trackId, title, ttml)
         if (result != UploadResult.UNAVAILABLE) {
             prefs.edit().putBoolean(key, true).apply()
         }
         return result
+    }
+
+    private fun contentHash(ttml: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(ttml.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     private fun trackKey(trackId: String): String {

@@ -94,7 +94,7 @@ object OfflinePlaylists {
     fun hasUnreadableData(): Boolean = dataUnreadable
 
     private fun hasUnreadableRecoveryReference(): Boolean =
-        prefs.getString(KEY_UNREADABLE_PLAYLISTS, null)?.let(prefs::contains) == true
+        prefs.contains(KEY_UNREADABLE_PLAYLISTS)
 
     private fun preserveUnreadablePayload(raw: String): Boolean {
         if (!prefs.preserveCorruptSnapshot(KEY_PLAYLISTS, raw)) return false

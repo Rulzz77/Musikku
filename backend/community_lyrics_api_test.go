@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -93,15 +92,17 @@ func TestCommunityLyricsAPIRejectsInvalidPayloadAndTrackID(t *testing.T) {
 	communityLyricsStore = store
 	communityLyricsUploadLimiter = newIPRateLimiter(time.Minute, 100, 10)
 
-	for _, test := range []struct {
+	cases := []struct {
 		path string
-		body string
+		body communityLyricsUpload
 	}{
-		{path: "../escape", body: `{"title":"Song","ttml":"` + apiTestTTML + `"}`},
-		{path: "video_456", body: `{"title":"Song","ttml":"<not-ttml/>"}`},
-		{path: "video_457", body: `{"title":" ","ttml":"` + apiTestTTML + `"}`},
-	} {
-		req, _ := http.NewRequest(http.MethodPost, server.URL+"/api/community-lyrics/"+test.path, strings.NewReader(test.body))
+		{path: "bad%20id", body: communityLyricsUpload{Title: "Song", TTML: apiTestTTML}},
+		{path: "video_456", body: communityLyricsUpload{Title: "Song", TTML: "<not-ttml/>"}},
+		{path: "video_457", body: communityLyricsUpload{Title: " ", TTML: apiTestTTML}},
+	}
+	for _, test := range cases {
+		payload, _ := json.Marshal(test.body)
+		req, _ := http.NewRequest(http.MethodPost, server.URL+"/api/community-lyrics/"+test.path, bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
 		res, requestErr := http.DefaultClient.Do(req)
 		if requestErr != nil {
@@ -129,8 +130,5 @@ func TestCommunityLyricsAPIIsDisabledWithoutPersistentStorage(t *testing.T) {
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("GET without persistent storage status = %d, want 503", res.StatusCode)
-	}
-	if !errors.Is(nil, nil) {
-		t.Fatal("unreachable")
 	}
 }

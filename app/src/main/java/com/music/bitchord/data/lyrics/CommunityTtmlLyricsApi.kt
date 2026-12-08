@@ -1,5 +1,6 @@
 package com.music.bitchord.data.lyrics
 
+import android.content.Context
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.listentogether.ListenTogether
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,33 @@ internal object CommunityTtmlLyricsApi {
                 }
             }
         }.getOrNull()
+    }
+
+    /**
+     * Contributes a local import at most once after the server acknowledges it
+     * or reports that a different immutable contribution already exists.
+     * Network failures remain retryable the next time this track is played.
+     */
+    suspend fun uploadIfNeeded(
+        context: Context,
+        trackId: String,
+        title: String,
+        ttml: String,
+    ): UploadResult {
+        val prefs = context.getSharedPreferences("community_lyrics_sync", Context.MODE_PRIVATE)
+        val key = "contributed_" + trackKey(trackId)
+        if (prefs.getBoolean(key, false)) return UploadResult.ALREADY_PRESENT
+        val result = upload(trackId, title, ttml)
+        if (result != UploadResult.UNAVAILABLE) {
+            prefs.edit().putBoolean(key, true).apply()
+        }
+        return result
+    }
+
+    private fun trackKey(trackId: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(trackId.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     suspend fun upload(trackId: String, title: String, ttml: String): UploadResult =

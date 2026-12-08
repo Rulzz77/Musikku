@@ -54,7 +54,14 @@ jobs:
         run: >-
           ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :shared:jvmTest testDevDebugUnitTest
+          :shared:jvmTest :sharedUi:jvmTest testDevDebugUnitTest
+
+      - name: Test native USB stream primitives
+        run: |
+          g++ -std=c++17 -I app/src/main/cpp/bitperfect \
+            app/src/main/cpp/bitperfect/tests/usb_stream_test.cpp \
+            -o /tmp/musikku-usb-stream-test
+          /tmp/musikku-usb-stream-test
 
       # APK splitting packages several ABI outputs in parallel. The default
       # worker count plus a 4 GiB heap can exhaust the runner while packaging;

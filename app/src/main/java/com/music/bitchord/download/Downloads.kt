@@ -79,7 +79,9 @@ object Downloads {
     private const val TAG = "MusikKu"
     private const val KEY_SAVED_METADATA = "downloaded_tracks_metadata"
     private const val KEY_SAVED_COLLECTIONS = "downloaded_collections"
-    private const val KEY_DOWNLOAD_RECOVERY = "download_recovery_session_v1"
+    private val KEY_DOWNLOAD_RECOVERY =
+        downloadRecoveryPreferenceKey(DownloadRecoverySnapshot.CURRENT_SCHEMA)
+    private const val KEY_DOWNLOAD_RECOVERY_UNREADABLE = "download_recovery_session_unreadable"
 
     private lateinit var prefs: SharedPreferences
     private val json = Json { ignoreUnknownKeys = true }
@@ -172,14 +174,55 @@ object Downloads {
         // The queue is restored before MainActivity starts. Running tracks are
         // converted to Queued by the snapshot mapper so a dead process never
         // leaves an id stranded in the running map.
-        val restored = runCatching {
-            prefs.getString(KEY_DOWNLOAD_RECOVERY, null)
-                ?.let { json.decodeFromString(DownloadRecoverySnapshot.serializer(), it) }
-                ?.toDownloadSessionState()
-        }.getOrNull() ?: DownloadSession.State()
+        //
+        // Keep the exact encoded payload before interpreting it. If this build
+        // cannot read the schema, copy it into that schema's own preference slot
+        // before writing an empty/current snapshot to this build's slot. This
+        // also repairs older builds that used the fixed v1 key for every schema.
+        val encodedRecovery = prefs.getString(KEY_DOWNLOAD_RECOVERY, null)
+        val decodedRecovery = encodedRecovery?.let { encoded ->
+            runCatching {
+                json.decodeFromString(DownloadRecoverySnapshot.serializer(), encoded)
+            }.onFailure {
+                Log.w(TAG, "could not decode download recovery snapshot: ${it.message}")
+            }.getOrNull()
+        }
+        var canPersistRecovery = true
+        val restored = when {
+            encodedRecovery == null -> DownloadSession.State()
+            decodedRecovery == null -> {
+                // A malformed snapshot is not safe to interpret as an empty
+                // queue. Preserve it before allowing this build to write again.
+                canPersistRecovery = prefs.contains(KEY_DOWNLOAD_RECOVERY_UNREADABLE) ||
+                    prefs.edit().putString(KEY_DOWNLOAD_RECOVERY_UNREADABLE, encodedRecovery).commit()
+                if (!canPersistRecovery) {
+                    Log.w(TAG, "could not preserve unreadable download recovery snapshot; persistence disabled")
+                }
+                DownloadSession.State()
+            }
+            decodedRecovery.schemaVersion == DownloadRecoverySnapshot.CURRENT_SCHEMA ->
+                decodedRecovery.toDownloadSessionState()
+            else -> {
+                val preservedKey = if (decodedRecovery.schemaVersion > 0) {
+                    downloadRecoveryPreferenceKey(decodedRecovery.schemaVersion)
+                } else {
+                    KEY_DOWNLOAD_RECOVERY_UNREADABLE
+                }
+                // Never replace an already-preserved payload. It may have been
+                // written by the newer build itself and be more recent.
+                canPersistRecovery = prefs.contains(preservedKey) ||
+                    prefs.edit().putString(preservedKey, encodedRecovery).commit()
+                Log.w(
+                    TAG,
+                    "download recovery schema ${decodedRecovery.schemaVersion} is not supported; " +
+                        "preserved=$canPersistRecovery",
+                )
+                DownloadSession.State()
+            }
+        }
         DownloadSession.restore(restored)
-        DownloadSession.installPersistence(::persistDownloadSession)
-        DownloadSession.persistNow()
+        DownloadSession.installPersistence(if (canPersistRecovery) ::persistDownloadSession else null)
+        if (canPersistRecovery) DownloadSession.persistNow()
 
         synchronized(lock) {
             pending.clear()

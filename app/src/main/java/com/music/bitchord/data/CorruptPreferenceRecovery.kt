@@ -27,6 +27,10 @@ internal fun findCorruptPreferenceRecoveryKey(
 internal fun SharedPreferences.preserveCorruptSnapshot(storageKey: String, raw: String): Boolean =
     runCatching {
         val currentValues = all
-        val key = findCorruptPreferenceRecoveryKey(currentValues, storageKey, raw) ?: return false
-        if (currentValues[key] == raw) true else edit().putString(key, raw).commit()
+        val key = findCorruptPreferenceRecoveryKey(currentValues, storageKey, raw)
+        when {
+            key == null -> false
+            currentValues[key] == raw -> true
+            else -> edit().putString(key, raw).commit()
+        }
     }.getOrDefault(false)

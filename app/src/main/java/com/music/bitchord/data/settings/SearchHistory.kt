@@ -89,13 +89,14 @@ object SearchHistory {
      */
     fun reload() {
         if (!this::prefs.isInitialized) return
-        val historyRaw = runCatching { prefs.getString(KEY_HISTORY, null) }.getOrElse {
+        val historyRead = runCatching { prefs.getString(KEY_HISTORY, null) }
+        val historyRaw = historyRead.getOrNull()
+        if (historyRead.isFailure) {
             historyPersistenceBlocked = true
-            null
-        }
-        if (historyRaw == null) {
             _recent.value = emptyList()
-            if (!historyPersistenceBlocked) historyPersistenceBlocked = false
+        } else if (historyRaw == null) {
+            historyPersistenceBlocked = false
+            _recent.value = emptyList()
         } else {
             val decoded = runCatching {
                 json.decodeFromString(serializer, historyRaw).map { it.withCorrectedType() }
@@ -107,11 +108,13 @@ object SearchHistory {
             if (decoded.isSuccess) historyPersistenceBlocked = false
         }
 
-        val addonRaw = runCatching { prefs.getString(KEY_ADDON_HISTORY, null) }.getOrElse {
+        val addonRead = runCatching { prefs.getString(KEY_ADDON_HISTORY, null) }
+        val addonRaw = addonRead.getOrNull()
+        if (addonRead.isFailure) {
             addonPersistenceBlocked = true
-            null
-        }
-        if (addonRaw == null) {
+            _addonRecent.value = emptyList()
+        } else if (addonRaw == null) {
+            addonPersistenceBlocked = false
             _addonRecent.value = emptyList()
         } else {
             val decoded = runCatching { json.decodeFromString(addonSerializer, addonRaw) }

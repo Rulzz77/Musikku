@@ -22,6 +22,7 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
         Context.MODE_PRIVATE,
     )
     @Volatile private var persistenceBlocked = false
+    @Volatile private var recoverySnapshotPreserved = false
 
     override fun load(): List<SpotifyImportCachedMatch> {
         val raw = try {
@@ -76,31 +77,49 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
 
     private fun preserveUnreadable(raw: String) {
         persistenceBlocked = true
-        preferences.preserveCorruptSnapshot(KEY_CACHE, raw)
+        recoverySnapshotPreserved = preferences.preserveCorruptSnapshot(KEY_CACHE, raw)
     }
 
     override fun save(entries: List<SpotifyImportCachedMatch>) {
         if (persistenceBlocked) return
         runCatching {
-            val array = JSONArray()
-            retainManualAndRecentAutomatic(entries).forEach { entry ->
-                if (entry.cacheKey.isBlank() || entry.cacheKey.length > MAX_CACHE_KEY_LENGTH) {
-                    return@forEach
-                }
-                if (entry.song.videoId.isBlank()) return@forEach
-                array.put(
-                    JSONObject()
-                        .put("key", entry.cacheKey)
-                        .put("song", entry.song.toCacheJson())
-                        .put("manual", entry.manual),
-                )
-            }
-            val root = JSONObject()
-                .put(KEY_VERSION, SCHEMA_VERSION)
-                .put(KEY_ENTRIES, array)
-            // apply() keeps disk IO off the import coroutine/UI thread.
-            preferences.edit().putString(KEY_CACHE, root.toString()).apply()
+            preferences.edit().putString(KEY_CACHE, encodeEntries(entries)).apply()
         }
+    }
+
+    /**
+     * An explicit Backup & Restore operation may replace a quarantined cache,
+     * but only after the exact previous bytes have been committed to recovery.
+     * Ordinary import checkpoints still go through [save] and remain blocked.
+     */
+    override fun replace(entries: List<SpotifyImportCachedMatch>): Boolean {
+        if (persistenceBlocked && !recoverySnapshotPreserved) return false
+        return runCatching {
+            val committed = preferences.edit().putString(KEY_CACHE, encodeEntries(entries)).commit()
+            if (committed) {
+                persistenceBlocked = false
+                recoverySnapshotPreserved = false
+            }
+            committed
+        }.getOrDefault(false)
+    }
+
+    private fun encodeEntries(entries: List<SpotifyImportCachedMatch>): String {
+        val array = JSONArray()
+        retainManualAndRecentAutomatic(entries).forEach { entry ->
+            if (entry.cacheKey.isBlank() || entry.cacheKey.length > MAX_CACHE_KEY_LENGTH) return@forEach
+            if (entry.song.videoId.isBlank()) return@forEach
+            array.put(
+                JSONObject()
+                    .put("key", entry.cacheKey)
+                    .put("song", entry.song.toCacheJson())
+                    .put("manual", entry.manual),
+            )
+        }
+        return JSONObject()
+            .put(KEY_VERSION, SCHEMA_VERSION)
+            .put(KEY_ENTRIES, array)
+            .toString()
     }
 
     private fun Song.toCacheJson(): JSONObject = JSONObject().apply {

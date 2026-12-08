@@ -1443,4 +1443,9 @@
     <string name="recently_played_no_music">No music listening activity yet</string>
     <string name="recently_played_no_podcasts">No podcast episodes played yet</string>
 
+    <string name="playlist_folder_storage_read_only">Playlist folder data could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
+    <string name="playlist_folder_unavailable_count">%1$d unavailable playlist references</string>
+    <string name="playlist_folder_missing_playlist">Playlist is no longer available</string>
+    <string name="smart_playlist_storage_read_only">Smart Playlist rules could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
+    <string name="cache_cleanup_partial">Removed %1$d of %2$d cache entries. %3$d could not be removed, possibly because they are still in use.</string>
 </resources>

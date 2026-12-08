@@ -26,6 +26,7 @@ data class SpotifyImportCachedMatch(
 interface SpotifyImportMatchCachePersistence {
     fun load(): List<SpotifyImportCachedMatch>
     fun save(entries: List<SpotifyImportCachedMatch>)
+    fun isReadable(): Boolean = true
 
     /** Explicit user-confirmed restore; implementations may replace a quarantined store. */
     fun replace(entries: List<SpotifyImportCachedMatch>): Boolean =
@@ -157,6 +158,10 @@ internal class SpotifyImportMatchCache(
     }
 
     internal fun size(): Int = synchronized(entries) { entries.size }
+
+    fun hasUnreadablePersistence(): Boolean = synchronized(entries) {
+        persistence?.isReadable() == false
+    }
 
     /**
      * Keep every listener-confirmed choice and only the newest automatic

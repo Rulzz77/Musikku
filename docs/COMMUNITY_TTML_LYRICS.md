@@ -8,14 +8,15 @@ optional cross-device community contribution.
 1. Open the expanded player and open **Lyrics**.
 2. Open the lyrics source drawer.
 3. Choose **Import & share community TTML** and select a `.ttml` file.
-4. MusikKu validates the document and saves the original in app-private
-   storage first. It then attempts to submit a copy to the Community Lyrics
-   service in the background.
+4. MusikKu validates the document, saves the original in app-private storage,
+   and submits a copy to the Community Lyrics service as part of this explicit
+   user action.
 
-The local original is never replaced by a community response. Existing
-imports from earlier MusikKu versions are also offered to the community once
-when that track is played after this feature is installed. A network failure
-does not remove or alter the local file; the contribution can be retried later.
+A local import is never uploaded merely because its track is played. Imports
+created in earlier MusikKu versions remain private on the device unless the
+listener deliberately selects **Import & share community TTML** and shares
+the file. A network failure does not remove or alter the local file; retry by
+performing the explicit share action again.
 
 ## Lookup order
 

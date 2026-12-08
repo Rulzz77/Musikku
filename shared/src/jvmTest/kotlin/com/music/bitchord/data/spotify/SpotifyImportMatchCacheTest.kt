@@ -3,9 +3,24 @@ package com.music.bitchord.data.spotify
 import com.music.bitchord.data.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpotifyImportMatchCacheTest {
+
+    @Test
+    fun refusesToTreatAnUnreadableManualMatchStoreAsBackupSafe() {
+        val cache = SpotifyImportMatchCache()
+        cache.attachPersistence(
+            object : SpotifyImportMatchCachePersistence {
+                override fun load(): List<SpotifyImportCachedMatch> = emptyList()
+                override fun save(entries: List<SpotifyImportCachedMatch>) = Unit
+                override fun isReadable(): Boolean = false
+            },
+        )
+
+        assertTrue(cache.hasUnreadablePersistence())
+    }
 
     @Test
     fun storesAndReturnsConfirmedMatchBySpotifyId() {

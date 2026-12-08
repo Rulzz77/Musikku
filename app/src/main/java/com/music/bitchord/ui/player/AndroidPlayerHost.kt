@@ -362,12 +362,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Import community TTML",
+                        text = "Import & share community TTML",
                         color = Color.White,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
-                        text = "Use a timed .ttml file for this track",
+                        text = "Share a timed .ttml file with other MusikKu users",
                         color = Color.White.copy(alpha = 0.58f),
                         style = MaterialTheme.typography.labelMedium,
                     )

@@ -42,10 +42,7 @@ interface SpotifyImportMatchCachePersistence {
 internal class SpotifyImportMatchCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
-    private val entries = object : LinkedHashMap<String, Song>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Song>?): Boolean =
-            size > maxEntries
-    }
+    private val entries = LinkedHashMap<String, Song>(16, 0.75f, true)
 
     private val manualKeys = LinkedHashSet<String>()
     private var persistence: SpotifyImportMatchCachePersistence? = null
@@ -73,7 +70,7 @@ internal class SpotifyImportMatchCache(
             if (key in manualKeys && !manual) return
             entries[key] = song
             if (manual) manualKeys.add(key)
-            manualKeys.retainAll(entries.keys)
+            trimToCapacity()
             putsSinceCheckpoint++
             if (putsSinceCheckpoint >= PERSIST_EVERY_INSERTS) persistLocked()
         }
@@ -107,7 +104,7 @@ internal class SpotifyImportMatchCache(
                     entries[item.cacheKey] = item.song
                     manualKeys.add(item.cacheKey)
                 }
-            manualKeys.retainAll(entries.keys)
+            trimToCapacity()
             putsSinceCheckpoint = PERSIST_EVERY_INSERTS
             persistLocked()
         }
@@ -135,8 +132,9 @@ internal class SpotifyImportMatchCache(
                 manualKeys.retainAll(entries.keys)
             }
 
-            restored.takeLast(maxEntries).forEach(::restoreEntry)
+            retainManualAndRecentAutomatic(restored, maxEntries).forEach(::restoreEntry)
             inMemory.forEach(::restoreEntry)
+            trimToCapacity()
             putsSinceCheckpoint = 0
             if (inMemory.isNotEmpty()) persistLocked()
         }
@@ -156,6 +154,19 @@ internal class SpotifyImportMatchCache(
     }
 
     internal fun size(): Int = synchronized(entries) { entries.size }
+
+    /**
+     * Automatic guesses are disposable; a listener's explicit replacement is
+     * not. Evict the oldest automatic row first and keep manual rows even when
+     * they temporarily take the cache above its nominal capacity.
+     */
+    private fun trimToCapacity() {
+        while (entries.size > maxEntries) {
+            val oldestAutomatic = entries.keys.firstOrNull { it !in manualKeys } ?: break
+            entries.remove(oldestAutomatic)
+        }
+        manualKeys.retainAll(entries.keys)
+    }
 
     private fun persistLocked() {
         val target = persistence ?: return

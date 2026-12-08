@@ -75,6 +75,7 @@ object Backup {
                 if (OfflinePlaylists.hasUnreadableData()) add("device playlists")
                 if (PlaylistFolders.isReadOnly.value) add("playlist folders")
                 if (SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
+                if (SpotifyImporter.hasUnreadableManualMatches()) add("Spotify manual corrections")
             }
             backupStoreSafetyMessage(BackupStoreAction.EXPORT, unreadableStores)?.let { error(it) }
 
@@ -154,6 +155,7 @@ object Backup {
                     if (OfflinePlaylists.hasUnreadableData()) add("device playlists")
                     if (file.version >= 3 && PlaylistFolders.isReadOnly.value) add("playlist folders")
                     if (file.version >= 4 && SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
+                    if (file.version >= 6 && SpotifyImporter.hasUnreadableManualMatches()) add("Spotify manual corrections")
                 }
                 backupStoreSafetyMessage(BackupStoreAction.MERGE, unreadableStores)?.let { error(it) }
             }

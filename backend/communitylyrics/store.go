@@ -92,21 +92,22 @@ func validTTMLTime(raw string) bool {
 	if len(parts) < 1 || len(parts) > 3 {
 		return false
 	}
-	var seconds float64
+	values := make([]float64, len(parts))
 	for index, part := range parts {
 		value, err := strconv.ParseFloat(part, 64)
 		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 			return false
 		}
-		if index == len(parts)-1 {
-			seconds = value
-		} else if len(parts) == 2 {
-			seconds += value * 60
-		} else if index == 0 {
-			seconds += value * 3600
-		} else {
-			seconds += value * 60
-		}
+		values[index] = value
+	}
+	var seconds float64
+	switch len(values) {
+	case 1:
+		seconds = values[0]
+	case 2:
+		seconds = values[0]*60 + values[1]
+	case 3:
+		seconds = values[0]*3600 + values[1]*60 + values[2]
 	}
 	return !math.IsNaN(seconds) && !math.IsInf(seconds, 0) && seconds >= 0 && seconds <= 24*60*60
 }

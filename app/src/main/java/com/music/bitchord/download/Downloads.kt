@@ -210,8 +210,10 @@ object Downloads {
             decodedRecovery == null -> {
                 // A malformed snapshot is not safe to interpret as an empty
                 // queue. Preserve it before allowing this build to write again.
-                canPersistRecovery = prefs.contains(KEY_DOWNLOAD_RECOVERY_UNREADABLE) ||
-                    prefs.edit().putString(KEY_DOWNLOAD_RECOVERY_UNREADABLE, encodedRecovery).commit()
+                canPersistRecovery = preserveRecoverySnapshot(
+                    KEY_DOWNLOAD_RECOVERY_UNREADABLE,
+                    encodedRecovery,
+                )
                 if (!canPersistRecovery) {
                     Log.w(TAG, "could not preserve unreadable download recovery snapshot; persistence disabled")
                 }
@@ -227,8 +229,7 @@ object Downloads {
                 }
                 // Never replace an already-preserved payload. It may have been
                 // written by the newer build itself and be more recent.
-                canPersistRecovery = prefs.contains(preservedKey) ||
-                    prefs.edit().putString(preservedKey, encodedRecovery).commit()
+                canPersistRecovery = preserveRecoverySnapshot(preservedKey, encodedRecovery)
                 Log.w(
                     TAG,
                     "download recovery schema ${decodedRecovery.schemaVersion} is not supported; " +
@@ -267,6 +268,20 @@ object Downloads {
                 }
             }
         }
+    }
+
+    /**
+     * Keep the exact queue snapshot before the current build writes its own
+     * schema. An existing recovery slot only counts when its bytes match; a
+     * different older snapshot must not silently authorize overwriting this one.
+     */
+    private fun preserveRecoverySnapshot(key: String, raw: String): Boolean {
+        val existing = runCatching { prefs.getString(key, null) }.getOrNull()
+        if (existing == raw) return true
+        if (prefs.contains(key)) {
+            return prefs.preserveCorruptSnapshot(KEY_DOWNLOAD_RECOVERY, raw)
+        }
+        return runCatching { prefs.edit().putString(key, raw).commit() }.getOrDefault(false)
     }
 
     /**

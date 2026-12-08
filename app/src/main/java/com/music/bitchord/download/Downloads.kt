@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.preserveCorruptSnapshot
 import androidx.core.content.ContextCompat
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
@@ -84,6 +85,10 @@ object Downloads {
     private const val KEY_DOWNLOAD_RECOVERY_UNREADABLE = "download_recovery_session_unreadable"
 
     private lateinit var prefs: SharedPreferences
+    @Volatile private var savedPersistenceBlocked = false
+    @Volatile private var metadataPersistenceBlocked = false
+    @Volatile private var collectionsPersistenceBlocked = false
+    @Volatile private var recoveryPersistenceBlocked = false
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), String.serializer())
     private val metadataSerializer = MapSerializer(String.serializer(), SavedSongMetadata.serializer())
@@ -161,15 +166,27 @@ object Downloads {
         // A new process means any still-pending MediaStore row belongs to an
         // interrupted transfer. Clear those before a resumed worker can begin.
         DownloadStore.cleanupInterruptedPendingRows(context)
-        _saved.value = runCatching {
-            json.decodeFromString(serializer, prefs.getString(KEY_SAVED, null) ?: "{}")
-        }.getOrDefault(emptyMap())
-        _savedMetadata.value = runCatching {
-            json.decodeFromString(metadataSerializer, prefs.getString(KEY_SAVED_METADATA, null) ?: "{}")
-        }.getOrDefault(emptyMap())
-        _collections.value = runCatching {
-            json.decodeFromString(collectionSerializer, prefs.getString(KEY_SAVED_COLLECTIONS, null) ?: "{}")
-        }.getOrDefault(emptyMap())
+        val (savedIndex, savedBlocked) = readSavedIndex(
+            KEY_SAVED,
+            "downloaded track index",
+            emptyMap<String, String>(),
+        ) { json.decodeFromString(serializer, it) }
+        val (savedMetadata, metadataBlocked) = readSavedIndex(
+            KEY_SAVED_METADATA,
+            "download metadata",
+            emptyMap<String, SavedSongMetadata>(),
+        ) { json.decodeFromString(metadataSerializer, it) }
+        val (savedCollections, collectionsBlocked) = readSavedIndex(
+            KEY_SAVED_COLLECTIONS,
+            "downloaded collections",
+            emptyMap<String, SavedCollection>(),
+        ) { json.decodeFromString(collectionSerializer, it) }
+        _saved.value = savedIndex
+        _savedMetadata.value = savedMetadata
+        _collections.value = savedCollections
+        savedPersistenceBlocked = savedBlocked
+        metadataPersistenceBlocked = metadataBlocked
+        collectionsPersistenceBlocked = collectionsBlocked
 
         // The queue is restored before MainActivity starts. Running tracks are
         // converted to Queued by the snapshot mapper so a dead process never
@@ -220,6 +237,7 @@ object Downloads {
                 DownloadSession.State()
             }
         }
+        recoveryPersistenceBlocked = !canPersistRecovery
         DownloadSession.restore(restored)
         DownloadSession.installPersistence(if (canPersistRecovery) ::persistDownloadSession else null)
         if (canPersistRecovery) DownloadSession.persistNow()
@@ -252,6 +270,36 @@ object Downloads {
     }
 
     /**
+     * Read one of the durable download indexes without ever treating malformed
+     * JSON as permission to overwrite the original value with an empty map.
+     * A damaged payload is copied to a bounded recovery slot first; persistence
+     * for that index stays disabled until it can be rebuilt deliberately.
+     */
+    private fun <T> readSavedIndex(
+        key: String,
+        label: String,
+        emptyValue: T,
+        decode: (String) -> T,
+    ): Pair<T, Boolean> {
+        val raw = try {
+            prefs.getString(key, null)
+        } catch (failure: Exception) {
+            Log.w(TAG, "$label could not be read as a string; writes are disabled: ${failure.message}")
+            return emptyValue to true
+        } ?: return emptyValue to false
+
+        val loaded = readDownloadIndex(raw, emptyValue, decode)
+        val unreadable = loaded.unreadableRaw ?: return loaded.value to false
+        val preserved = prefs.preserveCorruptSnapshot(key, unreadable)
+        Log.w(
+            TAG,
+            if (preserved) "Preserved unreadable $label; writes are disabled until recovery"
+            else "Could not preserve unreadable $label; writes are disabled",
+        )
+        return loaded.value to true
+    }
+
+    /**
      * Coalesce queue bursts before serialising the snapshot. Album/playlist
      * downloads enqueue hundreds of rows on the main thread; writing the
      * growing JSON list synchronously for every row would turn that into
@@ -264,7 +312,7 @@ object Downloads {
     private var recoveryWriterScheduled = false
 
     private fun persistDownloadSession(state: DownloadSession.State) {
-        if (!::prefs.isInitialized) return
+        if (!::prefs.isInitialized || recoveryPersistenceBlocked) return
         val scheduleWriter = synchronized(recoveryLock) {
             pendingRecoveryState = state
             recoveryGeneration++
@@ -320,7 +368,7 @@ object Downloads {
      * final checkpoint closes the process-backgrounding window.
      */
     fun flushRecoveryState() {
-        if (!::prefs.isInitialized) return
+        if (!::prefs.isInitialized || recoveryPersistenceBlocked) return
         synchronized(recoveryLock) {
             recoveryGeneration++
             pendingRecoveryState = null
@@ -839,7 +887,7 @@ object Downloads {
         synchronized(collectionLock) {
             val map = update(_collections.value)
             _collections.value = map
-            if (::prefs.isInitialized) {
+            if (::prefs.isInitialized && !collectionsPersistenceBlocked) {
                 prefs.edit()
                     .putString(KEY_SAVED_COLLECTIONS, json.encodeToString(collectionSerializer, map))
                     .apply()
@@ -940,10 +988,17 @@ object Downloads {
         val metaMap = _savedMetadata.updateAndGet(meta)
         if (!::prefs.isInitialized) return
         synchronized(recordLock) {
-            prefs.edit()
-                .putString(KEY_SAVED, json.encodeToString(serializer, savedMap))
-                .putString(KEY_SAVED_METADATA, json.encodeToString(metadataSerializer, metaMap))
-                .apply()
+            val edit = prefs.edit()
+            var changed = false
+            if (!savedPersistenceBlocked) {
+                edit.putString(KEY_SAVED, json.encodeToString(serializer, savedMap))
+                changed = true
+            }
+            if (!metadataPersistenceBlocked) {
+                edit.putString(KEY_SAVED_METADATA, json.encodeToString(metadataSerializer, metaMap))
+                changed = true
+            }
+            if (changed) edit.apply()
         }
     }
 

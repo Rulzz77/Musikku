@@ -24,6 +24,58 @@ class AndroidSpotifyImportMatchCachePersistence(context: Context) : SpotifyImpor
     @Volatile private var persistenceBlocked = false
     @Volatile private var recoverySnapshotPreserved = false
 
+    private data class PersistedState(
+        val values: Map<String, Any>,
+        val persistenceBlocked: Boolean,
+        val recoverySnapshotPreserved: Boolean,
+    )
+
+    /**
+     * SharedPreferences.all returns the original strings, including malformed
+     * JSON and the recovery slot. Copy the primitive map without parsing it so
+     * a later restore failure can put the exact prior state back.
+     */
+    override fun snapshot(): SpotifyImportMatchCachePersistenceSnapshot {
+        val values = preferences.all.mapValues { (_, value) ->
+            when (value) {
+                is Set<*> -> value.filterIsInstance<String>().toSet()
+                is String, is Boolean, is Int, is Long, is Float -> value
+                else -> error("Unsupported Spotify cache preference value")
+            }
+        }
+        return SpotifyImportMatchCachePersistenceSnapshot(
+            PersistedState(
+                values = values,
+                persistenceBlocked = persistenceBlocked,
+                recoverySnapshotPreserved = recoverySnapshotPreserved,
+            ),
+        )
+    }
+
+    override fun restoreSnapshot(snapshot: SpotifyImportMatchCachePersistenceSnapshot): Boolean {
+        val state = snapshot.platformState as? PersistedState ?: return false
+        return runCatching {
+            val editor = preferences.edit().clear()
+            state.values.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> error("Unsupported Spotify cache preference value")
+                }
+            }
+            val committed = editor.commit()
+            if (committed) {
+                persistenceBlocked = state.persistenceBlocked
+                recoverySnapshotPreserved = state.recoverySnapshotPreserved
+            }
+            committed
+        }.getOrDefault(false)
+    }
+
     override fun load(): List<SpotifyImportCachedMatch> {
         val raw = try {
             preferences.getString(KEY_CACHE, null)

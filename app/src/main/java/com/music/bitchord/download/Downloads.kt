@@ -196,7 +196,14 @@ object Downloads {
         // cannot read the schema, copy it into that schema's own preference slot
         // before writing an empty/current snapshot to this build's slot. This
         // also repairs older builds that used the fixed v1 key for every schema.
-        val encodedRecovery = prefs.getString(KEY_DOWNLOAD_RECOVERY, null)
+        var canPersistRecovery = true
+        val encodedRecovery = try {
+            prefs.getString(KEY_DOWNLOAD_RECOVERY, null)
+        } catch (failure: Exception) {
+            canPersistRecovery = false
+            Log.w(TAG, "could not read download recovery snapshot; persistence disabled: ${failure.message}")
+            null
+        }
         val decodedRecovery = encodedRecovery?.let { encoded ->
             runCatching {
                 json.decodeFromString(DownloadRecoverySnapshot.serializer(), encoded)
@@ -204,7 +211,6 @@ object Downloads {
                 Log.w(TAG, "could not decode download recovery snapshot: ${it.message}")
             }.getOrNull()
         }
-        var canPersistRecovery = true
         val restored = when {
             encodedRecovery == null -> DownloadSession.State()
             decodedRecovery == null -> {

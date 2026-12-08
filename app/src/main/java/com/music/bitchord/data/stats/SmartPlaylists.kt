@@ -222,6 +222,7 @@ object SmartPlaylists {
     fun restoreUnreadableBackup() {
         check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
         val raw = prefs.getString(KEY_UNREADABLE_RULES, null)
+            ?: prefs.getString(KEY_RULES, null)
             ?: error("No preserved Smart Playlist data is available")
         check(prefs.edit().putString(KEY_RULES, raw).commit()) {
             "Could not roll back the unreadable Smart Playlist data"

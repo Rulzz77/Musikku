@@ -154,6 +154,7 @@ import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.canvas.CanvasCache
 import com.music.bitchord.data.storage.StorageUsage
+import com.music.bitchord.data.storage.clearStorageResources
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -175,7 +176,9 @@ import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.data.stats.AutoBackupController
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import java.util.Locale
 
@@ -1737,10 +1740,22 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.clear_image_cache_subtitle),
                     onClick = {
                         val loader = SingletonImageLoader.get(context)
-                        loader.memoryCache?.clear()
-                        loader.diskCache?.clear()
-                        storageRefreshSignal++
-                        Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                        backupScope.launch {
+                            val operations: List<() -> Unit> = listOf(
+                                { loader.memoryCache?.clear() },
+                                { loader.diskCache?.clear() },
+                            )
+                            val result = withContext(Dispatchers.IO) {
+                                clearStorageResources(operations) { operation -> operation() }
+                            }
+                            storageRefreshSignal++
+                            val message = if (result.isComplete) {
+                                R.string.image_cache_cleared
+                            } else {
+                                R.string.storage_cleanup_partial
+                            }
+                            Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
+                        }
                     },
                 )
             }
@@ -1752,13 +1767,14 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.clear_canvas_cache_subtitle),
                     onClick = {
                         backupScope.launch {
-                            CanvasCache.clear()
+                            val result = CanvasCache.clearWithResult()
                             storageRefreshSignal++
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.canvas_cache_cleared),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            val message = if (result.isComplete) {
+                                R.string.canvas_cache_cleared
+                            } else {
+                                R.string.storage_cleanup_partial
+                            }
+                            Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
                         }
                     },
                 )
@@ -2173,9 +2189,14 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearSongCache = false
-                    AudioCache.clear {
+                    AudioCache.clearWithResult { result ->
                         storageRefreshSignal++
-                        Toast.makeText(context, context.getString(R.string.song_cache_cleared), Toast.LENGTH_SHORT).show()
+                        val message = if (result.isComplete) {
+                            R.string.song_cache_cleared
+                        } else {
+                            R.string.storage_cleanup_partial
+                        }
+                        Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
                     }
                 }) {
                     Text(stringResource(R.string.clear))

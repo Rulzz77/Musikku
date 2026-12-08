@@ -17,6 +17,15 @@ const validTTML = `<?xml version="1.0" encoding="UTF-8"?>
   </div></body>
 </tt>`
 
+func TestValidateTTMLAcceptsClockAndUnitTimeFormats(t *testing.T) {
+	for _, begin := range []string{"1.25", "1.25s", "1250ms", "1:02.5", "1:02:03.4"} {
+		document := strings.Replace(validTTML, "begin=\"1.0\"", "begin=\""+begin+"\"", 1)
+		if !ValidateTTML(document) {
+			t.Errorf("valid TTML begin time %q was rejected", begin)
+		}
+	}
+}
+
 func TestPutGetAndReopenPreservesCommunityTTML(t *testing.T) {
 	root := t.TempDir()
 	store, err := NewStore(root, 10)
@@ -82,6 +91,7 @@ func TestRejectsInvalidTrackIDsAndUnsafeOrUntimedDocuments(t *testing.T) {
 		"",
 		"<not-ttml/>",
 		"<tt><body><div><p>untimed words</p></div></body></tt>",
+		strings.Replace(validTTML, "begin=\"1.0\"", "begin=\"not-a-time\"", 1),
 		"<!DOCTYPE tt [<!ENTITY x SYSTEM "file:///etc/passwd">]><tt/>",
 		validTTML + strings.Repeat(" ", MaxTTMLBytes),
 	} {

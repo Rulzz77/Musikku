@@ -67,7 +67,16 @@ import java.util.concurrent.ConcurrentHashMap
 object LyricsRepository {
 
     /** Lyrics, and which source they turned out to come from. */
-    data class Result(val source: LyricsSource, val lines: List<LyricLine>)
+    data class Result(
+        val source: LyricsSource,
+        val lines: List<LyricLine>,
+        val attribution: LyricsAttribution? = null,
+    )
+
+    private data class Fetched(
+        val lines: List<LyricLine>,
+        val attribution: LyricsAttribution? = null,
+    )
 
     /**
      * [sources] is the user's pick from Settings; anything not in it is not
@@ -105,6 +114,8 @@ object LyricsRepository {
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
         /** Manual selection may opt into providers whose responses lack track identity. */
         allowManualOnlySources: Boolean = false,
+        /** MusikKu backend route; the Spicy secret never enters the client. */
+        spicyLyricsEndpoint: String? = null,
     ): Result? = coroutineScope {
         // With no duration, only sources keyed to the exact YouTube video can
         // run. Name/length catalogues silently match another edit when passed
@@ -152,7 +163,8 @@ object LyricsRepository {
                         recording,
                         hit,
                         documents::get,
-                    )?.let { result(source, it) }
+                        spicyLyricsEndpoint,
+                    )?.let { result(source, it.lines, it.attribution) }
                     onSourceResult?.invoke(source, found)
                     found
                 } catch (cancelled: CancellationException) {
@@ -199,7 +211,15 @@ object LyricsRepository {
         hit: BiniLyrics.Hit?,
         /** Fetches a document once per lookup, however many sources want it. */
         get: suspend (String) -> String?,
-    ): List<LyricLine>? {
+        spicyLyricsEndpoint: String?,
+    ): Fetched? {
+        if (source == LyricsSource.SPICY_LYRICS) {
+            val endpoint = spicyLyricsEndpoint ?: return null
+            val url = SpicyLyrics.requestUrl(endpoint, title, artist, album, durationMs) ?: return null
+            val response = lyricsGetSlow(url) ?: return null
+            val parsed = SpicyLyrics.parse(response) ?: return null
+            return Fetched(parsed.lines, parsed.attribution)
+        }
         val found = when (source) {
             LyricsSource.LRC_RED -> LrcRed.lyrics(title, artist, durationMs, isrc, get)
             LyricsSource.BETTER_LYRICS -> BetterLyrics.lyrics(title, artist, durationMs, album)
@@ -223,9 +243,10 @@ object LyricsRepository {
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist, durationMs)
             // Community TTML is a local per-track override, never an online provider.
-            LyricsSource.COMMUNITY_TTML -> null
+            LyricsSource.COMMUNITY_TTML,
+            LyricsSource.SPICY_LYRICS -> null
         }
-        return found
+        return found?.let(::Fetched)
     }
 
     /**
@@ -235,8 +256,11 @@ object LyricsRepository {
      * [TtmlLyrics] knows it structurally — [withBackgroundVocals] leaves that
      * one's own split alone.
      */
-    private fun result(source: LyricsSource, lines: List<LyricLine>) =
-        Result(source, lines.withBackgroundVocals())
+    private fun result(
+        source: LyricsSource,
+        lines: List<LyricLine>,
+        attribution: LyricsAttribution? = null,
+    ) = Result(source, lines.withBackgroundVocals(), attribution)
 
     /**
      * Longest the lookup will wait to find out which recording this is.

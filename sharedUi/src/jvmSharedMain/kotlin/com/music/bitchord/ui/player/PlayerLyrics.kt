@@ -355,14 +355,17 @@ private val GAP_ROW_HEIGHT = 40.dp
 private val GAP_ROW_SPACING = 16.dp
 
 /**
- * How the stack falls away either side of the line being sung.
- *
- * Indexed by distance from it. Far subtler than a linear ramp: the two lines
- * around the playing one stay legible so you can read ahead and behind, and
- * only past that does the panel let go. The last entry stands for everything
- * further out, which is most of the list.
+ * Opacity used by Spicy Lyrics' standard (non-Bloom) line renderer.
+ * It differentiates a finished line from one that has not been sung yet;
+ * distance is expressed by the halo radius, not by progressively dimming
+ * every row farther down the list. The active line is handled separately.
  */
-private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
+private const val SPICY_NOT_SUNG_LINE_ALPHA = 0.51f
+private const val SPICY_SUNG_LINE_ALPHA = 0.497f
+
+/** Match Spicy Lyrics' sung/not-sung opacity profile for inactive rows. */
+internal fun lyricLineOpacityForOffset(offset: Int): Float =
+    if (offset < 0) SPICY_SUNG_LINE_ALPHA else SPICY_NOT_SUNG_LINE_ALPHA
 
 /**
  * Exact distance ramp used by Spicy Lyrics' line renderer, in physical px:
@@ -390,15 +393,7 @@ private fun TextStyle.withLyricHalo(radiusPx: Float): TextStyle =
         )
     }
 
-/**
- * The same falloff for a phone, where the sung line is read from the top and
- * the whole stack lies below it. [LINE_FALLOFF_ALPHA] was set on a centred
- * column with only a few rows either side; down a tall phone column it reads as
- * one flat brightness, so this keeps going for a row longer and steeper. Its
- * last entry is still a floor, not zero — the bottom of the screen stays
- * readable at a glance.
- */
-private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
+
 
 /** Pure halo-radius lookup, kept visible to JVM tests for both panel layouts. */
 internal fun lyricLineHaloRadiusForDistance(distance: Int): Float =
@@ -2172,12 +2167,10 @@ internal fun LyricsPanel(
             val offset = if (scrollLine < 0) 0 else index - scrollLine
             val distance = abs(offset)
             val isActive = isSynced && index in activeRows
-            // Symmetric either side of the playing line, and shallow: the two
-            // rows around it stay readable so you can follow back over what was
-            // just sung as well as ahead, and everything past that recedes to
-            // the same floor rather than fading to nothing.
-            val falloff = if (centerFocus) LINE_FALLOFF_ALPHA else LINE_FALLOFF_ALPHA_PHONE
-            val step = distance.coerceAtMost(falloff.lastIndex)
+            // Spicy Lyrics' standard renderer uses a state-based opacity rather
+            // than dimming each successive row by distance: finished lines sit
+            // at 0.497 and upcoming lines at 0.51. The halo itself still grows
+            // with distance, while the active line stays at full brightness.
             val haloRadius by animateFloatAsState(
                 targetValue = when {
                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0f
@@ -2193,7 +2186,7 @@ internal fun LyricsPanel(
                     // Reading by hand is not following along: the stack flattens
                     // to one brightness so no row is being pointed at.
                     browsing -> BROWSING_ALPHA
-                    else -> falloff[step]
+                    else -> lyricLineOpacityForOffset(offset)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricAlpha",

@@ -3326,7 +3326,12 @@ private fun LyricsAttributionFooter(attribution: LyricsAttribution?) {
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
-            text = "Source: ${attribution.providerName}",
+            text = "Provider: ${attribution.providerName}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.58f),
+        )
+        Text(
+            text = "Source: ${attribution.originName ?: "Unknown source"}",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.58f),
         )
@@ -3335,9 +3340,9 @@ private fun LyricsAttributionFooter(attribution: LyricsAttribution?) {
                 text = "Uploaded by: ${contributor.name}",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier.clickable {
-                    runCatching { uriHandler.openUri(contributor.url) }
-                },
+                modifier = contributor.url?.let { url ->
+                    Modifier.clickable { runCatching { uriHandler.openUri(url) } }
+                } ?: Modifier,
             )
         }
         attribution.maker?.let { contributor ->
@@ -3345,9 +3350,16 @@ private fun LyricsAttributionFooter(attribution: LyricsAttribution?) {
                 text = "Made by: ${contributor.name}",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier.clickable {
-                    runCatching { uriHandler.openUri(contributor.url) }
-                },
+                modifier = contributor.url?.let { url ->
+                    Modifier.clickable { runCatching { uriHandler.openUri(url) } }
+                } ?: Modifier,
+            )
+        }
+        if (attribution.songwriters.isNotEmpty()) {
+            Text(
+                text = "Songwriters: ${attribution.songwriters.joinToString(", ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.58f),
             )
         }
     }

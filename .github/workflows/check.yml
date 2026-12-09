@@ -96,37 +96,72 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
-      # Android Emulator 37.3+ requires explicit opt-in for software CPU
-      # emulation when KVM is unavailable on a hosted Linux runner.
-      # compileSdk remains 37; API 36 is used for runtime smoke verification.
-      # Keep the ART regression gate focused on the three classes that
-      # previously caused VerifyError / force-close reports. The unrelated
-      # Android Auto MediaBrowser suite needs a working media-session service
-      # and was timing out on the software-rendered CI emulator.
+      # Launch the emulator ourselves instead of android-emulator-runner.
+      # The action can fail during its post-boot input/settings calls on a
+      # software-emulated runner before the Gradle instrumentation command starts.
+      # Keep the same API 36 ART regression gate without disabling the test.
       - name: Verify critical UI classes on Android Runtime
         timeout-minutes: 45
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          # Keep this as one shell line: the emulator action executes each
-          # newline in its script input as a separate command.
-          script: >-
-            adb start-server;
-            adb devices -l;
-            for attempt in $(seq 1 60); do
-            adb shell cmd package list packages >/dev/null 2>&1 && break;
-            sleep 5; done;
-            adb shell cmd package list packages >/dev/null 2>&1 ||
-            { echo "Android Package Manager did not become ready within 5 minutes.";
-            adb devices -l; exit 1; };
-            ./gradlew --no-daemon --max-workers=2 --console=plain
-            :app:connectedProdDebugAndroidTest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_IMAGE="system-images;android-36;google_apis;x86_64"
+          SERIAL="emulator-5554"
+          EMULATOR_LOG="$RUNNER_TEMP/musikku-emulator.log"
+
+          sdkmanager --install "emulator" "platform-tools" "$SDK_IMAGE" --channel=0
+          echo "no" | avdmanager create avd --force -n musikku-ci --package "$SDK_IMAGE" --device "pixel_6"
+
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd musikku-ci \
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
+            -no-boot-anim -accel off >"$EMULATOR_LOG" 2>&1 &
+          EMULATOR_PID=$!
+
+          cleanup() {
+            adb -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+            kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+            wait "$EMULATOR_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          adb start-server
+          echo "Waiting for $SERIAL to connect..."
+          connected=false
+          for attempt in $(seq 1 90); do
+            if adb -s "$SERIAL" get-state >/dev/null 2>&1; then
+              connected=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$connected" != "true" ]]; then
+            echo "::error::Emulator did not connect to ADB."
+            adb devices -l || true
+            tail -n 200 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+
+          echo "Waiting for Android boot and Package Manager..."
+          ready=false
+          for attempt in $(seq 1 900); do
+            booted="$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$booted" == "1" ]] && adb -s "$SERIAL" shell cmd package list packages >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != "true" ]]; then
+            echo "::error::Android emulator/Package Manager did not become ready within 15 minutes."
+            adb devices -l || true
+            tail -n 200 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+
+          echo "Android emulator is ready. Running ART smoke test."
+          ./gradlew --no-daemon --max-workers=2 --console=plain \
+            :app:connectedProdDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
 
       - name: Upload test reports

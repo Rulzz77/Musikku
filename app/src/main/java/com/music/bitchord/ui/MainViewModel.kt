@@ -523,10 +523,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (selected.source != LyricsSource.SPICY_LYRICS) {
                     withContext(Dispatchers.IO) {
                         PersistentLyricsCache.write(
-                        context = getApplication<Application>(),
-                        cacheKey = cacheKey,
-                        source = selected.source,
-                        durationMs = durationMs,
+                            context = getApplication<Application>(),
+                            cacheKey = cacheKey,
+                            source = selected.source,
+                            durationMs = durationMs,
                             lines = selected.lines,
                         )
                     }

@@ -863,10 +863,9 @@ private fun SweptLyricLine(
     // [LyricLine.animatesFromMs]), so a line nobody is singing never redraws.
     //
     // Read in draw, every line on screen used to redraw on every frame of
-    // playback, and each line away from the playing one sits under a blur
-    // that then had to be worked out again — most of the panel's frame, for a
-    // picture that had not changed. Paused, nothing moved, which is why the
-    // panel was smooth paused and slow playing.
+    // playback, even though a line away from the playing one and its halo have
+    // not changed. Paused, nothing moved, which is why the panel was smooth
+    // paused and slow playing.
     val phase = remember(line, clock) {
         derivedStateOf(structuralEqualityPolicy()) {
             val now = clock.longValue
@@ -2245,7 +2244,6 @@ internal fun LyricsPanel(
                 ) {
                 Box(
                     modifier = Modifier
-                        
                         .clip(RoundedCornerShape(10.dp))
                         // A gap is nothing to pick, so it only ever seeks — and
                         // not even that while a pick is open, where a stray tap
@@ -2391,7 +2389,6 @@ internal fun LyricsPanel(
                                 )
                         }
                     }
-                    
                     .clip(RoundedCornerShape(10.dp))
                     // The chosen lines are marked on the row itself rather
                     // than with a mark beside it: a lane down the side would

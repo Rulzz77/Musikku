@@ -365,16 +365,17 @@ private val GAP_ROW_SPACING = 16.dp
 private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
 
 /**
- * Spicy Lyrics' current renderer applies this radius as a text-shadow halo,
- * not as Gaussian blur over the whole lyric row. The letterforms should stay crisp.
+ * Spicy Lyrics' renderer uses CSS pixels for its text-shadow halo. Compose's
+ * Shadow.blurRadius also consumes pixels, so keep this profile as raw px
+ * rather than converting density-independent dp (which over-blurs on phones).
  */
-private val LINE_FALLOFF_HALO = arrayOf(
-    0.dp,
-    1.25.dp,
-    2.5.dp,
-    3.75.dp,
-    5.dp,
-    6.25.dp,
+private val LINE_FALLOFF_HALO_PX = floatArrayOf(
+    0f,
+    1.25f,
+    2.5f,
+    3.75f,
+    5f,
+    6.25f,
 )
 
 /** Match Spicy's restrained shadow opacity without softening the letterforms. */
@@ -405,9 +406,9 @@ private fun TextStyle.withLyricHalo(radiusPx: Float, intensity: Float): TextStyl
 private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
 
 /** Pure halo-radius lookup, kept visible to JVM tests for both panel layouts. */
-internal fun lyricLineHaloRadiusForDistance(distance: Int, centerFocus: Boolean): Dp {
+internal fun lyricLineHaloRadiusForDistance(distance: Int, centerFocus: Boolean): Float {
     val maxDistance = if (centerFocus) LINE_FALLOFF_ALPHA.lastIndex else LINE_FALLOFF_ALPHA_PHONE.lastIndex
-    return LINE_FALLOFF_HALO[distance.coerceIn(0, maxDistance)]
+    return LINE_FALLOFF_HALO_PX[distance.coerceIn(0, maxDistance)]
 }
 
 /**
@@ -833,8 +834,8 @@ private fun SweptLyricLine(
     glowAlpha: Float = 0f,
     glowRadius: Dp = GLOW_RADIUS,
     glowRoom: Dp = 0.dp,
-    /** Soft Spicy Lyrics-style text-shadow radius; zero leaves glyphs untouched. */
-    haloRadius: Dp = 0.dp,
+    /** Soft Spicy Lyrics-style text-shadow radius in physical px; zero leaves glyphs untouched. */
+    haloRadius: Float = 0f,
     feather: Boolean = false,
     rise: Boolean = true,
     alignEnd: Boolean = false,
@@ -851,9 +852,8 @@ private fun SweptLyricLine(
     // rather than allocated per frame: a held word is seven letters at the
     // outside, but this runs on every frame of every line that has one.
     val growth = remember { CharGrowth() }
-    val haloRadiusPx = with(LocalDensity.current) { haloRadius.toPx() }
-    val haloStyle = remember(style, haloRadiusPx, dimAlpha) {
-        style.withLyricHalo(haloRadiusPx, dimAlpha)
+    val haloStyle = remember(style, haloRadius, dimAlpha) {
+        style.withLyricHalo(haloRadius, dimAlpha)
     }
 
     // Where this line is in its own animation — not started, moving, or done —
@@ -2184,9 +2184,9 @@ internal fun LyricsPanel(
             // the same floor rather than fading to nothing.
             val falloff = if (centerFocus) LINE_FALLOFF_ALPHA else LINE_FALLOFF_ALPHA_PHONE
             val step = distance.coerceAtMost(falloff.lastIndex)
-            val haloRadius by animateDpAsState(
+            val haloRadius by animateFloatAsState(
                 targetValue = when {
-                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
+                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0f
                     else -> lyricLineHaloRadiusForDistance(distance, centerFocus)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
@@ -2635,7 +2635,7 @@ private fun PanelVoice(
     synced: Boolean,
     browsing: Boolean,
     glowAlpha: Float,
-    haloRadius: Dp,
+    haloRadius: Float,
     room: Dp,
     /** Whether this line is one of the right-hand voice's; see [LyricAlignment]. */
     alignEnd: Boolean,
@@ -2656,7 +2656,6 @@ private fun PanelVoice(
         val vazirmatn = Font(Res.font.vazirmatn_regular)
         remember(style, vazirmatn) { style.copy(fontFamily = FontFamily(vazirmatn)) }
     } else style
-    val haloRadiusPx = with(LocalDensity.current) { haloRadius.toPx() }
     if (line.isWordSynced && !browsing) {
         // Every word-synced line goes through the sweep, not just the playing
         // one — a line that has already been sung is fully revealed and one
@@ -2728,8 +2727,8 @@ private fun PanelVoice(
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
-            style = remember(lyricStyle, haloRadiusPx, lit) {
-                lyricStyle.withLyricHalo(haloRadiusPx, lit)
+            style = remember(lyricStyle, haloRadius, lit) {
+                lyricStyle.withLyricHalo(haloRadius, lit)
             },
             color = Color.White.copy(alpha = lit),
             onTextLayout = { layout = it },

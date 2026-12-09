@@ -27,6 +27,19 @@ class LyricsHaloProfileTest {
     }
 
     @Test
+    fun finishedLinesUseSpicyLyricsSungOpacity() {
+        assertEquals(0.497f, lyricLineOpacityForOffset(-1), 0.001f)
+        assertEquals(0.497f, lyricLineOpacityForOffset(-8), 0.001f)
+    }
+
+    @Test
+    fun upcomingLinesUseSpicyLyricsNotSungOpacity() {
+        assertEquals(0.51f, lyricLineOpacityForOffset(0), 0.001f)
+        assertEquals(0.51f, lyricLineOpacityForOffset(1), 0.001f)
+        assertEquals(0.51f, lyricLineOpacityForOffset(8), 0.001f)
+    }
+
+    @Test
     fun negativeDistanceCannotHaloTheActiveLine() {
         assertEquals(0f, lyricLineHaloRadiusForDistance(-1), 0.001f)
         assertEquals(0f, lyricLineHaloRadiusForDistance(-10), 0.001f)

@@ -360,7 +360,29 @@ private val GAP_ROW_SPACING = 16.dp
  * further out, which is most of the list.
  */
 private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
-private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
+
+/**
+ * A clearer per-line focus ramp based on Spicy Lyrics' 1.25 blur multiplier.
+ *
+ * The active line is always zero; each surrounding row gains another 1.25dp.
+ * The centered layout uses the first five entries, while the taller phone
+ * layout can use the final 6.25dp step as more rows sit below the sung line.
+ * Keep this bounded: these are still lyrics to read, not background decoration.
+ */
+private val LINE_FALLOFF_BLUR = arrayOf(
+    0.dp,
+    1.25.dp,
+    2.5.dp,
+    3.75.dp,
+    5.dp,
+    6.25.dp,
+)
+
+/** Pure profile lookup, kept visible to JVM tests so sharp/far-line behavior stays fixed. */
+internal fun lyricLineBlurForDistance(distance: Int, centerFocus: Boolean): Dp {
+    val maxDistance = if (centerFocus) LINE_FALLOFF_ALPHA.lastIndex else LINE_FALLOFF_ALPHA_PHONE.lastIndex
+    return LINE_FALLOFF_BLUR[distance.coerceIn(0, maxDistance)]
+}
 
 /**
  * The same falloff for a phone, where the sung line is read from the top and
@@ -2142,7 +2164,7 @@ internal fun LyricsPanel(
             val blur by animateDpAsState(
                 targetValue = when {
                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
-                    else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
+                    else -> lyricLineBlurForDistance(distance, centerFocus)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricBlur",

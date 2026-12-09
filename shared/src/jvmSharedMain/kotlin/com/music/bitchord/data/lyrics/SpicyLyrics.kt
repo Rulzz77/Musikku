@@ -149,7 +149,7 @@ internal object SpicyLyrics {
         }
         val item = runCatching { element.jsonObject }.getOrNull() ?: return null
         val name = sequenceOf("username", "Username", "name", "Name")
-            .mapNotNull(item::string)
+            .mapNotNull { key -> item.string(key) }
             .firstOrNull(String::isNotBlank) ?: return null
         val url = sequenceOf("url", "Url", "profileUrl", "ProfileUrl")
             .mapNotNull(item::string)

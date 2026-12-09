@@ -365,18 +365,13 @@ private val GAP_ROW_SPACING = 16.dp
 private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
 
 /**
- * Spicy Lyrics' renderer uses CSS pixels for its text-shadow halo. Compose's
- * Shadow.blurRadius also consumes pixels, so keep this profile as raw px
- * rather than converting density-independent dp (which over-blurs on phones).
+ * Exact distance ramp used by Spicy Lyrics' line renderer, in physical px:
+ * min(1.25px * distance, 1.25px * 5.465).
+ *
+ * Compose Shadow.blurRadius also consumes px, so no dp conversion is needed.
  */
-private val LINE_FALLOFF_HALO_PX = floatArrayOf(
-    0f,
-    1.25f,
-    2.5f,
-    3.75f,
-    5f,
-    6.25f,
-)
+private const val SPICY_LINE_BLUR_MULTIPLIER_PX = 1.25f
+private const val SPICY_LINE_BLUR_MAX_PX = SPICY_LINE_BLUR_MULTIPLIER_PX * 5.465f
 
 /** Match Spicy's restrained shadow opacity without softening the letterforms. */
 private const val LYRIC_HALO_ALPHA = 0.28f
@@ -406,10 +401,9 @@ private fun TextStyle.withLyricHalo(radiusPx: Float, intensity: Float): TextStyl
 private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
 
 /** Pure halo-radius lookup, kept visible to JVM tests for both panel layouts. */
-internal fun lyricLineHaloRadiusForDistance(distance: Int, centerFocus: Boolean): Float {
-    val maxDistance = if (centerFocus) LINE_FALLOFF_ALPHA.lastIndex else LINE_FALLOFF_ALPHA_PHONE.lastIndex
-    return LINE_FALLOFF_HALO_PX[distance.coerceIn(0, maxDistance)]
-}
+internal fun lyricLineHaloRadiusForDistance(distance: Int): Float =
+    (distance.coerceAtLeast(0) * SPICY_LINE_BLUR_MULTIPLIER_PX)
+        .coerceAtMost(SPICY_LINE_BLUR_MAX_PX)
 
 /**
  * The shape of the page the lyrics are going to fill.
@@ -2187,7 +2181,7 @@ internal fun LyricsPanel(
             val haloRadius by animateFloatAsState(
                 targetValue = when {
                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0f
-                    else -> lyricLineHaloRadiusForDistance(distance, centerFocus)
+                    else -> lyricLineHaloRadiusForDistance(distance)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricFocusHalo",

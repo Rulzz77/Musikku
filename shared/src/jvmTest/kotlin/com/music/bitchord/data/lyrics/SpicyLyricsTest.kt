@@ -103,6 +103,29 @@ class SpicyLyricsTest {
     }
 
     @Test
+    fun infersDuetAlignmentFromAgentWhenOppositeFlagIsAbsent() {
+        val parsed = SpicyLyrics.parse(
+            """
+            {
+              "Status":200,
+              "Body": {
+                "Type":"Line",
+                "Content":[
+                  {"Type":"Vocal","Agent":"v1","Text":"Lead line","StartTime":1.0,"EndTime":2.0},
+                  {"Type":"Vocal","Agent":"v2","Text":"Answer line","StartTime":2.0,"EndTime":3.0}
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        assertNotNull(parsed)
+        assertEquals(
+            listOf(LyricAlignment.Start, LyricAlignment.End),
+            parsed.lines.map(LyricLine::alignment),
+        )
+    }
+
+    @Test
     fun parsesStaticLineArrayAndUnknownOrigin() {
         val parsed = SpicyLyrics.parse(
             """

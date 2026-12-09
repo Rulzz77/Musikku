@@ -96,11 +96,13 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
-      # The emulator image repository currently provides API 36; API 37 is
-      # used for compilation, but is not yet installable as an emulator image
-      # on this runner. API 36 exercises the app's runtime class verification.
+      # Android Emulator 37.3+ requires explicit opt-in for software CPU
+      # emulation when KVM is unavailable on a hosted Linux runner.
+      # compileSdk remains 37; API 36 is used for runtime smoke verification.
       - name: Verify critical UI classes on Android Runtime
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           target: google_apis

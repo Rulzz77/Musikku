@@ -114,33 +114,18 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            set -euo pipefail
-
-            # The emulator action can observe sys.boot_completed before Android's
-            # Package Manager binder service is available. Gradle's split APK
-            # installer then fails with "Can't find service: package".
-            echo "Waiting for Android Package Manager to become ready..."
-            package_manager_ready=false
+          # Keep this as one shell line: the emulator action executes each
+          # newline in its script input as a separate command.
+          script: >-
             for attempt in $(seq 1 60); do
-              if adb shell cmd package list packages >/dev/null 2>&1; then
-                package_manager_ready=true
-                echo "Package Manager is ready after attempt ${attempt}."
-                break
-              fi
-              sleep 5
-            done
-
-            if [ "${package_manager_ready}" != "true" ]; then
-              echo "::error::Android Package Manager did not become ready within 5 minutes."
-              adb devices -l || true
-              adb shell getprop || true
-              exit 1
-            fi
-
-            ./gradlew --no-daemon --max-workers=2 --console=plain \
-              :app:connectedProdDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
+            adb shell cmd package list packages >/dev/null 2>&1 && break;
+            sleep 5; done;
+            adb shell cmd package list packages >/dev/null 2>&1 ||
+            { echo "Android Package Manager did not become ready within 5 minutes.";
+            adb devices -l; exit 1; };
+            ./gradlew --no-daemon --max-workers=2 --console=plain
+            :app:connectedProdDebugAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
 
       - name: Upload test reports
         if: failure()

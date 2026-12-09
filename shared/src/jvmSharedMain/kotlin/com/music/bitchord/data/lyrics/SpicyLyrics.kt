@@ -54,17 +54,21 @@ internal object SpicyLyrics {
 
         // Syllable and Line results use Content. A Line result puts Text and
         // timing directly on each entry; a Syllable result puts them in Lead.
-        val timedLines = body["Content"]?.jsonArray.orEmpty().mapNotNull { element ->
+        val content = body["Content"]?.jsonArray.orEmpty()
+        val defaultAgent = content.mapNotNull { element ->
+            val item = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
+            item.string("Agent") ?: runCatching { item["Lead"]?.jsonObject?.string("Agent") }.getOrNull()
+        }.firstOrNull()
+        val timedLines = content.mapNotNull { element ->
             val item = element.jsonObject
             if (item["Type"]?.jsonPrimitive?.contentOrNull.equals("Interlude", ignoreCase = true)) {
                 return@mapNotNull null
             }
             val lead = item["Lead"]?.jsonObject
-            val alignment = if (item["OppositeAligned"]?.jsonPrimitive?.booleanOrNull == true) {
-                LyricAlignment.End
-            } else {
-                LyricAlignment.Start
-            }
+            val agent = item.string("Agent") ?: lead?.string("Agent")
+            val opposite = item["OppositeAligned"]?.jsonPrimitive?.booleanOrNull
+                ?: (agent != null && defaultAgent != null && agent != defaultAgent)
+            val alignment = if (opposite) LyricAlignment.End else LyricAlignment.Start
             if (lead == null) {
                 parseVoice(item, syllableSynced = false)?.copy(alignment = alignment)
             } else {

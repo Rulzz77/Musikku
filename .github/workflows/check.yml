@@ -117,6 +117,8 @@ jobs:
           # Keep this as one shell line: the emulator action executes each
           # newline in its script input as a separate command.
           script: >-
+            adb start-server;
+            adb devices -l;
             for attempt in $(seq 1 60); do
             adb shell cmd package list packages >/dev/null 2>&1 && break;
             sleep 5; done;

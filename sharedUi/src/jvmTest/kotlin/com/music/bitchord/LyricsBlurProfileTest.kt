@@ -1,38 +1,48 @@
 package com.music.bitchord
 
-import androidx.compose.ui.unit.dp
-import com.music.bitchord.ui.player.lyricLineBlurForDistance
+import com.music.bitchord.ui.player.lyricLineHaloRadiusForDistance
+import com.music.bitchord.ui.player.lyricLineOpacityForOffset
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class LyricsBlurProfileTest {
+class LyricsHaloProfileTest {
 
     @Test
-    fun activeLineRemainsSharpInBothLayouts() {
-        assertEquals(0.dp, lyricLineBlurForDistance(0, centerFocus = true))
-        assertEquals(0.dp, lyricLineBlurForDistance(0, centerFocus = false))
+    fun activeLineRemainsSharp() {
+        assertEquals(0f, lyricLineHaloRadiusForDistance(0), 0.001f)
     }
 
     @Test
-    fun centeredLayoutBuildsAVisibleBlurRampAndCapsAtItsLastRow() {
-        assertEquals(1.25.dp, lyricLineBlurForDistance(1, centerFocus = true))
-        assertEquals(2.5.dp, lyricLineBlurForDistance(2, centerFocus = true))
-        assertEquals(3.75.dp, lyricLineBlurForDistance(3, centerFocus = true))
-        assertEquals(5.dp, lyricLineBlurForDistance(4, centerFocus = true))
-        assertEquals(5.dp, lyricLineBlurForDistance(50, centerFocus = true))
+    fun haloGrowsByTheUpstreamCssPixelMultiplier() {
+        assertEquals(1.25f, lyricLineHaloRadiusForDistance(1), 0.001f)
+        assertEquals(2.5f, lyricLineHaloRadiusForDistance(2), 0.001f)
+        assertEquals(3.75f, lyricLineHaloRadiusForDistance(3), 0.001f)
+        assertEquals(5f, lyricLineHaloRadiusForDistance(4), 0.001f)
+        assertEquals(6.25f, lyricLineHaloRadiusForDistance(5), 0.001f)
     }
 
     @Test
-    fun phoneLayoutUsesTheExtraDistanceAvailableBelowTheSungLine() {
-        assertEquals(1.25.dp, lyricLineBlurForDistance(1, centerFocus = false))
-        assertEquals(5.dp, lyricLineBlurForDistance(4, centerFocus = false))
-        assertEquals(6.25.dp, lyricLineBlurForDistance(5, centerFocus = false))
-        assertEquals(6.25.dp, lyricLineBlurForDistance(50, centerFocus = false))
+    fun haloMatchesTheExactUpstreamMaximum() {
+        assertEquals(6.83125f, lyricLineHaloRadiusForDistance(6), 0.001f)
+        assertEquals(6.83125f, lyricLineHaloRadiusForDistance(50), 0.001f)
     }
 
     @Test
-    fun negativeDistanceCannotBlurTheActiveLine() {
-        assertEquals(0.dp, lyricLineBlurForDistance(-1, centerFocus = true))
-        assertEquals(0.dp, lyricLineBlurForDistance(-10, centerFocus = false))
+    fun finishedLinesUseSpicyLyricsSungOpacity() {
+        assertEquals(0.497f, lyricLineOpacityForOffset(-1), 0.001f)
+        assertEquals(0.497f, lyricLineOpacityForOffset(-8), 0.001f)
+    }
+
+    @Test
+    fun upcomingLinesUseSpicyLyricsNotSungOpacity() {
+        assertEquals(0.51f, lyricLineOpacityForOffset(0), 0.001f)
+        assertEquals(0.51f, lyricLineOpacityForOffset(1), 0.001f)
+        assertEquals(0.51f, lyricLineOpacityForOffset(8), 0.001f)
+    }
+
+    @Test
+    fun negativeDistanceCannotHaloTheActiveLine() {
+        assertEquals(0f, lyricLineHaloRadiusForDistance(-1), 0.001f)
+        assertEquals(0f, lyricLineHaloRadiusForDistance(-10), 0.001f)
     }
 }

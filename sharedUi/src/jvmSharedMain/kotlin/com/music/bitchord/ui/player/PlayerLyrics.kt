@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -354,47 +355,50 @@ private val GAP_ROW_HEIGHT = 40.dp
 private val GAP_ROW_SPACING = 16.dp
 
 /**
- * How the stack falls away either side of the line being sung.
- *
- * Indexed by distance from it. Far subtler than a linear ramp: the two lines
- * around the playing one stay legible so you can read ahead and behind, and
- * only past that does the panel let go. The last entry stands for everything
- * further out, which is most of the list.
+ * Opacity used by Spicy Lyrics' standard (non-Bloom) line renderer.
+ * It differentiates a finished line from one that has not been sung yet;
+ * distance is expressed by the halo radius, not by progressively dimming
+ * every row farther down the list. The active line is handled separately.
  */
-private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
+private const val SPICY_NOT_SUNG_LINE_ALPHA = 0.51f
+private const val SPICY_SUNG_LINE_ALPHA = 0.497f
+
+/** Match Spicy Lyrics' sung/not-sung opacity profile for inactive rows. */
+internal fun lyricLineOpacityForOffset(offset: Int): Float =
+    if (offset < 0) SPICY_SUNG_LINE_ALPHA else SPICY_NOT_SUNG_LINE_ALPHA
 
 /**
- * A clearer per-line focus ramp based on Spicy Lyrics' 1.25 blur multiplier.
+ * Exact distance ramp used by Spicy Lyrics' line renderer, in physical px:
+ * min(1.25px * distance, 1.25px * 5.465).
  *
- * The active line is always zero; each surrounding row gains another 1.25dp.
- * The centered layout uses the first five entries, while the taller phone
- * layout can use the final 6.25dp step as more rows sit below the sung line.
- * Keep this bounded: these are still lyrics to read, not background decoration.
+ * Compose Shadow.blurRadius also consumes px, so no dp conversion is needed.
  */
-private val LINE_FALLOFF_BLUR = arrayOf(
-    0.dp,
-    1.25.dp,
-    2.5.dp,
-    3.75.dp,
-    5.dp,
-    6.25.dp,
-)
+private const val SPICY_LINE_BLUR_MULTIPLIER_PX = 1.25f
+private const val SPICY_LINE_BLUR_MAX_PX = SPICY_LINE_BLUR_MULTIPLIER_PX * 5.465f
 
-/**
- * The same falloff for a phone, where the sung line is read from the top and
- * the whole stack lies below it. [LINE_FALLOFF_ALPHA] was set on a centred
- * column with only a few rows either side; down a tall phone column it reads as
- * one flat brightness, so this keeps going for a row longer and steeper. Its
- * last entry is still a floor, not zero — the bottom of the screen stays
- * readable at a glance.
- */
-private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
+/** Upstream CSS uses a 0.35 end-gradient alpha for its lyric text shadow. */
+private const val LYRIC_HALO_ALPHA = 0.35f
 
-/** Pure profile lookup, kept visible to JVM tests so sharp/far-line behavior stays fixed. */
-internal fun lyricLineBlurForDistance(distance: Int, centerFocus: Boolean): Dp {
-    val maxDistance = if (centerFocus) LINE_FALLOFF_ALPHA.lastIndex else LINE_FALLOFF_ALPHA_PHONE.lastIndex
-    return LINE_FALLOFF_BLUR[distance.coerceIn(0, maxDistance)]
-}
+/** Draw a restrained halo around glyphs while leaving the text itself sharp. */
+private fun TextStyle.withLyricHalo(radiusPx: Float): TextStyle =
+    if (radiusPx <= 0f) {
+        this
+    } else {
+        copy(
+            shadow = Shadow(
+                color = Color.White.copy(alpha = LYRIC_HALO_ALPHA),
+                offset = Offset.Zero,
+                blurRadius = radiusPx,
+            ),
+        )
+    }
+
+
+
+/** Pure halo-radius lookup, kept visible to JVM tests for both panel layouts. */
+internal fun lyricLineHaloRadiusForDistance(distance: Int): Float =
+    (distance.coerceAtLeast(0) * SPICY_LINE_BLUR_MULTIPLIER_PX)
+        .coerceAtMost(SPICY_LINE_BLUR_MAX_PX)
 
 /**
  * The shape of the page the lyrics are going to fill.
@@ -819,6 +823,8 @@ private fun SweptLyricLine(
     glowAlpha: Float = 0f,
     glowRadius: Dp = GLOW_RADIUS,
     glowRoom: Dp = 0.dp,
+    /** Soft Spicy Lyrics-style text-shadow radius in physical px; zero leaves glyphs untouched. */
+    haloRadius: Float = 0f,
     feather: Boolean = false,
     rise: Boolean = true,
     alignEnd: Boolean = false,
@@ -835,6 +841,9 @@ private fun SweptLyricLine(
     // rather than allocated per frame: a held word is seven letters at the
     // outside, but this runs on every frame of every line that has one.
     val growth = remember { CharGrowth() }
+    val haloStyle = remember(style, haloRadius, dimAlpha) {
+        style.withLyricHalo(haloRadius)
+    }
 
     // Where this line is in its own animation — not started, moving, or done —
     // which changes three times a line rather than sixty times a second. The
@@ -843,10 +852,9 @@ private fun SweptLyricLine(
     // [LyricLine.animatesFromMs]), so a line nobody is singing never redraws.
     //
     // Read in draw, every line on screen used to redraw on every frame of
-    // playback, and each line away from the playing one sits under a blur
-    // that then had to be worked out again — most of the panel's frame, for a
-    // picture that had not changed. Paused, nothing moved, which is why the
-    // panel was smooth paused and slow playing.
+    // playback, even though a line away from the playing one and its halo have
+    // not changed. Paused, nothing moved, which is why the panel was smooth
+    // paused and slow playing.
     val phase = remember(line, clock) {
         derivedStateOf(structuralEqualityPolicy()) {
             val now = clock.longValue
@@ -934,7 +942,7 @@ private fun SweptLyricLine(
     ) {
         Text(
             text = line.text,
-            style = style,
+            style = haloStyle,
             color = color.copy(alpha = dimAlpha),
             maxLines = maxLines,
             overflow = overflow,
@@ -2159,19 +2167,17 @@ internal fun LyricsPanel(
             val offset = if (scrollLine < 0) 0 else index - scrollLine
             val distance = abs(offset)
             val isActive = isSynced && index in activeRows
-            // Symmetric either side of the playing line, and shallow: the two
-            // rows around it stay readable so you can follow back over what was
-            // just sung as well as ahead, and everything past that recedes to
-            // the same floor rather than fading to nothing.
-            val falloff = if (centerFocus) LINE_FALLOFF_ALPHA else LINE_FALLOFF_ALPHA_PHONE
-            val step = distance.coerceAtMost(falloff.lastIndex)
-            val blur by animateDpAsState(
+            // Spicy Lyrics' standard renderer uses a state-based opacity rather
+            // than dimming each successive row by distance: finished lines sit
+            // at 0.497 and upcoming lines at 0.51. The halo itself still grows
+            // with distance, while the active line stays at full brightness.
+            val haloRadius by animateFloatAsState(
                 targetValue = when {
-                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
-                    else -> lyricLineBlurForDistance(distance, centerFocus)
+                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0f
+                    else -> lyricLineHaloRadiusForDistance(distance)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
-                label = "lyricBlur",
+                label = "lyricFocusHalo",
             )
             val lineAlpha by animateFloatAsState(
                 targetValue = when {
@@ -2180,7 +2186,7 @@ internal fun LyricsPanel(
                     // Reading by hand is not following along: the stack flattens
                     // to one brightness so no row is being pointed at.
                     browsing -> BROWSING_ALPHA
-                    else -> falloff[step]
+                    else -> lyricLineOpacityForOffset(offset)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricAlpha",
@@ -2225,7 +2231,6 @@ internal fun LyricsPanel(
                 ) {
                 Box(
                     modifier = Modifier
-                        .blur(blur, BlurredEdgeTreatment.Unbounded)
                         .clip(RoundedCornerShape(10.dp))
                         // A gap is nothing to pick, so it only ever seeks — and
                         // not even that while a pick is open, where a stray tap
@@ -2371,7 +2376,6 @@ internal fun LyricsPanel(
                                 )
                         }
                     }
-                    .blur(blur, BlurredEdgeTreatment.Unbounded)
                     .clip(RoundedCornerShape(10.dp))
                     // The chosen lines are marked on the row itself rather
                     // than with a mark beside it: a lane down the side would
@@ -2483,6 +2487,7 @@ internal fun LyricsPanel(
                         synced = isSynced,
                         browsing = browsing,
                         glowAlpha = glow,
+                        haloRadius = haloRadius,
                         room = GLOW_ROOM,
                         alignEnd = alignEnd,
                         laneLocked = duet,
@@ -2500,6 +2505,7 @@ internal fun LyricsPanel(
                             synced = isSynced,
                             browsing = browsing,
                             glowAlpha = 0f,
+                            haloRadius = haloRadius,
                             room = 0.dp,
                             alignEnd = alignEnd,
                             laneLocked = duet,
@@ -2542,6 +2548,7 @@ internal fun LyricsPanel(
                                 // makes the row read as two equal lines, which is
                                 // the thing this split exists to stop.
                                 glowAlpha = 0f,
+                                haloRadius = haloRadius,
                                 room = 0.dp,
                                 alignEnd = alignEnd,
                                 laneLocked = duet,
@@ -2569,6 +2576,7 @@ internal fun LyricsPanel(
                                         synced = isSynced,
                                         browsing = browsing,
                                         glowAlpha = 0f,
+                                        haloRadius = haloRadius,
                                         room = 0.dp,
                                         alignEnd = alignEnd,
                                         laneLocked = duet,
@@ -2614,6 +2622,7 @@ private fun PanelVoice(
     synced: Boolean,
     browsing: Boolean,
     glowAlpha: Float,
+    haloRadius: Float,
     room: Dp,
     /** Whether this line is one of the right-hand voice's; see [LyricAlignment]. */
     alignEnd: Boolean,
@@ -2662,6 +2671,7 @@ private fun PanelVoice(
             laneLocked = laneLocked,
             translationProgress = translationProgress,
             color = Color.White,
+            haloRadius = haloRadius,
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
@@ -2685,6 +2695,7 @@ private fun PanelVoice(
             laneLocked = laneLocked,
             translationProgress = translationProgress,
             color = Color.White,
+            haloRadius = haloRadius,
         )
     } else {
         // No word timings, so there is no sweep to light the words as they are
@@ -2703,7 +2714,9 @@ private fun PanelVoice(
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
-            style = lyricStyle,
+            style = remember(lyricStyle, haloRadius, lit) {
+                lyricStyle.withLyricHalo(haloRadius)
+            },
             color = Color.White.copy(alpha = lit),
             onTextLayout = { layout = it },
             modifier = modifier.lyricParticles(layout, translationProgress, room).padding(room),

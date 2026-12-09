@@ -116,7 +116,19 @@ jobs:
           EMULATOR_LOG="$RUNNER_TEMP/musikku-emulator.log"
 
           sdkmanager --install "emulator" "platform-tools" "$SDK_IMAGE" --channel=0
-          echo "no" | avdmanager create avd --force -n musikku-ci --package "$SDK_IMAGE" --device "pixel_6"
+
+          # Use the default hardware profile. Explicit device profiles depend on
+          # the optional devices.xml catalog, which is absent on some hosted SDK
+          # images even though the requested system image is installed.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd --force -n musikku-ci --package "$SDK_IMAGE"
+
+          if ! emulator -list-avds | grep -Fxq "musikku-ci"; then
+            echo "::error::AVD creation failed; available AVDs:"
+            emulator -list-avds || true
+            exit 1
+          fi
 
           "$ANDROID_HOME/emulator/emulator" -port 5554 -avd musikku-ci \
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \

@@ -378,12 +378,6 @@ private val LINE_FALLOFF_BLUR = arrayOf(
     6.25.dp,
 )
 
-/** Pure profile lookup, kept visible to JVM tests so sharp/far-line behavior stays fixed. */
-internal fun lyricLineBlurForDistance(distance: Int, centerFocus: Boolean): Dp {
-    val maxDistance = if (centerFocus) LINE_FALLOFF_ALPHA.lastIndex else LINE_FALLOFF_ALPHA_PHONE.lastIndex
-    return LINE_FALLOFF_BLUR[distance.coerceIn(0, maxDistance)]
-}
-
 /**
  * The same falloff for a phone, where the sung line is read from the top and
  * the whole stack lies below it. [LINE_FALLOFF_ALPHA] was set on a centred
@@ -393,6 +387,12 @@ internal fun lyricLineBlurForDistance(distance: Int, centerFocus: Boolean): Dp {
  * readable at a glance.
  */
 private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
+
+/** Pure profile lookup, kept visible to JVM tests so sharp/far-line behavior stays fixed. */
+internal fun lyricLineBlurForDistance(distance: Int, centerFocus: Boolean): Dp {
+    val maxDistance = if (centerFocus) LINE_FALLOFF_ALPHA.lastIndex else LINE_FALLOFF_ALPHA_PHONE.lastIndex
+    return LINE_FALLOFF_BLUR[distance.coerceIn(0, maxDistance)]
+}
 
 /**
  * The shape of the page the lyrics are going to fill.

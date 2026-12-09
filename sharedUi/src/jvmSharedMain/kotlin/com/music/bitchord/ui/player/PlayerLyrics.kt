@@ -105,6 +105,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringArrayResource
@@ -133,6 +134,7 @@ import com.music.bitchord.data.lyrics.isGeniusSectionHeader
 import com.music.bitchord.data.lyrics.GrowingWord
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsAttribution
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.ui.haptics.Haptic
@@ -1792,6 +1794,8 @@ internal fun LyricsPanel(
     onPickLine: (Int) -> Unit = {},
     /** Tap while picking: add or drop that line. */
     onTogglePick: (Int) -> Unit = {},
+    /** Source and contributor credits required by some lyrics providers. */
+    lyricsAttribution: LyricsAttribution? = null,
     /**
      * Holds the sung line in the middle of the panel rather than at its top.
      * For the wide layouts — TV, landscape, tablet — where a column of lyrics
@@ -2561,6 +2565,9 @@ internal fun LyricsPanel(
                 }
             }
         }
+        item {
+            LyricsAttributionFooter(lyricsAttribution)
+        }
     }
 }
 
@@ -3304,4 +3311,44 @@ internal fun rememberLyricsTranslation(
         toggleTranslation = toggleTranslation,
         toggleRomanization = toggleRomanization,
     )
+}
+
+
+/** Provider credit at the end of the scroll, as required by its source terms. */
+@Composable
+private fun LyricsAttributionFooter(attribution: LyricsAttribution?) {
+    if (attribution == null) return
+    val uriHandler = LocalUriHandler.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PLAYER_GUTTER, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = "Source: ${attribution.providerName}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.58f),
+        )
+        attribution.uploader?.let { contributor ->
+            Text(
+                text = "Uploaded by: ${contributor.name}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.72f),
+                modifier = Modifier.clickable {
+                    runCatching { uriHandler.openUri(contributor.url) }
+                },
+            )
+        }
+        attribution.maker?.let { contributor ->
+            Text(
+                text = "Made by: ${contributor.name}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.72f),
+                modifier = Modifier.clickable {
+                    runCatching { uriHandler.openUri(contributor.url) }
+                },
+            )
+        }
+    }
 }

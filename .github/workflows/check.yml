@@ -138,9 +138,9 @@ jobs:
               exit 1
             fi
 
-            ./gradlew --no-daemon --max-workers=2 --console=plain
-            :app:connectedProdDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
+            ./gradlew --no-daemon --max-workers=2 --console=plain \
+              :app:connectedProdDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
 
       - name: Upload test reports
         if: failure()

@@ -121,4 +121,6 @@ var (
 	CommunityLyricsMaxEntries = getInt("MUSIKKU_COMMUNITY_LYRICS_MAX_ENTRIES", 5000)
 	CommunityLyricsUploadRatePerMinute = getInt("MUSIKKU_COMMUNITY_LYRICS_UPLOADS_PER_MINUTE", 6)
 	CommunityLyricsReadRatePerMinute = getInt("MUSIKKU_COMMUNITY_LYRICS_READS_PER_MINUTE", 120)
+	SpicyLyricsSecretKey = strings.TrimSpace(os.Getenv("SPICY_LYRICS_SECRET_KEY"))
+	SpicyLyricsRequestsPerMinute = getInt("MUSIKKU_SPICY_LYRICS_REQUESTS_PER_MINUTE", 30)
 )

@@ -997,6 +997,7 @@ private fun BitChordApp(
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
+    val lyricsAttribution by viewModel.lyricsAttribution.collectAsStateWithLifecycle()
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
@@ -3005,6 +3006,7 @@ private fun BitChordApp(
             lyrics = lyrics,
             lyricsSource = lyricsSource,
             lyricsProviderStates = lyricsProviderStates,
+            lyricsAttribution = lyricsAttribution,
             onSelectLyricsProvider = viewModel::selectLyricsProvider,
             onReloadLyrics = viewModel::reloadCurrentLyrics,
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),

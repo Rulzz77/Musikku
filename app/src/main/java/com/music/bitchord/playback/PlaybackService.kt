@@ -106,6 +106,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -2151,7 +2152,7 @@ class PlaybackService : MediaLibraryService() {
                     artist = song.artist,
                     durationMs = durationMs,
                     album = song.albumName,
-                    sources = AppSettings.lyricsSources.value,
+                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
                     order = AppSettings.lyricsSourceOrder.value,
                 )?.lines
         }
@@ -8600,7 +8601,7 @@ class PlaybackService : MediaLibraryService() {
                     artist = currentSong.artist,
                     durationMs = trackDurationMs,
                     album = currentSong.albumName,
-                    sources = AppSettings.lyricsSources.value,
+                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
                     order = AppSettings.lyricsSourceOrder.value,
                     prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
                 )

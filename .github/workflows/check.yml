@@ -96,35 +96,134 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
-      # Android Emulator 37.3+ requires explicit opt-in for software CPU
-      # emulation when KVM is unavailable on a hosted Linux runner.
-      # compileSdk remains 37; API 36 is used for runtime smoke verification.
-      # Keep the ART regression gate focused on the three classes that
-      # previously caused VerifyError / force-close reports. The unrelated
-      # Android Auto MediaBrowser suite needs a working media-session service
-      # and was timing out on the software-rendered CI emulator.
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools emulator'
+
+      # Launch the emulator ourselves instead of android-emulator-runner.
+      # The action can fail during its post-boot input/settings calls on a
+      # software-emulated runner before the Gradle instrumentation command starts.
+      # Keep the same API 36 ART regression gate without disabling the test.
       - name: Verify critical UI classes on Android Runtime
         timeout-minutes: 45
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          # Keep this as one shell line: the emulator action executes each
-          # newline in its script input as a separate command.
-          script: >-
-            for attempt in $(seq 1 60); do
-            adb shell cmd package list packages >/dev/null 2>&1 && break;
-            sleep 5; done;
-            adb shell cmd package list packages >/dev/null 2>&1 ||
-            { echo "Android Package Manager did not become ready within 5 minutes.";
-            adb devices -l; exit 1; };
-            ./gradlew --no-daemon --max-workers=2 --console=plain
-            :app:connectedProdDebugAndroidTest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # AOSP ATD is a trimmed Android Test Device image. It keeps ART and
+          # Package Manager for instrumentation while removing Google APIs /
+          # consumer UI services that overload TCG software emulation on hosted CI.
+          SDK_IMAGE="system-images;android-36;aosp_atd;x86_64"
+          SERIAL="emulator-5554"
+          EMULATOR_LOG="$RUNNER_TEMP/musikku-emulator.log"
+
+          sdkmanager --install "emulator" "platform-tools" "$SDK_IMAGE" --channel=0
+
+          # Use the default hardware profile. Explicit device profiles depend on
+          # the optional devices.xml catalog, which is absent on some hosted SDK
+          # images even though the requested system image is installed.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd --force -n musikku-ci --package "$SDK_IMAGE"
+
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq "musikku-ci"; then
+            echo "::error::AVD creation failed; available AVDs:"
+            "$ANDROID_HOME/emulator/emulator" -list-avds || true
+            exit 1
+          fi
+
+          # ATD has a small boot/runtime footprint. Keep enough RAM for app dexing
+          # without giving a TCG guest more memory than the hosted runner can sustain.
+          cat >> "$ANDROID_AVD_HOME/musikku-ci.avd/config.ini" <<'EOF_AVD'
+          hw.ramSize=2048
+          vm.heapSize=512
+          hw.cpu.ncore=2
+          disk.dataPartition.size=4G
+          EOF_AVD
+
+          # GitHub's hosted Linux runner has no KVM. Explicitly opt in to
+          # Android Emulator's TCG software CPU emulation before using -accel off.
+          export ANDROID_I_WANT_MY_TCG=yes
+
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd musikku-ci \
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
+            -no-boot-anim -accel off >"$EMULATOR_LOG" 2>&1 &
+          EMULATOR_PID=$!
+
+          LOGCAT_LOG="$RUNNER_TEMP/musikku-logcat-stream.txt"
+          LOGCAT_PID=""
+
+          finish() {
+            exit_code=$?
+            trap - EXIT
+
+            if [[ -n "$LOGCAT_PID" ]]; then
+              kill "$LOGCAT_PID" >/dev/null 2>&1 || true
+              wait "$LOGCAT_PID" 2>/dev/null || true
+            fi
+
+            if [[ "$exit_code" -ne 0 ]]; then
+              adb -s "$SERIAL" logcat -d -b all -v threadtime \
+                > "$RUNNER_TEMP/musikku-logcat-failure.txt" 2>&1 || true
+              adb -s "$SERIAL" shell dumpsys meminfo \
+                > "$RUNNER_TEMP/musikku-meminfo.txt" 2>&1 || true
+              adb -s "$SERIAL" shell df -h /data \
+                > "$RUNNER_TEMP/musikku-data-partition.txt" 2>&1 || true
+              tail -n 300 "$EMULATOR_LOG" \
+                > "$RUNNER_TEMP/musikku-emulator-tail.txt" 2>&1 || true
+            fi
+
+            adb -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+            kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+            wait "$EMULATOR_PID" 2>/dev/null || true
+            exit "$exit_code"
+          }
+          trap finish EXIT
+
+          adb start-server
+          echo "Waiting for $SERIAL to connect..."
+          connected=false
+          for attempt in $(seq 1 90); do
+            if adb -s "$SERIAL" get-state >/dev/null 2>&1; then
+              connected=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$connected" != "true" ]]; then
+            echo "::error::Emulator did not connect to ADB."
+            adb devices -l || true
+            tail -n 200 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+
+          echo "Waiting for Android boot and Package Manager..."
+          ready=false
+          for attempt in $(seq 1 900); do
+            booted="$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$booted" == "1" ]] && adb -s "$SERIAL" shell cmd package list packages >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != "true" ]]; then
+            echo "::error::Android emulator/Package Manager did not become ready within 15 minutes."
+            adb devices -l || true
+            tail -n 200 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+
+          echo "Android emulator is ready. Capturing system logs before install."
+          adb -s "$SERIAL" logcat -c
+          adb -s "$SERIAL" logcat -b all -v threadtime > "$LOGCAT_LOG" 2>&1 &
+          LOGCAT_PID=$!
+
+          echo "Running ART smoke test with bounded Gradle memory."
+          ./gradlew --no-daemon --max-workers=1 --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
+            :app:connectedProdDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
 
       - name: Upload test reports
@@ -135,6 +234,12 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
+            ${{ runner.temp }}/musikku-emulator.log
+            ${{ runner.temp }}/musikku-emulator-tail.txt
+            ${{ runner.temp }}/musikku-logcat-stream.txt
+            ${{ runner.temp }}/musikku-logcat-failure.txt
+            ${{ runner.temp }}/musikku-meminfo.txt
+            ${{ runner.temp }}/musikku-data-partition.txt
 
   backend:
     name: Backend · Go

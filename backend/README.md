@@ -44,6 +44,28 @@ the disk's mount path. The API returns `503` when persistent storage is not
 configured, while local TTML imports and ordinary lyrics providers continue
 working normally.
 
+## Spicy Lyrics provider
+
+The Android player can request Spicy Lyrics through the MusikKu backend. The
+backend performs an exact title/artist/duration match and only then requests
+that recording's best sync. The provider response is returned with
+`Cache-Control: no-store`; the Android player keeps it in memory for the active
+track only. It is not written into the persistent lyrics cache or downloaded
+audio tags, and the lyrics share-card picker is disabled while this provider is
+selected. Contributor attribution is rendered at the end of the lyrics scroll.
+
+Set `SPICY_LYRICS_SECRET_KEY` on the backend service (Render Dashboard →
+Environment) to the secret key issued for the MusikKu Server application. Do
+not commit the key, put it in GitHub source, or add it to Android build config.
+The route `GET /api/spicy-lyrics` accepts `title`, `artist`, `duration` in
+seconds, and optional `album`; it is intended only for the MusikKu player, not
+as a general-purpose lyrics API. Requests are rate-limited per IP and only the
+first exact recording match is used.
+
+The provider's terms require in-app display only, contributor credits, and any
+stored response to be refreshed or discarded within 30 days. MusikKu currently
+avoids persistent storage entirely for this source.
+
 ## How devices stay in time
 
 This is the part worth reading before changing anything. Nothing here is

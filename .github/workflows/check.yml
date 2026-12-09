@@ -130,6 +130,10 @@ jobs:
             exit 1
           fi
 
+          # GitHub's hosted Linux runner has no KVM. Explicitly opt in to
+          # Android Emulator's TCG software CPU emulation before using -accel off.
+          export ANDROID_I_WANT_MY_TCG=yes
+
           "$ANDROID_HOME/emulator/emulator" -port 5554 -avd musikku-ci \
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
             -no-boot-anim -accel off >"$EMULATOR_LOG" 2>&1 &

@@ -38,6 +38,7 @@ class SpicyLyricsTest {
                   "Uploader": {"username":"uploader","url":"https://example.test/uploader"},
                   "Maker": {"username":"maker","url":"https://example.test/maker"}
                 },
+                "SongWriters": ["Writer One"],
                 "Content": [{
                   "Type": "Vocal",
                   "OppositeAligned": false,
@@ -58,8 +59,10 @@ class SpicyLyricsTest {
 
         assertNotNull(parsed)
         assertEquals("Spicy Lyrics", parsed.attribution.providerName)
+        assertEquals("Spicy Lyrics Community", parsed.attribution.originName)
         assertEquals("uploader", parsed.attribution.uploader?.name)
         assertEquals("https://example.test/maker", parsed.attribution.maker?.url)
+        assertEquals(listOf("Writer One"), parsed.attribution.songwriters)
         val line = parsed.lines.single()
         assertEquals("Hello world", line.text)
         assertEquals(1_000L, line.timeMs)
@@ -70,7 +73,7 @@ class SpicyLyricsTest {
     }
 
     @Test
-    fun parsesLineSyncAsLineTimedWithoutWordTimings() {
+    fun parsesLineTimedContentWithoutALeadWrapper() {
         val parsed = SpicyLyrics.parse(
             """
             {
@@ -79,13 +82,11 @@ class SpicyLyricsTest {
                 "source": "apple_music",
                 "Type": "Line",
                 "Content": [{
-                  "Type": "Vocal",
-                  "OppositeAligned": true,
-                  "Lead": {
-                    "StartTime": 3.25,
-                    "EndTime": 4.5,
-                    "Syllables": [{"Text":"Line one","StartTime":3.25,"EndTime":4.5,"IsPartOfWord":false}]
-                  }
+                  "Type":"Vocal",
+                  "Text":"Line one",
+                  "StartTime":3.25,
+                  "EndTime":4.5,
+                  "OppositeAligned":true
                 }]
               }
             }
@@ -93,16 +94,36 @@ class SpicyLyricsTest {
         )
 
         assertNotNull(parsed)
-        assertEquals("Apple Music", parsed.attribution.providerName)
+        assertEquals("Spicy Lyrics", parsed.attribution.providerName)
+        assertEquals("Apple Music", parsed.attribution.originName)
         assertEquals(3_250L, parsed.lines.single().timeMs)
         assertTrue(!parsed.lines.single().isWordSynced)
+        assertEquals(4_500L, parsed.lines.single().sungUntilMs)
         assertEquals(LyricAlignment.End, parsed.lines.single().alignment)
-        assertNull(parsed.attribution.uploader)
+    }
+
+    @Test
+    fun parsesStaticLineArrayAndUnknownOrigin() {
+        val parsed = SpicyLyrics.parse(
+            """
+            {
+              "Status":200,
+              "Body": {
+                "Type":"Static",
+                "Lines":[{"Text":"Plain line one"},{"Text":"Plain line two"}]
+              }
+            }
+            """.trimIndent(),
+        )
+        assertNotNull(parsed)
+        assertEquals("Unknown source", parsed.attribution.originName)
+        assertEquals(listOf("Plain line one", "Plain line two"), parsed.lines.map(LyricLine::text))
+        assertTrue(parsed.lines.all { it.timeMs == 0L && !it.isWordSynced })
     }
 
     @Test
     fun refusesNonSuccessAndEmptyLyricsResponses() {
         assertNull(SpicyLyrics.parse("""{"Status":404,"Body":{}}"""))
-        assertNull(SpicyLyrics.parse("""{"Status":200,"Body":{"Type":"Static","Content":[]}}"""))
+        assertNull(SpicyLyrics.parse("""{"Status":200,"Body":{"Type":"Static","Lines":[]}}"""))
     }
 }

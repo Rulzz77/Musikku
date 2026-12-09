@@ -124,9 +124,9 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | avdmanager create avd --force -n musikku-ci --package "$SDK_IMAGE"
 
-          if ! emulator -list-avds | grep -Fxq "musikku-ci"; then
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq "musikku-ci"; then
             echo "::error::AVD creation failed; available AVDs:"
-            emulator -list-avds || true
+            "$ANDROID_HOME/emulator/emulator" -list-avds || true
             exit 1
           fi
 

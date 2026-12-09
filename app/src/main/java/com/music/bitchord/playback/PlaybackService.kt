@@ -2151,7 +2151,7 @@ class PlaybackService : MediaLibraryService() {
                     artist = song.artist,
                     durationMs = durationMs,
                     album = song.albumName,
-                    sources = AppSettings.lyricsSources.value,
+                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
                     order = AppSettings.lyricsSourceOrder.value,
                 )?.lines
         }
@@ -8600,7 +8600,7 @@ class PlaybackService : MediaLibraryService() {
                     artist = currentSong.artist,
                     durationMs = trackDurationMs,
                     album = currentSong.albumName,
-                    sources = AppSettings.lyricsSources.value,
+                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
                     order = AppSettings.lyricsSourceOrder.value,
                     prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
                 )

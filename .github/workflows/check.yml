@@ -111,7 +111,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          SDK_IMAGE="system-images;android-36;google_apis;x86_64"
+          # AOSP ATD is a trimmed Android Test Device image. It keeps ART and
+          # Package Manager for instrumentation while removing Google APIs /
+          # consumer UI services that overload TCG software emulation on hosted CI.
+          SDK_IMAGE="system-images;android-36;aosp_atd;x86_64"
           SERIAL="emulator-5554"
           EMULATOR_LOG="$RUNNER_TEMP/musikku-emulator.log"
 
@@ -130,14 +133,13 @@ jobs:
             exit 1
           fi
 
-          # The app contains sizeable native libraries. Give Package Manager
-          # enough guest RAM/data space for split-APK install and dex work, while
-          # keeping Gradle's heap bounded below to avoid host-runner memory pressure.
+          # ATD has a small boot/runtime footprint. Keep enough RAM for app dexing
+          # without giving a TCG guest more memory than the hosted runner can sustain.
           cat >> "$ANDROID_AVD_HOME/musikku-ci.avd/config.ini" <<'EOF_AVD'
-          hw.ramSize=3072
+          hw.ramSize=2048
           vm.heapSize=512
           hw.cpu.ncore=2
-          disk.dataPartition.size=8G
+          disk.dataPartition.size=4G
           EOF_AVD
 
           # GitHub's hosted Linux runner has no KVM. Explicitly opt in to

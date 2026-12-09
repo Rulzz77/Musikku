@@ -179,6 +179,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsAttribution
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.LyricsBackgroundMode
@@ -1294,6 +1295,7 @@ fun NowPlayingScreen(
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
     lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
+    lyricsAttribution: LyricsAttribution? = null,
     onSelectLyricsProvider: (LyricsSource) -> Unit,
     onReloadLyrics: () -> Unit = {},
     lyricsUnavailable: Boolean,
@@ -1686,7 +1688,7 @@ fun NowPlayingScreen(
                 showLyricsProviders || showLyricsBackground || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
-    val lyricsShareEnabled = lyricsShareAvailable
+    val lyricsShareEnabled = lyricsShareAvailable && lyricsSource != LyricsSource.SPICY_LYRICS
     val lyricPicker = rememberLyricsPicker(
         song = song,
         lines = lyrics,
@@ -1695,6 +1697,12 @@ fun NowPlayingScreen(
         haptics = haptics,
         onCard = { lyricsShare = it },
     )
+    LaunchedEffect(lyricsSource) {
+        if (lyricsSource == LyricsSource.SPICY_LYRICS) {
+            lyricPicker.cancel()
+            lyricsShare = null
+        }
+    }
     // Nothing here resets [lyricsOpen] on a track change, deliberately. The
     // panel is a place, not a property of the track: someone reading along who
     // skips — or who simply lets the queue run on — means to carry on reading,
@@ -2857,6 +2865,7 @@ fun NowPlayingScreen(
                         LyricsPanel(
                             lines = lyrics.orEmpty(),
                             subLines = lyricsTranslation.subLines,
+                            lyricsAttribution = lyricsAttribution,
                             trackKey = song.videoId,
                             playhead = lyricsPlayhead,
                             looking = !lyricsUnavailable,
@@ -3542,6 +3551,7 @@ fun NowPlayingScreen(
                                 LyricsPanel(
                                     lines = lyrics.orEmpty(),
                                     subLines = lyricsTranslation.subLines,
+                                    lyricsAttribution = lyricsAttribution,
                                     trackKey = song.videoId,
                                     playhead = lyricsPlayhead,
                                     looking = !lyricsUnavailable,
@@ -5163,6 +5173,7 @@ fun NowPlayingScreen(
                                     LyricsPanel(
                                         lines = lyrics.orEmpty(),
                                         subLines = lyricsTranslation.subLines,
+                                        lyricsAttribution = lyricsAttribution,
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,
                                         looking = !lyricsUnavailable,

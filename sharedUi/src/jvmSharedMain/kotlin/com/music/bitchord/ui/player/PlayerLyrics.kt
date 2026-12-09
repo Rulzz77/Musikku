@@ -373,17 +373,17 @@ private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
 private const val SPICY_LINE_BLUR_MULTIPLIER_PX = 1.25f
 private const val SPICY_LINE_BLUR_MAX_PX = SPICY_LINE_BLUR_MULTIPLIER_PX * 5.465f
 
-/** Match Spicy's restrained shadow opacity without softening the letterforms. */
-private const val LYRIC_HALO_ALPHA = 0.28f
+/** Upstream CSS uses a 0.35 end-gradient alpha for its lyric text shadow. */
+private const val LYRIC_HALO_ALPHA = 0.35f
 
 /** Draw a restrained halo around glyphs while leaving the text itself sharp. */
-private fun TextStyle.withLyricHalo(radiusPx: Float, intensity: Float): TextStyle =
-    if (radiusPx <= 0f || intensity <= 0f) {
+private fun TextStyle.withLyricHalo(radiusPx: Float): TextStyle =
+    if (radiusPx <= 0f) {
         this
     } else {
         copy(
             shadow = Shadow(
-                color = Color.White.copy(alpha = (LYRIC_HALO_ALPHA * intensity).coerceIn(0f, LYRIC_HALO_ALPHA)),
+                color = Color.White.copy(alpha = LYRIC_HALO_ALPHA),
                 offset = Offset.Zero,
                 blurRadius = radiusPx,
             ),
@@ -847,7 +847,7 @@ private fun SweptLyricLine(
     // outside, but this runs on every frame of every line that has one.
     val growth = remember { CharGrowth() }
     val haloStyle = remember(style, haloRadius, dimAlpha) {
-        style.withLyricHalo(haloRadius, dimAlpha)
+        style.withLyricHalo(haloRadius)
     }
 
     // Where this line is in its own animation — not started, moving, or done —
@@ -2722,7 +2722,7 @@ private fun PanelVoice(
         Text(
             text = line.text,
             style = remember(lyricStyle, haloRadius, lit) {
-                lyricStyle.withLyricHalo(haloRadius, lit)
+                lyricStyle.withLyricHalo(haloRadius)
             },
             color = Color.White.copy(alpha = lit),
             onTextLayout = { layout = it },

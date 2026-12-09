@@ -96,6 +96,11 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools emulator'
+
       # Launch the emulator ourselves instead of android-emulator-runner.
       # The action can fail during its post-boot input/settings calls on a
       # software-emulated runner before the Gradle instrumentation command starts.

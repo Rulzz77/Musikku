@@ -1,5 +1,6 @@
 package com.music.bitchord.data.lyrics
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -50,49 +51,54 @@ internal object SpicyLyrics {
         val body = root["Body"]?.jsonObject ?: return null
         val syncType = body["Type"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val isSyllableSynced = syncType.equals("Syllable", ignoreCase = true)
-        val content = body["Content"]?.jsonArray ?: return null
 
-        val lines = content.mapNotNull { element ->
-            val vocal = element.jsonObject
-            if (!vocal["Type"]?.jsonPrimitive?.contentOrNull.equals("Vocal", ignoreCase = true)) {
+        // Syllable and Line results use Content. A Line result puts Text and
+        // timing directly on each entry; a Syllable result puts them in Lead.
+        val timedLines = body["Content"]?.jsonArray.orEmpty().mapNotNull { element ->
+            val item = element.jsonObject
+            if (item["Type"]?.jsonPrimitive?.contentOrNull.equals("Interlude", ignoreCase = true)) {
                 return@mapNotNull null
             }
-            val lead = vocal["Lead"]?.jsonObject ?: return@mapNotNull null
-            val parsedLead = parseVoice(lead, isSyllableSynced) ?: return@mapNotNull null
-            val alignment = if (vocal["OppositeAligned"]?.jsonPrimitive?.booleanOrNull == true) {
+            val lead = item["Lead"]?.jsonObject
+            val alignment = if (item["OppositeAligned"]?.jsonPrimitive?.booleanOrNull == true) {
                 LyricAlignment.End
             } else {
                 LyricAlignment.Start
             }
-            val background = vocal["Background"]?.jsonArray
-                ?.firstOrNull()
-                ?.let { parseVoice(it.jsonObject, isSyllableSynced) }
-                ?.copy(alignment = alignment)
-            parsedLead.copy(alignment = alignment, background = background)
+            if (lead == null) {
+                parseVoice(item, syllableSynced = false)?.copy(alignment = alignment)
+            } else {
+                val parsedLead = parseVoice(lead, isSyllableSynced) ?: return@mapNotNull null
+                val background = item["Background"]?.jsonArray
+                    ?.firstNotNullOfOrNull { candidate ->
+                        runCatching { parseVoice(candidate.jsonObject, isSyllableSynced) }.getOrNull()
+                    }
+                    ?.copy(alignment = alignment)
+                parsedLead.copy(alignment = alignment, background = background)
+            }
         }.sortedBy(LyricLine::timeMs)
 
+        // Static responses are represented separately by Lines[].Text, not
+        // Content[].Lead. They still belong in the player, just without timing.
+        val staticLines = body["Lines"]?.jsonArray.orEmpty().mapNotNull { element ->
+            val item = element.jsonObject
+            val text = item.string("Text") ?: return@mapNotNull null
+            text.takeIf(String::isNotBlank)?.let { LyricLine(timeMs = 0L, text = it) }
+        }
+        val lines = timedLines.ifEmpty { staticLines }
         if (lines.none { it.text.isNotBlank() }) return null
 
-        val source = body["source"]?.jsonPrimitive?.contentOrNull
-            ?.takeIf(String::isNotBlank)
-        val providerName = when (source?.lowercase()) {
-            "spicy_lyrics" -> "Spicy Lyrics"
-            "apple_music" -> "Apple Music"
-            null -> "Unknown source"
-            else -> source.replace('_', ' ').split(' ')
-                .filter(String::isNotBlank)
-                .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        }
-        val attribution = if (source.equals("spicy_lyrics", ignoreCase = true)) {
-            val upload = body["UploadAttribution"]?.jsonObject
-            LyricsAttribution(
-                providerName = providerName,
-                uploader = upload?.get("Uploader")?.jsonObject?.toContributor(),
-                maker = upload?.get("Maker")?.jsonObject?.toContributor(),
-            )
-        } else {
-            LyricsAttribution(providerName = providerName)
-        }
+        val rawSource = body.string("source")
+        val attribution = LyricsAttribution(
+            providerName = "Spicy Lyrics",
+            originName = rawSource?.let(::originName) ?: "Unknown source",
+            uploader = body["UploadAttribution"]?.jsonObject
+                ?.get("Uploader")?.let(::parseContributor),
+            maker = body["UploadAttribution"]?.jsonObject
+                ?.get("Maker")?.let(::parseContributor),
+            songwriters = body["SongWriters"]?.jsonArray.orEmpty()
+                .mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) },
+        )
 
         Result(lines = lines, attribution = attribution)
     }.getOrNull()
@@ -101,18 +107,19 @@ internal object SpicyLyrics {
         val rawSyllables = voice["Syllables"]?.jsonArray.orEmpty()
         val runs = rawSyllables.mapNotNull { element ->
             val syllable = element.jsonObject
-            val text = syllable["Text"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val text = syllable.string("Text") ?: return@mapNotNull null
             val start = syllable["StartTime"]?.jsonPrimitive?.doubleOrNull?.secondsToMs() ?: 0L
             val end = syllable["EndTime"]?.jsonPrimitive?.doubleOrNull?.secondsToMs() ?: start
-            // IsPartOfWord is true while this run continues the current word.
-            // A false value marks the word boundary for wordsFromRuns().
+            // IsPartOfWord marks whether this syllable joins the next one.
+            // A false value ends the current word; the trailing space becomes
+            // the boundary consumed by wordsFromRuns().
             val continuesWord = syllable["IsPartOfWord"]?.jsonPrimitive?.booleanOrNull == true
             TimedRun(start, end, text + if (continuesWord) "" else " ")
         }
 
         val text = when {
             runs.isNotEmpty() -> runs.joinToString("") { it.raw }.trim()
-            else -> voice["Text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            else -> voice.string("Text").orEmpty()
         }
         if (text.isBlank()) return null
 
@@ -135,12 +142,33 @@ internal object SpicyLyrics {
         )
     }
 
-    private fun JsonObject.toContributor(): LyricsContributor? {
-        val name = this["username"]?.jsonPrimitive?.contentOrNull?.trim()
-            ?.takeIf(String::isNotBlank) ?: return null
-        val url = this["url"]?.jsonPrimitive?.contentOrNull?.trim()
-            ?.takeIf { value -> value.startsWith("https://") } ?: return null
+    private fun parseContributor(element: kotlinx.serialization.json.JsonElement): LyricsContributor? {
+        if (element is kotlinx.serialization.json.JsonPrimitive) {
+            val name = element.contentOrNull?.trim()?.takeIf(String::isNotBlank) ?: return null
+            return LyricsContributor(name = name)
+        }
+        val item = runCatching { element.jsonObject }.getOrNull() ?: return null
+        val name = sequenceOf("username", "Username", "name", "Name")
+            .mapNotNull(item::string)
+            .firstOrNull(String::isNotBlank) ?: return null
+        val url = sequenceOf("url", "Url", "profileUrl", "ProfileUrl")
+            .mapNotNull(item::string)
+            .firstOrNull { it.startsWith("https://") }
         return LyricsContributor(name = name, url = url)
+    }
+
+    private fun JsonObject.string(name: String): String? =
+        this[name]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+
+    private fun originName(source: String): String = when (
+        source.trim().lowercase().replace('-', '_').replace(' ', '_')
+    ) {
+        "spicy_lyrics", "spicy", "community", "spl" -> "Spicy Lyrics Community"
+        "apple", "apple_music", "am", "aml" -> "Apple Music"
+        "spotify", "spotify_lyrics", "spt" -> "Spotify"
+        "uns", "unison" -> "Unison"
+        "musixmatch" -> "Musixmatch"
+        else -> source.trim()
     }
 
     private fun Double.secondsToMs(): Long =

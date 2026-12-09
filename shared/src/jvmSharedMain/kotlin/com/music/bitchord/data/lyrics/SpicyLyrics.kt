@@ -156,7 +156,7 @@ internal object SpicyLyrics {
             .mapNotNull { key -> item.string(key) }
             .firstOrNull(String::isNotBlank) ?: return null
         val url = sequenceOf("url", "Url", "profileUrl", "ProfileUrl")
-            .mapNotNull(item::string)
+            .mapNotNull { key -> item.string(key) }
             .firstOrNull { it.startsWith("https://") }
         return LyricsContributor(name = name, url = url)
     }

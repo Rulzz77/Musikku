@@ -130,6 +130,16 @@ jobs:
             exit 1
           fi
 
+          # The app contains sizeable native libraries. Give Package Manager
+          # enough guest RAM/data space for split-APK install and dex work, while
+          # keeping Gradle's heap bounded below to avoid host-runner memory pressure.
+          cat >> "$ANDROID_AVD_HOME/musikku-ci.avd/config.ini" <<'EOF_AVD'
+          hw.ramSize=3072
+          vm.heapSize=512
+          hw.cpu.ncore=2
+          disk.dataPartition.size=8G
+          EOF_AVD
+
           # GitHub's hosted Linux runner has no KVM. Explicitly opt in to
           # Android Emulator's TCG software CPU emulation before using -accel off.
           export ANDROID_I_WANT_MY_TCG=yes
@@ -139,12 +149,35 @@ jobs:
             -no-boot-anim -accel off >"$EMULATOR_LOG" 2>&1 &
           EMULATOR_PID=$!
 
-          cleanup() {
+          LOGCAT_LOG="$RUNNER_TEMP/musikku-logcat-stream.txt"
+          LOGCAT_PID=""
+
+          finish() {
+            exit_code=$?
+            trap - EXIT
+
+            if [[ -n "$LOGCAT_PID" ]]; then
+              kill "$LOGCAT_PID" >/dev/null 2>&1 || true
+              wait "$LOGCAT_PID" 2>/dev/null || true
+            fi
+
+            if [[ "$exit_code" -ne 0 ]]; then
+              adb -s "$SERIAL" logcat -d -b all -v threadtime \
+                > "$RUNNER_TEMP/musikku-logcat-failure.txt" 2>&1 || true
+              adb -s "$SERIAL" shell dumpsys meminfo \
+                > "$RUNNER_TEMP/musikku-meminfo.txt" 2>&1 || true
+              adb -s "$SERIAL" shell df -h /data \
+                > "$RUNNER_TEMP/musikku-data-partition.txt" 2>&1 || true
+              tail -n 300 "$EMULATOR_LOG" \
+                > "$RUNNER_TEMP/musikku-emulator-tail.txt" 2>&1 || true
+            fi
+
             adb -s "$SERIAL" emu kill >/dev/null 2>&1 || true
             kill "$EMULATOR_PID" >/dev/null 2>&1 || true
             wait "$EMULATOR_PID" 2>/dev/null || true
+            exit "$exit_code"
           }
-          trap cleanup EXIT
+          trap finish EXIT
 
           adb start-server
           echo "Waiting for $SERIAL to connect..."
@@ -180,8 +213,14 @@ jobs:
             exit 1
           fi
 
-          echo "Android emulator is ready. Running ART smoke test."
-          ./gradlew --no-daemon --max-workers=2 --console=plain \
+          echo "Android emulator is ready. Capturing system logs before install."
+          adb -s "$SERIAL" logcat -c
+          adb -s "$SERIAL" logcat -b all -v threadtime > "$LOGCAT_LOG" 2>&1 &
+          LOGCAT_PID=$!
+
+          echo "Running ART smoke test with bounded Gradle memory."
+          ./gradlew --no-daemon --max-workers=1 --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
             :app:connectedProdDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
 
@@ -193,6 +232,12 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
+            ${{ runner.temp }}/musikku-emulator.log
+            ${{ runner.temp }}/musikku-emulator-tail.txt
+            ${{ runner.temp }}/musikku-logcat-stream.txt
+            ${{ runner.temp }}/musikku-logcat-failure.txt
+            ${{ runner.temp }}/musikku-meminfo.txt
+            ${{ runner.temp }}/musikku-data-partition.txt
 
   backend:
     name: Backend · Go

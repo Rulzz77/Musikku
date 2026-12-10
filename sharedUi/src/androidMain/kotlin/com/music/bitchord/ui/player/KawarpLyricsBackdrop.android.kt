@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,7 @@ actual fun KawarpLyricsBackdrop(
     LaunchedEffect(engine, source) {
         val target = engine ?: return@LaunchedEffect
         val bitmap = source ?: return@LaunchedEffect
-        target.setCover(bitmap.asAndroidBitmap())
+        target.setCover(bitmap.toKawarpBitmap())
 
         // Keep the mesh visible until the first off-thread Kawase pass finishes.
         // Subsequent Canvas samples crossfade inside Kawarp without blanking.
@@ -144,3 +145,17 @@ actual fun KawarpLyricsBackdrop(
 }
 
 private const val FULLSCREEN_KAWARP_FALLBACK_SCRIM = 0.20f
+
+
+/**
+ * Kawarp's CPU prefilter reads source pixels. Canvas snapshots can be backed
+ * by a hardware bitmap, so make the small captured frame CPU-readable first.
+ */
+private fun ImageBitmap.toKawarpBitmap(): Bitmap {
+    val bitmap = asAndroidBitmap()
+    return if (bitmap.config == Bitmap.Config.HARDWARE) {
+        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+    } else {
+        bitmap
+    }
+}

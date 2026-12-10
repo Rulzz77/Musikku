@@ -368,10 +368,9 @@ internal fun lyricLineOpacityForOffset(offset: Int): Float =
     if (offset < 0) SPICY_SUNG_LINE_ALPHA else SPICY_NOT_SUNG_LINE_ALPHA
 
 /**
- * Exact distance ramp used by Spicy Lyrics' line renderer, in physical px:
- * min(1.25px * distance, 1.25px * 5.465).
- *
- * Compose Shadow.blurRadius also consumes px, so no dp conversion is needed.
+ * Exact distance ramp used by Spicy Lyrics' line renderer, in CSS px:
+ * min(1.25px * distance, 1.25px * 5.465). Converted to physical px with
+ * LocalDensity before passing it to Compose Shadow.blurRadius.
  */
 private const val SPICY_LINE_BLUR_MULTIPLIER_PX = 1.25f
 private const val SPICY_LINE_BLUR_MAX_PX = SPICY_LINE_BLUR_MULTIPLIER_PX * 5.465f
@@ -399,6 +398,14 @@ private fun TextStyle.withLyricHalo(radiusPx: Float): TextStyle =
 internal fun lyricLineHaloRadiusForDistance(distance: Int): Float =
     (distance.coerceAtLeast(0) * SPICY_LINE_BLUR_MULTIPLIER_PX)
         .coerceAtMost(SPICY_LINE_BLUR_MAX_PX)
+
+/**
+ * Spicy Lyrics measures its shadow in CSS px; Compose Shadow.blurRadius uses
+ * physical pixels. Convert through the current display density so a CSS px
+ * remains a density-independent visual pixel on Android.
+ */
+internal fun lyricHaloRadiusPhysicalPx(cssRadiusPx: Float, density: Float): Float =
+    cssRadiusPx.coerceAtLeast(0f) * density.coerceAtLeast(0f)
 
 /**
  * The shape of the page the lyrics are going to fill.
@@ -823,7 +830,7 @@ private fun SweptLyricLine(
     glowAlpha: Float = 0f,
     glowRadius: Dp = GLOW_RADIUS,
     glowRoom: Dp = 0.dp,
-    /** Soft Spicy Lyrics-style text-shadow radius in physical px; zero leaves glyphs untouched. */
+    /** Spicy Lyrics CSS-pixel shadow radius; converted to physical px by LocalDensity. */
     haloRadius: Float = 0f,
     feather: Boolean = false,
     rise: Boolean = true,
@@ -841,8 +848,12 @@ private fun SweptLyricLine(
     // rather than allocated per frame: a held word is seven letters at the
     // outside, but this runs on every frame of every line that has one.
     val growth = remember { CharGrowth() }
-    val haloStyle = remember(style, haloRadius, dimAlpha) {
-        style.withLyricHalo(haloRadius)
+    val haloRadiusPhysicalPx = lyricHaloRadiusPhysicalPx(
+        haloRadius,
+        LocalDensity.current.density,
+    )
+    val haloStyle = remember(style, haloRadiusPhysicalPx) {
+        style.withLyricHalo(haloRadiusPhysicalPx)
     }
 
     // Where this line is in its own animation — not started, moving, or done —
@@ -2711,11 +2722,14 @@ private fun PanelVoice(
             targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
             label = "lyricLit",
         )
+        val density = LocalDensity.current.density
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
-            style = remember(lyricStyle, haloRadius, lit) {
-                lyricStyle.withLyricHalo(haloRadius)
+            style = remember(lyricStyle, haloRadius, lit, density) {
+                lyricStyle.withLyricHalo(
+                    lyricHaloRadiusPhysicalPx(haloRadius, density),
+                )
             },
             color = Color.White.copy(alpha = lit),
             onTextLayout = { layout = it },

@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.ui.player.lyricLineHaloRadiusForDistance
+import com.music.bitchord.ui.player.lyricHaloRadiusPhysicalPx
 import com.music.bitchord.ui.player.lyricLineOpacityForOffset
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -38,6 +39,18 @@ class LyricsHaloProfileTest {
         assertEquals(0.51f, lyricLineOpacityForOffset(0), 0.001f)
         assertEquals(0.51f, lyricLineOpacityForOffset(1), 0.001f)
         assertEquals(0.51f, lyricLineOpacityForOffset(8), 0.001f)
+    }
+
+    @Test
+    fun cssHaloRadiusScalesToPhysicalPixelsAtPhoneDensity() {
+        assertEquals(1.25f, lyricHaloRadiusPhysicalPx(1.25f, 1f), 0.001f)
+        assertEquals(3.75f, lyricHaloRadiusPhysicalPx(1.25f, 3f), 0.001f)
+        assertEquals(20.49375f, lyricHaloRadiusPhysicalPx(6.83125f, 3f), 0.001f)
+    }
+
+    @Test
+    fun negativeDensityCannotProduceNegativeHaloRadius() {
+        assertEquals(0f, lyricHaloRadiusPhysicalPx(6.83125f, -2f), 0.001f)
     }
 
     @Test

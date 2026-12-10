@@ -108,6 +108,13 @@ android {
     defaultConfig {
         minSdk = 26
     }
+    // Keep Java and Kotlin Android bytecode targets aligned. The new
+    // Java-based Kawarp AGSL engine must be compiled for the same JVM level
+    // as this module's Kotlin Android target.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
 }
 
 compose.resources {

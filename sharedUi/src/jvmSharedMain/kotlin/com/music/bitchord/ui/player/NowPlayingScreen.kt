@@ -363,13 +363,12 @@ private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
-    ambientDrift: Animatable<Float, AnimationVector1D>,
     onMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Still-cover colours are ready first; each valid Canvas read then replaces
-    // them with a fresh abstract mesh. The same mesh also feeds the subtle
-    // top-edge haze drawn over the Canvas pane.
+    // Keep the mesh for pre-AGSL devices and the soft veil over the Canvas
+    // pane. The main DYNAMIC_KAWARP background now uses the native Kawarp
+    // engine: Kawase blur is baked into a 128px source and domain-warped on GPU.
     val mesh = rememberArtworkMesh(
         imageUrl = imageUrl,
         canvasFrame = canvasFrame,
@@ -379,26 +378,12 @@ private fun FullscreenLyricsAmbientBackdrop(
     )
     SideEffect { onMeshAvailable(mesh) }
 
-    // The palette follows the artwork, while this independent slow drift makes
-    // the ambient light travel across it rather than simply changing with frames.
     Box(modifier = modifier.background(Color(0xFF25212D))) {
-        ArtworkMeshBackdrop(
-            mesh = mesh,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = 0.88f
-                scaleX = 1.20f
-                scaleY = 1.18f
-                val phase = ambientDrift.value
-                translationX =
-                    kotlin.math.sin(phase) * size.width * 0.046f +
-                        kotlin.math.cos(phase * 0.47f) * size.width * 0.017f
-                translationY =
-                    kotlin.math.cos(phase * 0.73f) * size.height * 0.034f +
-                        kotlin.math.sin(phase * 0.31f) * size.height * 0.014f
-                rotationZ = kotlin.math.sin(phase * 0.39f) * 1.10f
-            },
-            fallback = Color(0xFF2A2532),
-            scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
+        KawarpLyricsBackdrop(
+            imageUrl = imageUrl,
+            canvasFrame = canvasFrame,
+            fallbackMesh = mesh,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -478,7 +463,6 @@ private fun LyricsViewBackdrop(
     artistImageUrl: String?,
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
-    ambientDrift: Animatable<Float, AnimationVector1D>,
     onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -491,7 +475,6 @@ private fun LyricsViewBackdrop(
                 trackKey = trackKey,
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
-                ambientDrift = ambientDrift,
                 onMeshAvailable = onAmbientMeshAvailable,
                 modifier = modifier,
             )
@@ -2508,7 +2491,6 @@ fun NowPlayingScreen(
                     artistImageUrl = artistImageUrl,
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
-                    ambientDrift = fullscreenAmbientDrift,
                     onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )

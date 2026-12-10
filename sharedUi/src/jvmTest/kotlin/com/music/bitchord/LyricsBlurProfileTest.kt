@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.ui.player.lyricLineHaloRadiusForDistance
+import com.music.bitchord.ui.player.lyricHaloRadiusPhysicalPx
 import com.music.bitchord.ui.player.lyricLineOpacityForOffset
 import org.junit.Assert.assertEquals
 import org.junit.Test

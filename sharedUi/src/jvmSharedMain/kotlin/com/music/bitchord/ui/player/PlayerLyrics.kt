@@ -2722,12 +2722,13 @@ private fun PanelVoice(
             targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
             label = "lyricLit",
         )
+        val density = LocalDensity.current.density
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
-            style = remember(lyricStyle, haloRadius, lit, LocalDensity.current.density) {
+            style = remember(lyricStyle, haloRadius, lit, density) {
                 lyricStyle.withLyricHalo(
-                    lyricHaloRadiusPhysicalPx(haloRadius, LocalDensity.current.density),
+                    lyricHaloRadiusPhysicalPx(haloRadius, density),
                 )
             },
             color = Color.White.copy(alpha = lit),

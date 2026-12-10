@@ -21,10 +21,9 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.size.Size
 import coil3.toImageBitmap
 import com.music.bitchord.ui.graphics.forPixelAccess
-import com.music.bitchord.data.settings.PlayerSettings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kawarp.KawarpEngine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull

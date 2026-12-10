@@ -22,7 +22,7 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.toImageBitmap
+import com.music.bitchord.ui.graphics.toImageBitmap
 import com.music.bitchord.ui.graphics.forPixelAccess
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kawarp.KawarpEngine

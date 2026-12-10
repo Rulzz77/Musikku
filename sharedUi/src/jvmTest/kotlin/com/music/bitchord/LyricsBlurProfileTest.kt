@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import com.music.bitchord.ui.player.lyricLineHaloRadiusForDistance
 import com.music.bitchord.ui.player.lyricHaloRadiusPhysicalPx
+import com.music.bitchord.ui.player.lyricHaloAlphaForSung
 import com.music.bitchord.ui.player.lyricLineOpacityForOffset
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -39,6 +40,12 @@ class LyricsHaloProfileTest {
         assertEquals(0.51f, lyricLineOpacityForOffset(0), 0.001f)
         assertEquals(0.51f, lyricLineOpacityForOffset(1), 0.001f)
         assertEquals(0.51f, lyricLineOpacityForOffset(8), 0.001f)
+    }
+
+    @Test
+    fun sungAndUpcomingLinesUseTheirOwnSpicyTextShadowOpacity() {
+        assertEquals(0.85f, lyricHaloAlphaForSung(true), 0.001f)
+        assertEquals(0.35f, lyricHaloAlphaForSung(false), 0.001f)
     }
 
     @Test

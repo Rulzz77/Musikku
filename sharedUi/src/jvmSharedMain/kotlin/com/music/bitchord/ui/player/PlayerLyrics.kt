@@ -375,23 +375,31 @@ internal fun lyricLineOpacityForOffset(offset: Int): Float =
 private const val SPICY_LINE_BLUR_MULTIPLIER_PX = 1.25f
 private const val SPICY_LINE_BLUR_MAX_PX = SPICY_LINE_BLUR_MULTIPLIER_PX * 5.465f
 
-/** Upstream CSS uses a 0.35 end-gradient alpha for its lyric text shadow. */
-private const val LYRIC_HALO_ALPHA = 0.35f
+/**
+ * Spicy Mixed.css uses the end-gradient alpha for upcoming lines, but the
+ * brighter gradient alpha for lines already sung. The outer line opacity
+ * (0.51 / 0.497) is applied separately by the row layer.
+ */
+private const val SPICY_NOT_SUNG_HALO_ALPHA = 0.35f
+private const val SPICY_SUNG_HALO_ALPHA = 0.85f
 
-/** Draw a restrained halo around glyphs while leaving the text itself sharp. */
-private fun TextStyle.withLyricHalo(radiusPx: Float): TextStyle =
-    if (radiusPx <= 0f) {
+/** Match the text-shadow opacity used by Spicy Lyrics for each line state. */
+internal fun lyricHaloAlphaForSung(sung: Boolean): Float =
+    if (sung) SPICY_SUNG_HALO_ALPHA else SPICY_NOT_SUNG_HALO_ALPHA
+
+/** Draw a state-matched halo around glyphs while leaving the text itself sharp. */
+private fun TextStyle.withLyricHalo(radiusPx: Float, haloAlpha: Float): TextStyle =
+    if (radiusPx <= 0f || haloAlpha <= 0f) {
         this
     } else {
         copy(
             shadow = Shadow(
-                color = Color.White.copy(alpha = LYRIC_HALO_ALPHA),
+                color = Color.White.copy(alpha = haloAlpha),
                 offset = Offset.Zero,
                 blurRadius = radiusPx,
             ),
         )
     }
-
 
 
 /** Pure halo-radius lookup, kept visible to JVM tests for both panel layouts. */
@@ -832,6 +840,8 @@ private fun SweptLyricLine(
     glowRoom: Dp = 0.dp,
     /** Spicy Lyrics CSS-pixel shadow radius; converted to physical px by LocalDensity. */
     haloRadius: Float = 0f,
+    /** Opacity follows Spicy Lyrics' distinct Sung and NotSung text-shadow rules. */
+    haloAlpha: Float = SPICY_NOT_SUNG_HALO_ALPHA,
     feather: Boolean = false,
     rise: Boolean = true,
     alignEnd: Boolean = false,
@@ -852,8 +862,8 @@ private fun SweptLyricLine(
         haloRadius,
         LocalDensity.current.density,
     )
-    val haloStyle = remember(style, haloRadiusPhysicalPx) {
-        style.withLyricHalo(haloRadiusPhysicalPx)
+    val haloStyle = remember(style, haloRadiusPhysicalPx, haloAlpha) {
+        style.withLyricHalo(haloRadiusPhysicalPx, haloAlpha)
     }
 
     // Where this line is in its own animation — not started, moving, or done —
@@ -2654,6 +2664,7 @@ private fun PanelVoice(
         val vazirmatn = Font(Res.font.vazirmatn_regular)
         remember(style, vazirmatn) { style.copy(fontFamily = FontFamily(vazirmatn)) }
     } else style
+    val haloAlpha = lyricHaloAlphaForSung(sung)
     if (line.isWordSynced && !browsing) {
         // Every word-synced line goes through the sweep, not just the playing
         // one — a line that has already been sung is fully revealed and one
@@ -2683,6 +2694,7 @@ private fun PanelVoice(
             translationProgress = translationProgress,
             color = Color.White,
             haloRadius = haloRadius,
+            haloAlpha = haloAlpha,
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
@@ -2726,9 +2738,10 @@ private fun PanelVoice(
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
-            style = remember(lyricStyle, haloRadius, lit, density) {
+            style = remember(lyricStyle, haloRadius, lit, density, haloAlpha) {
                 lyricStyle.withLyricHalo(
                     lyricHaloRadiusPhysicalPx(haloRadius, density),
+                    haloAlpha,
                 )
             },
             color = Color.White.copy(alpha = lit),

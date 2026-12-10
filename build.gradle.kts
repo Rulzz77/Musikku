@@ -9,8 +9,8 @@
  * Phone app version. The in-app updater reads the version name as a number;
  * the "v" belongs to the release tag, not this value.
  */
-extra["musikkuVersionCode"] = 149
-extra["musikkuVersionName"] = "0.2.47"
+extra["musikkuVersionCode"] = 150
+extra["musikkuVersionName"] = "0.2.48"
 extra["musikkuBetaSuffix"] = ""
 
 /*

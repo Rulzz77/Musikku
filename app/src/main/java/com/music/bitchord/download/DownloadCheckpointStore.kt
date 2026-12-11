@@ -38,7 +38,7 @@ internal object DownloadCheckpointStore {
 
         val identityHash = digest(identity)
         val lines = runCatching { metadata.readLines() }.getOrDefault(emptyList())
-        val expectedTotal = lines.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
+        var expectedTotal = lines.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
         val matchingIdentity = lines.firstOrNull() == identityHash
         var offset = part.takeIf { matchingIdentity && it.isFile }?.length() ?: 0L
 
@@ -47,6 +47,7 @@ internal object DownloadCheckpointStore {
         ) {
             part.delete()
             offset = 0L
+            expectedTotal = null
             writeMetadata(metadata, identityHash, null)
         }
 

@@ -4,6 +4,7 @@ import com.music.bitchord.download.DownloadCheckpointStore
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,7 +36,7 @@ class DownloadCheckpointStoreTest {
 
             val changed = DownloadCheckpointStore.open(root, "video-2", "youtube:251:webm")
             assertEquals(0L, changed.offset)
-            assertEquals(null, changed.expectedTotal)
+            assertNull(changed.expectedTotal)
             assertEquals(0L, changed.file.length())
         } finally {
             root.deleteRecursively()

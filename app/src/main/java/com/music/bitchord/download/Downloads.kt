@@ -530,7 +530,10 @@ object Downloads {
         }
         job?.cancel()
         clear(videoId)
-        if (::appContext.isInitialized) DownloadCheckpointStore.discard(appContext, videoId)
+        if (::appContext.isInitialized) {
+            DownloadCheckpointStore.discard(appContext, videoId)
+            OfflineHls.discard(appContext, videoId)
+        }
         // A download the user called off is not something they need reminding to
         // check on, so it leaves the manager rather than sitting in it as a
         // permanent "cancelled" row.
@@ -1451,6 +1454,7 @@ object Downloads {
 
                 val manifest = route.offlineHls
                 if (manifest != null) {
+                    DownloadCheckpointStore.discard(context, id)
                     val onSegment: (Long, Long) -> Unit = { written, total ->
                         val fraction = written.toFloat() / total
                         _active.update { it + (id to DownloadState.Running(fraction)) }
@@ -1478,12 +1482,14 @@ object Downloads {
                         )
                     }
                     remember(song, track, savedUri, route.downloadFormat)
+                    DownloadCheckpointStore.discard(context, id)
                     DownloadSession.done(id)
                     clear(id)
                     Log.d(TAG, "saved offline ${if (manifest.dash) "DASH" else "HLS"} package for $name")
                     return@coroutineScope
                 }
 
+                OfflineHls.discard(context, id)
                 var checkpoint = DownloadCheckpointStore.open(context, id, route.resumeIdentity)
                 var destination = DownloadStore.begin(context, name, route.mimeType, checkpoint.file)
                 pending = destination

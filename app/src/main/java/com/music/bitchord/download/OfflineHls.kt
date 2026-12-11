@@ -20,6 +20,12 @@ import java.security.MessageDigest
  * put in a fresh MP4 (notably FLAC and Dolby variants).
  */
 internal object OfflineHls {
+    /** Remove an abandoned HLS/DASH package when the user cancels its download. */
+    fun discard(context: Context, id: String) {
+        File(File(context.filesDir, "offline-hls"), id.hashCode().toUInt().toString(16))
+            .deleteRecursively()
+    }
+
     suspend fun save(
         context: Context,
         id: String,

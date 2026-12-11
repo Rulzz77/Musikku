@@ -107,6 +107,7 @@ import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.SpicyLyricsEndpoint
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -2152,8 +2153,11 @@ class PlaybackService : MediaLibraryService() {
                     artist = song.artist,
                     durationMs = durationMs,
                     album = song.albumName,
-                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
+                    sources = AppSettings.lyricsSources.value,
                     order = AppSettings.lyricsSourceOrder.value,
+                    spicyLyricsEndpoint = SpicyLyricsEndpoint.fromServerBase(
+                        ListenTogether.effectiveIdleServerBase(),
+                    ),
                 )?.lines
         }
     }
@@ -8601,9 +8605,12 @@ class PlaybackService : MediaLibraryService() {
                     artist = currentSong.artist,
                     durationMs = trackDurationMs,
                     album = currentSong.albumName,
-                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
+                    sources = AppSettings.lyricsSources.value,
                     order = AppSettings.lyricsSourceOrder.value,
                     prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+                    spicyLyricsEndpoint = SpicyLyricsEndpoint.fromServerBase(
+                        ListenTogether.effectiveIdleServerBase(),
+                    ),
                 )
                 lines = found?.lines
             }

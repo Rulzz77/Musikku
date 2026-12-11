@@ -76,7 +76,6 @@ import com.music.bitchord.data.listentogether.ServerConnectionState
 import com.music.bitchord.data.remote.RemoteConfig
 import com.music.bitchord.data.remote.RemoteUpdateMode
 import com.music.bitchord.data.remote.isBelowMinimumVersion
-import com.music.bitchord.BuildConfig
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api

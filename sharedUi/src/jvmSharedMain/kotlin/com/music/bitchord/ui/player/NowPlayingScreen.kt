@@ -2465,8 +2465,17 @@ fun NowPlayingScreen(
     if (lyricsFullscreenVisible) {
         val reduceFullscreenAmbientAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
         val fullscreenAmbientDrift = remember(song.videoId) { Animatable(0f) }
-        LaunchedEffect(song.videoId, reduceFullscreenAmbientAnimation) {
-            if (reduceFullscreenAmbientAnimation) {
+        LaunchedEffect(
+            song.videoId,
+            reduceFullscreenAmbientAnimation,
+            canvas?.url,
+            lyricsBackgroundMode,
+        ) {
+            if (
+                reduceFullscreenAmbientAnimation ||
+                canvas == null ||
+                lyricsBackgroundMode != LyricsBackgroundMode.DYNAMIC_KAWARP
+            ) {
                 fullscreenAmbientDrift.snapTo(0f)
             } else {
                 while (true) {

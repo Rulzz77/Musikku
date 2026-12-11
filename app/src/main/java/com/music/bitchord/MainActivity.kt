@@ -943,7 +943,8 @@ private fun BitChordApp(
      * user offline without a way to recover.
      */
     val updateNotice = updateAvailable
-    val mandatoryUpdate = updateNotice != null &&
+    val mandatoryUpdate = updateNotice?.apkUrl != null &&
+        updateNotice.apkSha256 != null &&
         remoteConfig.update.mode == RemoteUpdateMode.MANDATORY &&
         isBelowMinimumVersion(
             BuildConfig.VERSION_NAME.substringBefore('-'),

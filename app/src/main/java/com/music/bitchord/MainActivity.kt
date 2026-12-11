@@ -5999,7 +5999,7 @@ private fun BitChordApp(
             updateNotice?.let { update ->
                 UpdateAvailableDialog(
                     version = update.version,
-                    notes = update.notes,
+                    notes = update.notes ?: remoteConfig.update.message.takeIf { it.isNotBlank() },
                     downloadAvailable = update.apkUrl != null,
                     mandatory = mandatoryUpdate,
                     hazeState = hazeState,

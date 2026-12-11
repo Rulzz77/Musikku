@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 expect fun KawarpLyricsBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
+    /** True while a known Canvas is waiting to paint its first frame. */
+    canvasExpected: Boolean,
     fallbackMesh: ArtworkMesh?,
     modifier: Modifier = Modifier,
 )

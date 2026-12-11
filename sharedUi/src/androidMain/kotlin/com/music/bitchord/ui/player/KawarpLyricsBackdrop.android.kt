@@ -32,9 +32,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val KAWARP_COVER_DECODE_PX = 512
 private const val KAWARP_BLUR_PASSES = 8
 private const val KAWARP_ANIMATION_SPEED = 0.1f
-// Canvas video and the ambient shader share the phone GPU. 30fps keeps the
-// background fluid while leaving frame time for ExoPlayer's TextureView.
-private const val KAWARP_FRAME_INTERVAL_NS = 33_333_333L
+// Keep the shader to 15fps; the video itself is decoded independently.
+private const val KAWARP_FRAME_INTERVAL_NS = 66_666_667L
 
 /**
  * Android's native AGSL port of Kawarp. It pre-blurs the 128px source with
@@ -46,6 +45,7 @@ private const val KAWARP_FRAME_INTERVAL_NS = 33_333_333L
 actual fun KawarpLyricsBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
+    canvasExpected: Boolean,
     fallbackMesh: ArtworkMesh?,
     modifier: Modifier,
 ) {
@@ -114,8 +114,15 @@ actual fun KawarpLyricsBackdrop(
 
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     var frameTick by remember(engine) { mutableIntStateOf(0) }
-    LaunchedEffect(engine, engineReady, reduceAnimation) {
-        if (engine == null || !engineReady || reduceAnimation) return@LaunchedEffect
+    LaunchedEffect(engine, engineReady, reduceAnimation, canvasExpected, canvasFrame != null) {
+        // A known Canvas is still waiting for its first TextureView frame.
+        // Draw the cover-based poster once, but do not animate the full-screen
+        // shader until the video has actually rendered. This avoids starving
+        // the very first video frame that makes the Canvas visible. Tracks
+        // without Canvas keep their animated artwork backdrop as usual.
+        if (engine == null || !engineReady || reduceAnimation || (canvasExpected && canvasFrame == null)) {
+            return@LaunchedEffect
+        }
         var lastDrawNanos = 0L
         while (isActive) {
             withFrameNanos { frameTimeNanos ->

@@ -363,6 +363,7 @@ private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
+    canvasExpected: Boolean,
     onMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -382,6 +383,7 @@ private fun FullscreenLyricsAmbientBackdrop(
         KawarpLyricsBackdrop(
             imageUrl = imageUrl,
             canvasFrame = canvasFrame,
+            canvasExpected = canvasExpected,
             fallbackMesh = mesh,
             modifier = Modifier.fillMaxSize(),
         )
@@ -463,6 +465,7 @@ private fun LyricsViewBackdrop(
     artistImageUrl: String?,
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
+    canvasExpected: Boolean,
     onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -475,6 +478,7 @@ private fun LyricsViewBackdrop(
                 trackKey = trackKey,
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
+                canvasExpected = canvasExpected,
                 onMeshAvailable = onAmbientMeshAvailable,
                 modifier = modifier,
             )
@@ -2500,6 +2504,7 @@ fun NowPlayingScreen(
                     artistImageUrl = artistImageUrl,
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
+                    canvasExpected = canvas != null,
                     onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )

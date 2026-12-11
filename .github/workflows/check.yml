@@ -198,24 +198,48 @@ jobs:
             exit 1
           fi
 
-          echo "Waiting for Android boot and Package Manager..."
-          ready=false
+          echo "Waiting for Android boot, Activity Manager, and Package Manager..."
+          ready_checks=0
           for attempt in $(seq 1 900); do
             booted="$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            if [[ "$booted" == "1" ]] && adb -s "$SERIAL" shell cmd package list packages >/dev/null 2>&1; then
-              ready=true
-              break
+            package_service="$(adb -s "$SERIAL" shell service check package 2>/dev/null | tr -d '\r' || true)"
+            activity_service="$(adb -s "$SERIAL" shell service check activity 2>/dev/null | tr -d '\r' || true)"
+            packages_ok=false
+            user_ok=false
+
+            if [[ "$booted" == "1" ]] \
+              && [[ "$package_service" == *"found"* ]] \
+              && [[ "$activity_service" == *"found"* ]] \
+              && adb -s "$SERIAL" shell cmd package list packages >/dev/null 2>&1; then
+              packages_ok=true
             fi
-            sleep 1
+
+            if [[ "$packages_ok" == "true" ]] \
+              && adb -s "$SERIAL" shell am get-current-user >/dev/null 2>&1; then
+              user_ok=true
+            fi
+
+            if [[ "$packages_ok" == "true" && "$user_ok" == "true" ]]; then
+              ready_checks=$((ready_checks + 1))
+              if [[ "$ready_checks" -ge 10 ]]; then
+                ready=true
+                break
+              fi
+            else
+              ready_checks=0
+            fi
+            sleep 2
           done
-          if [[ "$ready" != "true" ]]; then
-            echo "::error::Android emulator/Package Manager did not become ready within 15 minutes."
+          if [[ "${ready:-false}" != "true" ]]; then
+            echo "::error::Android emulator services did not remain ready for 20 consecutive seconds within 30 minutes."
+            echo "Package service: ${package_service:-unavailable}"
+            echo "Activity service: ${activity_service:-unavailable}"
             adb devices -l || true
             tail -n 200 "$EMULATOR_LOG" || true
             exit 1
           fi
 
-          echo "Android emulator is ready. Capturing system logs before install."
+          echo "Android emulator services are stable. Capturing system logs before install."
           adb -s "$SERIAL" logcat -c
           adb -s "$SERIAL" logcat -b all -v threadtime > "$LOGCAT_LOG" 2>&1 &
           LOGCAT_PID=$!

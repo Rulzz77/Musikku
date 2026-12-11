@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
@@ -78,8 +79,7 @@ internal object OfflineDash {
         // and is left alone on purpose: it is a path already stored in the
         // download records of every device that has one.
         val root = File(File(context.filesDir, "offline-hls"), id.hashCode().toUInt().toString(16))
-        root.deleteRecursively()
-        if (!root.mkdirs()) error("Could not create offline package")
+        if (!root.exists() && !root.mkdirs()) error("Could not create offline package")
         try {
             fun request(target: String) = Request.Builder().url(target).apply {
                 headers.forEach { (name, value) -> header(name, value) }
@@ -89,6 +89,14 @@ internal object OfflineDash {
                 response.body?.string() ?: error("Empty DASH manifest")
             }
             val plan = parse(manifest)
+            val marker = File(root, ".resume-manifest")
+            val fingerprint = MessageDigest.getInstance("SHA-256")
+                .digest(manifest.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            if (!marker.isFile || runCatching { marker.readText() }.getOrNull() != fingerprint) {
+                root.listFiles().orEmpty().forEach { it.deleteRecursively() }
+                marker.writeText(fingerprint)
+            }
             val base = url.toHttpUrlOrNull() ?: error("Invalid DASH URL")
 
             // The initialisation segment is segment-00000 so the numbering
@@ -98,10 +106,27 @@ internal object OfflineDash {
             remotes.forEachIndexed { index, remote ->
                 coroutineContext.ensureActive()
                 val target = base.resolve(remote)?.toString() ?: error("Invalid DASH segment")
-                Http.client.newCall(request(target)).execute().use { response ->
-                    if (!response.isSuccessful) error("DASH segment failed (HTTP ${response.code})")
-                    val body = response.body?.byteStream() ?: error("Empty DASH segment")
-                    body.use { input -> File(root, localName(index)).outputStream().use(input::copyTo) }
+                val segment = File(root, localName(index))
+                if (!segment.isFile || segment.length() <= 0L) {
+                    val temporary = File(root, "${localName(index)}.part")
+                    temporary.delete()
+                    try {
+                        Http.client.newCall(request(target)).execute().use { response ->
+                            if (!response.isSuccessful) error("DASH segment failed (HTTP ${response.code})")
+                            val body = response.body ?: error("Empty DASH segment")
+                            val expected = body.contentLength().takeIf { it > 0L }
+                            val copied = body.byteStream().use { input ->
+                                temporary.outputStream().use { output -> input.copyTo(output) }
+                            }
+                            if (copied <= 0L || (expected != null && copied < expected)) {
+                                error("DASH segment was interrupted")
+                            }
+                        }
+                        if (!temporary.renameTo(segment)) error("Could not checkpoint DASH segment")
+                    } catch (failure: Throwable) {
+                        temporary.delete()
+                        throw failure
+                    }
                 }
                 onProgress((index + 1).toLong(), remotes.size.toLong())
             }
@@ -109,9 +134,10 @@ internal object OfflineDash {
             File(root, "playlist.m3u8").writeText(playlist(plan))
             lyrics?.let { File(root, "lyrics.lrc").writeText(it.enhanced ?: it.plain.orEmpty()) }
             artwork?.let { File(root, "cover.${if (it.mime.contains("png")) "png" else "jpg"}").writeBytes(it.bytes) }
+            File(root, ".resume-manifest").delete()
             Uri.fromFile(File(root, "playlist.m3u8"))
         } catch (e: Throwable) {
-            root.deleteRecursively()
+            root.listFiles().orEmpty().filter { it.name.endsWith(".part") }.forEach { it.delete() }
             throw e
         }
     }

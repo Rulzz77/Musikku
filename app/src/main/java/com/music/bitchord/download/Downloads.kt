@@ -1443,6 +1443,7 @@ object Downloads {
                 if (alreadyThere != null) {
                     Log.d(TAG, "$name is already in Music; adopting it")
                     remember(song, track, alreadyThere)
+                    DownloadCheckpointStore.discard(context, id)
                     DownloadSession.done(id)
                     clear(id)
                     return@coroutineScope

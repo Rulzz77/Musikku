@@ -174,7 +174,7 @@ object Downloader {
             response.use {
                 val contentRange = it.header("Content-Range")
                 val range = contentRange?.let {
-                    Regex("""bytes\\s+(\\d+)-(\\d+)/(\\d+)""").matchEntire(it.trim())
+                    Regex("""bytes\s+(\d+)-(\d+)/(\d+)""").matchEntire(it.trim())
                 }
                 val rangeStart = range?.groupValues?.get(1)?.toLongOrNull()
                 val rangeTotal = range?.groupValues?.get(3)?.toLongOrNull()

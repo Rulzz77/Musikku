@@ -400,7 +400,11 @@ internal fun deleteIncompleteOfflineHlsPackages(directory: File?): Int {
     if (directory == null || !directory.isDirectory) return 0
     return directory.listFiles()
         .orEmpty()
-        .filter { it.isDirectory && !File(it, "playlist.m3u8").isFile }
+        .filter {
+            it.isDirectory &&
+                !File(it, "playlist.m3u8").isFile &&
+                !File(it, ".resume-manifest").isFile
+        }
         .count { packageDir -> runCatching { packageDir.deleteRecursively() }.getOrDefault(false) }
 }
 

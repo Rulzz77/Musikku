@@ -7,7 +7,8 @@
 - A resumed request must receive a valid HTTP 206 response whose Content-Range starts at the saved byte offset and reports the same total length. A changed format or rejected range causes one safe restart from byte zero; bytes from different renditions are never concatenated.
 - HLS and DASH offline packages keep each fully downloaded segment. After an interruption, completed segments are reused and only the incomplete segment is fetched again. A changed manifest fingerprint invalidates the old segment set.
 - Other source single-file streams without a stable validator restart from zero rather than risking a corrupt file.
-- Completed bytes are staged privately, tagged, then copied into the private downloads folder or a hidden MediaStore row. The destination becomes visible only after the full file is committed.
+- Resumable YouTube files are staged privately, tagged, then published to the private downloads folder or a hidden MediaStore row.
+- Non-resumable add-on streams and local-cache copies retain the direct hidden MediaStore/.part write path, avoiding an unnecessary second full-size copy on low-storage phones.
 
 ## Background and connectivity
 

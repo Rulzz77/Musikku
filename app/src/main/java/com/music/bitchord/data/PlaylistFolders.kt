@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import com.music.bitchord.data.storage.decodeJsonStore
+import com.music.bitchord.data.preserveCorruptSnapshot
+import com.music.bitchord.data.planCorruptRecoveryRotation
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,11 +26,14 @@ data class PlaylistFolder(
 object PlaylistFolders {
     private const val PREF_NAME = "bitchord_playlist_folders"
     private const val KEY_FOLDERS = "folders_json"
+    private const val KEY_UNREADABLE_FOLDERS = "folders_json_unreadable_backup"
 
     private lateinit var prefs: SharedPreferences
     private val lock = Any()
     private val _folders = MutableStateFlow<List<PlaylistFolder>>(emptyList())
     val folders = _folders.asStateFlow()
+    private val _isReadOnly = MutableStateFlow(false)
+    val isReadOnly = _isReadOnly.asStateFlow()
 
     fun init(context: Context) {
         if (this::prefs.isInitialized) return
@@ -45,7 +51,7 @@ object PlaylistFolders {
         title: String,
         playlistBrowseIds: Collection<String>,
     ): PlaylistFolder? {
-        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        checkWritable()
         val cleanTitle = title.trim().takeIf(String::isNotEmpty) ?: return null
         val folderId = id?.trim()?.takeIf(String::isNotEmpty) ?: UUID.randomUUID().toString()
         val selected = playlistBrowseIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.distinct()
@@ -71,7 +77,7 @@ object PlaylistFolders {
 
     /** Assigns one playlist to [folderId], removing it from every other folder. */
     fun movePlaylist(folderId: String, playlistBrowseId: String): Boolean {
-        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        checkWritable()
         val cleanId = folderId.trim()
         val browseId = playlistBrowseId.trim()
         if (cleanId.isEmpty() || browseId.isEmpty()) return false
@@ -84,23 +90,17 @@ object PlaylistFolders {
 
     /** Removes a playlist reference from this folder only. The playlist remains untouched. */
     fun removePlaylist(folderId: String, playlistBrowseId: String) {
-        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        checkWritable()
         synchronized(lock) {
             val cleanId = folderId.trim()
             val browseId = playlistBrowseId.trim()
-            publishAndPersist(
-                _folders.value.map { folder ->
-                    if (folder.id == cleanId) {
-                        folder.copy(playlistBrowseIds = folder.playlistBrowseIds.filterNot { it == browseId })
-                    } else folder
-                },
-            )
+            publishAndPersist(removePlaylistReference(_folders.value, cleanId, browseId))
         }
     }
 
     /** Deletes only folder metadata. Playlists and tracks are never deleted. */
     fun delete(folderId: String) {
-        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        checkWritable()
         synchronized(lock) {
             val cleanId = folderId.trim()
             publishAndPersist(_folders.value.filterNot { it.id == cleanId })
@@ -113,6 +113,12 @@ object PlaylistFolders {
      */
     fun restoreFromBackup(incoming: List<PlaylistFolder>, merge: Boolean): Int {
         check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        if (_isReadOnly.value) {
+            require(!merge) { "Unreadable playlist folder data can only be recovered with a Replace restore" }
+            check(ensureUnreadableBackup()) { "Could not preserve the unreadable playlist folder data before recovery" }
+        } else {
+            checkWritable()
+        }
         val normalizedIncoming = normalizePlaylistFolders(incoming)
         synchronized(lock) {
             val next = if (merge) mergePlaylistFolders(_folders.value, normalizedIncoming) else normalizedIncoming
@@ -121,34 +127,95 @@ object PlaylistFolders {
                 "Could not save restored playlist folders"
             }
             _folders.value = next
+            _isReadOnly.value = false
             return next.size
+        }
+    }
+
+    private fun checkWritable() {
+        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        check(!_isReadOnly.value) {
+            "Playlist folder data could not be read. The original data was preserved; editing is disabled."
+        }
+        if (prefs.contains(KEY_UNREADABLE_FOLDERS)) {
+            check(prefs.edit().remove(KEY_UNREADABLE_FOLDERS).commit()) {
+                "Could not clear the previous playlist folder recovery copy before editing"
+            }
         }
     }
 
     private fun publishAndPersist(value: List<PlaylistFolder>) {
         val normalized = normalizePlaylistFolders(value)
-        prefs.edit().putString(KEY_FOLDERS, encode(normalized)).apply()
+        check(prefs.edit().putString(KEY_FOLDERS, encode(normalized)).commit()) {
+            "Could not save playlist folders"
+        }
         _folders.value = normalized
+        _isReadOnly.value = false
+    }
+
+    private fun preserveLatestUnreadableBackup(raw: String): Boolean {
+        val existing = runCatching { prefs.getString(KEY_UNREADABLE_FOLDERS, null) }.getOrElse { return false }
+        val rotation = planCorruptRecoveryRotation(existing, raw)
+        if (rotation.previousSnapshot != null &&
+            !prefs.preserveCorruptSnapshot(KEY_UNREADABLE_FOLDERS, rotation.previousSnapshot)
+        ) return false
+        return rotation.currentSnapshot?.let { snapshot ->
+            prefs.edit().putString(KEY_UNREADABLE_FOLDERS, snapshot).commit()
+        } ?: true
+    }
+
+    private fun ensureUnreadableBackup(): Boolean {
+        val raw = prefs.getString(KEY_FOLDERS, null) ?: return false
+        return preserveLatestUnreadableBackup(raw)
+    }
+
+    /** Restores the original unreadable bytes if a multi-store backup transaction rolls back. */
+    fun restoreUnreadableBackup() {
+        check(this::prefs.isInitialized) { "Playlist folder storage is not initialized" }
+        val raw = prefs.getString(KEY_UNREADABLE_FOLDERS, null)
+            ?: prefs.getString(KEY_FOLDERS, null)
+            ?: error("No preserved playlist folder data is available")
+        check(prefs.edit().putString(KEY_FOLDERS, raw).commit()) {
+            "Could not roll back the unreadable playlist folder data"
+        }
+        _folders.value = emptyList()
+        _isReadOnly.value = true
     }
 
     private fun load(): List<PlaylistFolder> {
-        val raw = prefs.getString(KEY_FOLDERS, null) ?: return emptyList()
-        return runCatching {
+        val raw = prefs.getString(KEY_FOLDERS, null)
+        val result = decodeJsonStore(
+            raw = raw,
+            emptyValue = emptyList(),
+        ) { raw ->
             val array = JSONArray(raw)
-            normalizePlaylistFolders((0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val id = item.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
-                val title = item.optString("title").takeIf(String::isNotBlank) ?: return@mapNotNull null
-                val playlistIds = item.optJSONArray("playlists") ?: JSONArray()
-                PlaylistFolder(
-                    id = id,
-                    title = title,
-                    playlistBrowseIds = (0 until playlistIds.length()).mapNotNull { playlistIndex ->
-                        playlistIds.optString(playlistIndex).takeIf(String::isNotBlank)
-                    },
-                )
-            })
-        }.getOrElse { emptyList() }
+            require(array.length() <= 10_000) { "Too many playlist folders" }
+            val decoded = (0 until array.length()).map { index ->
+                val item = array.optJSONObject(index) ?: error("Invalid playlist folder at index $index")
+                val id = (item.opt("id") as? String)?.trim()?.takeIf(String::isNotEmpty)
+                    ?: error("Playlist folder is missing its id")
+                val title = (item.opt("title") as? String)?.trim()?.takeIf(String::isNotEmpty)
+                    ?: error("Playlist folder is missing its title")
+                val playlistIds = item.optJSONArray("playlists")
+                    ?: error("Playlist folder has invalid or missing membership data")
+                val memberships = (0 until playlistIds.length()).map { playlistIndex ->
+                    (playlistIds.get(playlistIndex) as? String)?.trim()?.takeIf(String::isNotEmpty)
+                        ?: error("Playlist folder has an invalid playlist reference")
+                }
+                PlaylistFolder(id, title, memberships)
+            }
+            val normalized = normalizePlaylistFolders(decoded)
+            require(normalized.size == decoded.size) { "Duplicate playlist folder ids" }
+            require(normalized.sumOf { it.playlistBrowseIds.size } == decoded.sumOf { it.playlistBrowseIds.size }) {
+                "Duplicate playlist folder memberships"
+            }
+            normalized
+        }
+        if (result.isReadOnly) {
+            _isReadOnly.value = true
+            result.unreadableRaw?.let(::preserveLatestUnreadableBackup)
+        }
+        return result.value
     }
 
     private fun encode(value: List<PlaylistFolder>): String {
@@ -217,6 +284,24 @@ internal fun assignPlaylistToFolder(
                     playlistBrowseIds = (folder.playlistBrowseIds.filterNot { it == playlistBrowseId } + playlistBrowseId),
                 )
                 else -> folder.copy(playlistBrowseIds = folder.playlistBrowseIds.filterNot { it == playlistBrowseId })
+            }
+        },
+    )
+}
+
+/** Removes a stale or intentionally removed playlist reference without touching its source playlist. */
+internal fun removePlaylistReference(
+    folders: List<PlaylistFolder>,
+    folderId: String,
+    playlistBrowseId: String,
+): List<PlaylistFolder> {
+    if (folderId.isBlank() || playlistBrowseId.isBlank()) return normalizePlaylistFolders(folders)
+    return normalizePlaylistFolders(
+        folders.map { folder ->
+            if (folder.id == folderId) {
+                folder.copy(playlistBrowseIds = folder.playlistBrowseIds.filterNot { it == playlistBrowseId })
+            } else {
+                folder
             }
         },
     )

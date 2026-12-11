@@ -51,6 +51,11 @@ enum class LyricsSource(
         detail = "The same Apple timings, matched on the recording itself",
         wordSynced = true,
     ),
+    SPICY_LYRICS(
+        label = "Spicy Lyrics",
+        detail = "Verified track matches with community and Apple Music syncs",
+        wordSynced = true,
+    ),
     BETTER_LYRICS(
         label = "BetterLyrics",
         detail = "Apple Music timings, word by word; select manually until the provider exposes track identity",

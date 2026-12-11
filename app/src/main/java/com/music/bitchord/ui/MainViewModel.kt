@@ -34,12 +34,16 @@ import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.isSamePlaylistTrack
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.lyrics.CommunityTtmlLyricsApi
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsAttribution
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.PersistentLyricsCache
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.TtmlLyrics
+import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -123,6 +127,10 @@ enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val authStore = AuthStore(app)
+
+    /** The API secret stays on MusikKu's backend, never in this Android process. */
+    private val spicyLyricsEndpoint: String
+        get() = "${ListenTogether.defaultServer.trimEnd('/')}/api/spicy-lyrics"
 
     // Process-wide, so the playback service offers Like on the same tracks.
     private val _signedIn = SignedIn.state(app)
@@ -332,6 +340,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _lyricsSource = MutableStateFlow<LyricsSource?>(null)
     val lyricsSource: StateFlow<LyricsSource?> = _lyricsSource.asStateFlow()
 
+    /** Required source/contributor credits shown at the end of the lyrics scroll. */
+    private val _lyricsAttribution = MutableStateFlow<LyricsAttribution?>(null)
+    val lyricsAttribution: StateFlow<LyricsAttribution?> = _lyricsAttribution.asStateFlow()
+
     /**
      * Whether the lookup for the current track has finished. [lyrics] alone
      * can't tell "still looking" apart from "looked, found nothing" — both
@@ -420,6 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
         _lyrics.value = null
         _lyricsSource.value = null
+        _lyricsAttribution.value = null
         lyricsJob?.cancel()
 
         if (!AppSettings.syncedLyrics.value) {
@@ -438,6 +451,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (generation != lyricsGeneration) return@launch
             if (communityLyrics != null) {
+                // A local import remains local. Sharing is performed only from
+                // the explicit "Import & share community TTML" user action.
                 _lyrics.value = communityLyrics
                 _lyricsSource.value = LyricsSource.COMMUNITY_TTML
                 _lyricsChecked.value = true
@@ -456,6 +471,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (sources.isEmpty()) {
+                val sharedLines = loadCommunityLyricsFallback(videoId)
+                if (generation != lyricsGeneration) return@launch
+                if (!sharedLines.isNullOrEmpty()) {
+                    _lyrics.value = sharedLines
+                    _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                }
                 _lyricsChecked.value = true
                 return@launch
             }
@@ -473,6 +494,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (cached != null) {
                 _lyrics.value = cached.lines
                 _lyricsSource.value = cached.source
+                _lyricsAttribution.value = null
                 // A durationless cached answer is useful immediately, but once
                 // an accurate duration is available we still ask the full
                 // catalogue rather than treating the provisional match as final.
@@ -485,6 +507,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 sourceOrder, prioritizeSyllableSync,
+                spicyLyricsEndpoint = spicyLyricsEndpoint,
                 onSourceStarted = { source -> providerStarted(generation, source) },
                 onSourceResult = { source, result ->
                     providerFinished(generation, source, result)
@@ -496,19 +519,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (selected != null && selected.lines.isNotEmpty()) {
                 _lyrics.value = selected.lines
                 _lyricsSource.value = selected.source
-                withContext(Dispatchers.IO) {
-                    PersistentLyricsCache.write(
-                        context = getApplication<Application>(),
-                        cacheKey = cacheKey,
-                        source = selected.source,
-                        durationMs = durationMs,
-                        lines = selected.lines,
-                    )
+                _lyricsAttribution.value = selected.attribution
+                if (selected.source != LyricsSource.SPICY_LYRICS) {
+                    withContext(Dispatchers.IO) {
+                        PersistentLyricsCache.write(
+                            context = getApplication<Application>(),
+                            cacheKey = cacheKey,
+                            source = selected.source,
+                            durationMs = durationMs,
+                            lines = selected.lines,
+                        )
+                    }
                 }
             } else if (_lyrics.value == null) {
-                _lyricsSource.value = null
+                // Last-resort cross-device fallback: only query the community
+                // store after every enabled lyric provider has missed.
+                val sharedLines = loadCommunityLyricsFallback(videoId)
+                if (generation != lyricsGeneration) return@launch
+                if (!sharedLines.isNullOrEmpty()) {
+                    _lyrics.value = sharedLines
+                    _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                } else {
+                    _lyricsSource.value = null
+                }
             }
             _lyricsChecked.value = true
+        }
+    }
+
+    /**
+     * Reads the shared cache first, then asks the community server. This is
+     * called only after personal, embedded and ordinary provider lyrics miss
+     * (or when all ordinary sources are explicitly disabled).
+     */
+    private suspend fun loadCommunityLyricsFallback(videoId: String): List<LyricLine>? {
+        val filesDir = getApplication<Application>().filesDir
+        val cached = withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+        }
+        if (!cached.isNullOrEmpty()) return cached
+
+        val ttml = CommunityTtmlLyricsApi.fetch(videoId) ?: return null
+        return withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(filesDir, videoId, ttml)
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+                ?: TtmlLyrics.parse(ttml).takeIf { lines -> lines.any { it.text.isNotBlank() } }
         }
     }
 
@@ -565,6 +620,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sources = setOf(source),
                 order = listOf(source),
                 prioritizeSyllableSync = false,
+                spicyLyricsEndpoint = spicyLyricsEndpoint,
                 onSourceStarted = { provider -> providerStarted(generation, provider) },
                 onSourceResult = { provider, result ->
                     providerFinished(generation, provider, result)
@@ -594,7 +650,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyricsProviderStates.update { it + (source to LyricsProviderState.FOUND) }
         if (selectedLyricsSource == source) {
             showLyricsResult(result)
-            currentLyricsRequest?.let { request ->
+            if (result.source != LyricsSource.SPICY_LYRICS) currentLyricsRequest?.let { request ->
                 val sources = AppSettings.lyricsSources.value
                 val cacheKey = PersistentLyricsCache.key(
                     videoId = request.videoId,
@@ -635,6 +691,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun showLyricsResult(result: LyricsRepository.Result) {
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
+        _lyricsAttribution.value = result.attribution
         _lyricsChecked.value = true
     }
 

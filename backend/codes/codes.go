@@ -2,6 +2,7 @@ package codes
 
 import (
 	"crypto/rand"
+	"io"
 	"math/big"
 	"strings"
 	"unicode"
@@ -13,20 +14,24 @@ const (
 )
 
 // NewCode generates a 6-character party code using cryptographically secure random choice.
-func NewCode() string {
+// It fails closed if the system random source is unavailable; predictable
+// fallback codes would make room identifiers guessable and collide.
+func NewCode() (string, error) {
+	return newCodeFrom(rand.Reader)
+}
+
+func newCodeFrom(random io.Reader) (string, error) {
 	var sb strings.Builder
 	sb.Grow(CodeLength)
 	alphaLen := big.NewInt(int64(len(Alphabet)))
 	for i := 0; i < CodeLength; i++ {
-		idx, err := rand.Int(rand.Reader, alphaLen)
+		idx, err := rand.Int(random, alphaLen)
 		if err != nil {
-			// Fallback: should practically never happen with crypto/rand
-			sb.WriteByte(Alphabet[0])
-			continue
+			return "", err
 		}
 		sb.WriteByte(Alphabet[idx.Int64()])
 	}
-	return sb.String()
+	return sb.String(), nil
 }
 
 // Normalise cleans a user-entered code:

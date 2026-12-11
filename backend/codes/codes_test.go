@@ -36,10 +36,19 @@ func TestIsValid(t *testing.T) {
 	}
 }
 
+func TestNewCodeFailsWhenRandomSourceIsUnavailable(t *testing.T) {
+	if code, err := newCodeFrom(strings.NewReader("")); err == nil || code != "" {
+		t.Fatalf("newCodeFrom(empty reader) = (%q, %v), want empty code and error", code, err)
+	}
+}
+
 func TestNewCode(t *testing.T) {
 	seen := make(map[string]bool)
 	for i := 0; i < 100; i++ {
-		code := NewCode()
+		code, err := NewCode()
+		if err != nil {
+			t.Fatalf("NewCode() returned an unexpected error: %v", err)
+		}
 		if !IsValid(code) {
 			t.Fatalf("NewCode() = %q, which IsValid rejects", code)
 		}

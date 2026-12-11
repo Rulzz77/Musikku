@@ -2,6 +2,8 @@ package com.music.bitchord.data.spotify
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import com.music.bitchord.data.preserveCorruptSnapshot
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +27,15 @@ object LocalPlaylistStore {
     private const val PREF_NAME = "bitchord_local_playlists"
     private const val KEY_PLAYLISTS = "playlists_json"
     private const val KEY_REMOTE_SPOTIFY_IMPORTS = "remote_spotify_imports_json"
+    private const val TAG = "LocalPlaylistStore"
+    private const val KEY_UNREADABLE_PLAYLISTS = "playlists_json_unreadable_recovery_key"
+    private const val KEY_UNREADABLE_REMOTE_IMPORTS = "remote_spotify_imports_json_unreadable_recovery_key"
 
     private lateinit var prefs: SharedPreferences
+    private var playlistPersistenceBlocked = false
+    private var remoteImportPersistenceBlocked = false
+    private var playlistDataUnreadable = false
+    private var remoteImportDataUnreadable = false
 
     private val _playlists = MutableStateFlow<List<LocalPlaylist>>(emptyList())
     val playlists = _playlists.asStateFlow()
@@ -35,20 +44,55 @@ object LocalPlaylistStore {
     @Synchronized
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        playlistDataUnreadable = hasUnreadableRecoveryReference(KEY_UNREADABLE_PLAYLISTS)
+        remoteImportDataUnreadable = hasUnreadableRecoveryReference(KEY_UNREADABLE_REMOTE_IMPORTS)
         load()
         loadRemoteSpotifyImports()
+    }
+
+    /** True until a complete Replace restore resolves every quarantined playlist value. */
+    @Synchronized
+    fun hasUnreadableData(): Boolean = playlistDataUnreadable || remoteImportDataUnreadable
+
+    @Synchronized
+    fun hasUnreadablePlaylists(): Boolean = playlistDataUnreadable
+
+    @Synchronized
+    fun hasUnreadableRemoteImports(): Boolean = remoteImportDataUnreadable
+
+    private fun hasUnreadableRecoveryReference(markerKey: String): Boolean =
+        prefs.contains(markerKey)
+
+    private fun preserveUnreadablePayload(storageKey: String, markerKey: String, raw: String): Boolean {
+        if (!prefs.preserveCorruptSnapshot(storageKey, raw)) return false
+        val recoveryKey = prefs.all.entries.firstOrNull { (key, value) ->
+            key.startsWith("$storageKey.recovery.") && value == raw
+        }?.key ?: return false
+        return prefs.edit().putString(markerKey, recoveryKey).commit()
+    }
+
+    private fun unreadablePayload(storageKey: String, markerKey: String): String? {
+        val recoveryKey = prefs.getString(markerKey, null)
+        return recoveryKey?.let { prefs.getString(it, null) } ?: prefs.getString(storageKey, null)
+    }
+
+    private fun ensureUnreadablePayload(storageKey: String, markerKey: String): Boolean {
+        val savedKey = prefs.getString(markerKey, null)
+        if (!savedKey.isNullOrBlank() && prefs.contains(savedKey)) return true
+        val raw = prefs.getString(storageKey, null) ?: return false
+        return preserveUnreadablePayload(storageKey, markerKey, raw)
     }
 
     private fun load() {
         if (!this::prefs.isInitialized) return
         val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return
-        runCatching {
+        val decoded = runCatching {
             val list = mutableListOf<LocalPlaylist>()
             val jsonArray = JSONArray(raw)
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                val id = obj.getString("id")
-                val title = obj.getString("title")
+                val id = obj.getString("id").also { require(it.isNotBlank()) { "Spotify playlist id is empty" } }
+                val title = obj.getString("title").also { require(it.isNotBlank()) { "Spotify playlist title is empty" } }
                 val songsArray = obj.getJSONArray("songs")
                 val songs = mutableListOf<Song>()
                 for (j in 0 until songsArray.length()) {
@@ -70,8 +114,10 @@ object LocalPlaylistStore {
                     } else {
                         null
                     }
+                    val videoId = sObj.optString("videoId", "")
+                    require(videoId.isNotBlank()) { "Spotify playlist contains a track without a video id" }
                     val song = Song(
-                        videoId = sObj.optString("videoId", ""),
+                        videoId = videoId,
                         title = sObj.optString("title", ""),
                         artist = sObj.optString("artist", ""),
                         thumbnailUrl = sObj.optString("thumbnailUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
@@ -93,8 +139,24 @@ object LocalPlaylistStore {
                     .takeIf { !it.isNullOrBlank() && it != "null" }
                 list.add(LocalPlaylist(id, title, dedupeSongs(songs), coverUrl))
             }
-            _playlists.value = list
+            list
         }
+        decoded.onSuccess {
+            playlistDataUnreadable = hasUnreadableRecoveryReference(KEY_UNREADABLE_PLAYLISTS)
+            playlistPersistenceBlocked = false
+            _playlists.value = it
+        }
+            .onFailure { failure ->
+                playlistDataUnreadable = true
+                val preserved = preserveUnreadablePayload(KEY_PLAYLISTS, KEY_UNREADABLE_PLAYLISTS, raw)
+                playlistPersistenceBlocked = !preserved
+                Log.w(
+                    TAG,
+                    if (preserved) "Preserved unreadable Spotify playlists before recovery"
+                    else "Could not preserve unreadable Spotify playlists; writes are blocked",
+                    failure,
+                )
+            }
     }
 
     private fun loadRemoteSpotifyImports() {
@@ -102,11 +164,33 @@ object LocalPlaylistStore {
         val raw = prefs.getString(KEY_REMOTE_SPOTIFY_IMPORTS, null) ?: return
         runCatching {
             val root = JSONObject(raw)
-            remoteSpotifyImports.value = root.keys().asSequence().associateWith { key ->
-                val ids = root.optJSONArray(key) ?: JSONArray()
-                (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }.toSet()
+            root.keys().asSequence().associateWith { key ->
+                require(key.isNotBlank()) { "Spotify import mapping contains an empty playlist id" }
+                val ids = root.getJSONArray(key)
+                (0 until ids.length()).map { index ->
+                    ids.getString(index).also { require(it.isNotBlank()) { "Spotify import mapping contains an empty video id" } }
+                }.toSet()
             }
+        }.onSuccess {
+            remoteImportDataUnreadable = hasUnreadableRecoveryReference(KEY_UNREADABLE_REMOTE_IMPORTS)
+            remoteImportPersistenceBlocked = false
+            remoteSpotifyImports.value = it
         }
+            .onFailure { failure ->
+                remoteImportDataUnreadable = true
+                val preserved = preserveUnreadablePayload(
+                    KEY_REMOTE_SPOTIFY_IMPORTS,
+                    KEY_UNREADABLE_REMOTE_IMPORTS,
+                    raw,
+                )
+                remoteImportPersistenceBlocked = !preserved
+                Log.w(
+                    TAG,
+                    if (preserved) "Preserved unreadable Spotify import mappings before recovery"
+                    else "Could not preserve unreadable Spotify import mappings; writes are blocked",
+                    failure,
+                )
+            }
     }
 
     /** A defensive copy for backup export; callers cannot mutate the live mapping. */
@@ -125,6 +209,19 @@ object LocalPlaylistStore {
         merge: Boolean,
     ): Int {
         check(this::prefs.isInitialized) { "Local playlist storage is not initialized" }
+        check(!merge || !hasUnreadableData()) {
+            "Unreadable Spotify playlist data can only be recovered with a Replace restore, not Merge"
+        }
+        if (playlistDataUnreadable) {
+            check(ensureUnreadablePayload(KEY_PLAYLISTS, KEY_UNREADABLE_PLAYLISTS)) {
+                "Could not preserve the unreadable Spotify playlists before recovery"
+            }
+        }
+        if (remoteImportDataUnreadable) {
+            check(ensureUnreadablePayload(KEY_REMOTE_SPOTIFY_IMPORTS, KEY_UNREADABLE_REMOTE_IMPORTS)) {
+                "Could not preserve the unreadable Spotify import mappings before recovery"
+            }
+        }
 
         val normalized = normalizeImportedPlaylists(incomingPlaylists)
         val nextPlaylists = if (merge) mergeImportedPlaylists(_playlists.value, normalized) else normalized
@@ -151,9 +248,68 @@ object LocalPlaylistStore {
             .commit()
         check(committed) { "Could not save restored Spotify playlists" }
 
+        playlistPersistenceBlocked = false
+        remoteImportPersistenceBlocked = false
+        playlistDataUnreadable = false
+        remoteImportDataUnreadable = false
         _playlists.value = nextPlaylists
         remoteSpotifyImports.value = nextRemoteImports
         return nextPlaylists.size
+    }
+
+    /**
+     * Restores the exact pre-import values after a later store fails to commit.
+     * Corrupt collections come back from their durable recovery copy, never from
+     * the empty in-memory fallback produced by a failed decode.
+     */
+    @Synchronized
+    fun rollbackFromBackup(
+        previousPlaylists: List<LocalPlaylist>,
+        previousRemoteImports: Map<String, Set<String>>,
+        previousPlaylistsUnreadable: Boolean,
+        previousRemoteImportsUnreadable: Boolean,
+    ) {
+        check(this::prefs.isInitialized) { "Local playlist storage is not initialized" }
+        val playlistsRaw = if (previousPlaylistsUnreadable) {
+            unreadablePayload(KEY_PLAYLISTS, KEY_UNREADABLE_PLAYLISTS)
+                ?: error("No preserved Spotify playlist data is available for rollback")
+        } else {
+            encodePlaylists(previousPlaylists)
+        }
+        val importsRaw = if (previousRemoteImportsUnreadable) {
+            unreadablePayload(KEY_REMOTE_SPOTIFY_IMPORTS, KEY_UNREADABLE_REMOTE_IMPORTS)
+                ?: error("No preserved Spotify import mappings are available for rollback")
+        } else {
+            encodeRemoteSpotifyImports(previousRemoteImports)
+        }
+        check(
+            prefs.edit()
+                .putString(KEY_PLAYLISTS, playlistsRaw)
+                .putString(KEY_REMOTE_SPOTIFY_IMPORTS, importsRaw)
+                .commit(),
+        ) { "Could not roll back Spotify playlist data" }
+
+        playlistDataUnreadable = previousPlaylistsUnreadable
+        remoteImportDataUnreadable = previousRemoteImportsUnreadable
+        playlistPersistenceBlocked = previousPlaylistsUnreadable
+        remoteImportPersistenceBlocked = previousRemoteImportsUnreadable
+        _playlists.value = if (previousPlaylistsUnreadable) emptyList() else previousPlaylists
+        remoteSpotifyImports.value = if (previousRemoteImportsUnreadable) emptyMap() else previousRemoteImports
+    }
+
+    /** Remove recovery markers only after every store in the backup transaction succeeded. */
+    @Synchronized
+    fun finalizeBackupRestore(): Boolean {
+        check(this::prefs.isInitialized) { "Local playlist storage is not initialized" }
+        val cleared = prefs.edit()
+            .remove(KEY_UNREADABLE_PLAYLISTS)
+            .remove(KEY_UNREADABLE_REMOTE_IMPORTS)
+            .commit()
+        if (cleared) {
+            playlistDataUnreadable = false
+            remoteImportDataUnreadable = false
+        }
+        return cleared
     }
 
     private fun normalizeImportedPlaylists(playlists: List<LocalPlaylist>): List<LocalPlaylist> {
@@ -203,7 +359,7 @@ object LocalPlaylistStore {
 
     @Synchronized
     private fun persistRemoteSpotifyImports(value: Map<String, Set<String>>) {
-        if (!this::prefs.isInitialized) return
+        if (!this::prefs.isInitialized || remoteImportPersistenceBlocked) return
         runCatching {
             val root = JSONObject()
             value.forEach { (id, videoIds) ->
@@ -412,7 +568,7 @@ object LocalPlaylistStore {
 
     @Synchronized
     private fun persist(list: List<LocalPlaylist>) {
-        if (!this::prefs.isInitialized) return
+        if (!this::prefs.isInitialized || playlistPersistenceBlocked) return
         runCatching {
             prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(list)).apply()
         }

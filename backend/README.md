@@ -4,8 +4,9 @@ The party server behind **Listen together**: create a six-character code, share
 it, and up to five signed-in devices listen to the same thing at the same time.
 Anyone in the party can control the music.
 
-Go + a WebSocket per device, no database, deployed as a single Render web
-service.
+Go + a WebSocket per device. Listen Together party state remains in memory.
+Community TTML contributions use a separate persistent store and are disabled
+unless a durable storage directory is configured.
 
 ```bash
 go run .
@@ -13,6 +14,57 @@ go test -v ./...
 ```
 
 ---
+
+## Community TTML storage
+
+The optional Community Lyrics API shares listener-imported TTML across devices:
+
+- `GET /api/community-lyrics/{trackID}` returns the shared document for the
+  exact track ID.
+- `POST /api/community-lyrics/{trackID}` accepts `title` and `ttml`. The
+  first valid contribution is immutable: an identical retry is idempotent, but
+  a different document receives `409` and cannot overwrite the original.
+- There is no delete endpoint. The user's device-local TTML import is stored
+  separately from the remote cache and is never replaced by a GET response.
+- Documents are limited to 1 MiB, validated as timed TTML, addressed by a
+  SHA-256-derived filename, and protected by per-IP rate limits and a bounded
+  entry count.
+
+Set `MUSIKKU_COMMUNITY_LYRICS_DIR` to a persistent directory to enable the API.
+The Oracle/systemd deployment creates `/var/lib/bitchord-jam` and configures
+this path in `bitchord-jam.service`. The data survives service restarts and
+deploys.
+
+**Render Free cannot use this file store.** Its filesystem is ephemeral and
+discards files when the service restarts or spins down. The Render Free
+blueprint therefore leaves the API disabled; do not point this setting at
+`/tmp` or another ephemeral directory. To enable it on Render, attach a
+persistent disk to a paid web service and set the directory to a path under
+the disk's mount path. The API returns `503` when persistent storage is not
+configured, while local TTML imports and ordinary lyrics providers continue
+working normally.
+
+## Spicy Lyrics provider
+
+The Android player can request Spicy Lyrics through the MusikKu backend. The
+backend performs an exact title/artist/duration match and only then requests
+that recording's best sync. The provider response is returned with
+`Cache-Control: no-store`; the Android player keeps it in memory for the active
+track only. It is not written into the persistent lyrics cache or downloaded
+audio tags, and the lyrics share-card picker is disabled while this provider is
+selected. Contributor attribution is rendered at the end of the lyrics scroll.
+
+Set `SPICY_LYRICS_SECRET_KEY` on the backend service (Render Dashboard →
+Environment) to the secret key issued for the MusikKu Server application. Do
+not commit the key, put it in GitHub source, or add it to Android build config.
+The route `GET /api/spicy-lyrics` accepts `title`, `artist`, `duration` in
+seconds, and optional `album`; it is intended only for the MusikKu player, not
+as a general-purpose lyrics API. Requests are rate-limited per IP and only the
+first exact recording match is used.
+
+The provider's terms require in-app display only, contributor credits, and any
+stored response to be refreshed or discarded within 30 days. MusikKu currently
+avoids persistent storage entirely for this source.
 
 ## How devices stay in time
 

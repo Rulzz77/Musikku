@@ -57,8 +57,11 @@ object OfflinePlaylists {
 
     private const val PREF_NAME = "bitchord_offline_playlists"
     private const val KEY_PLAYLISTS = "playlists_json"
+    private const val KEY_UNREADABLE_PLAYLISTS = "playlists_json_unreadable_recovery_key"
 
     private lateinit var prefs: SharedPreferences
+    private var persistenceBlocked = false
+    private var dataUnreadable = false
     private val lock = Any()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -77,6 +80,7 @@ object OfflinePlaylists {
         if (this::prefs.isInitialized) return
         this.likedTitle = likedTitle
         prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        dataUnreadable = hasUnreadableRecoveryReference()
         publish(load())
         // Everything after what was just read, however soon it comes: a like
         // made before this collector is up is still the newest state when it is.
@@ -84,6 +88,32 @@ object OfflinePlaylists {
         io.launch {
             playlists.filter { it !== loaded }.conflate().collect { persist(it) }
         }
+    }
+
+    @Synchronized
+    fun hasUnreadableData(): Boolean = dataUnreadable
+
+    private fun hasUnreadableRecoveryReference(): Boolean =
+        prefs.contains(KEY_UNREADABLE_PLAYLISTS)
+
+    private fun preserveUnreadablePayload(raw: String): Boolean {
+        if (!prefs.preserveCorruptSnapshot(KEY_PLAYLISTS, raw)) return false
+        val recoveryKey = prefs.all.entries.firstOrNull { (key, value) ->
+            key.startsWith("$KEY_PLAYLISTS.recovery.") && value == raw
+        }?.key ?: return false
+        return prefs.edit().putString(KEY_UNREADABLE_PLAYLISTS, recoveryKey).commit()
+    }
+
+    private fun unreadablePayload(): String? {
+        val recoveryKey = prefs.getString(KEY_UNREADABLE_PLAYLISTS, null)
+        return recoveryKey?.let { prefs.getString(it, null) } ?: prefs.getString(KEY_PLAYLISTS, null)
+    }
+
+    private fun ensureUnreadablePayload(): Boolean {
+        val savedKey = prefs.getString(KEY_UNREADABLE_PLAYLISTS, null)
+        if (!savedKey.isNullOrBlank() && prefs.contains(savedKey)) return true
+        val raw = prefs.getString(KEY_PLAYLISTS, null) ?: return false
+        return preserveUnreadablePayload(raw)
     }
 
     fun isOfflinePlaylist(browseId: String?): Boolean = browseId?.startsWith(PREFIX) == true
@@ -211,13 +241,51 @@ object OfflinePlaylists {
         // every playlist mutation. Otherwise a Like/create operation between
         // this read and the commit could be silently overwritten by a stale
         // restore snapshot.
+        check(!merge || !dataUnreadable) {
+            "Unreadable device playlist data can only be recovered with a Replace restore, not Merge"
+        }
+        if (dataUnreadable) {
+            check(ensureUnreadablePayload()) {
+                "Could not preserve the unreadable device playlists before recovery"
+            }
+        }
         return synchronized(lock) {
             val next = if (merge) mergeOfflinePlaylists(_playlists.value, normalized) else normalized
             val committed = prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(next)).commit()
             check(committed) { "Could not save restored device playlists" }
+            persistenceBlocked = false
+            dataUnreadable = false
             publish(next)
             next.size
         }
+    }
+
+    /** Roll back a cross-store restore to either the previous list or its exact unreadable bytes. */
+    @Synchronized
+    fun rollbackFromBackup(previousPlaylists: List<OfflinePlaylist>, previousWasUnreadable: Boolean) {
+        check(this::prefs.isInitialized) { "Offline playlist storage is not initialized" }
+        val raw = if (previousWasUnreadable) {
+            unreadablePayload() ?: error("No preserved device playlist data is available for rollback")
+        } else {
+            encodePlaylists(previousPlaylists)
+        }
+        synchronized(lock) {
+            check(prefs.edit().putString(KEY_PLAYLISTS, raw).commit()) {
+                "Could not roll back device playlist data"
+            }
+            dataUnreadable = previousWasUnreadable
+            persistenceBlocked = previousWasUnreadable
+            publish(if (previousWasUnreadable) emptyList() else previousPlaylists)
+        }
+    }
+
+    /** Remove the recovery marker once the full multi-store restore has succeeded. */
+    @Synchronized
+    fun finalizeBackupRestore(): Boolean {
+        check(this::prefs.isInitialized) { "Offline playlist storage is not initialized" }
+        val cleared = prefs.edit().remove(KEY_UNREADABLE_PLAYLISTS).commit()
+        if (cleared) dataUnreadable = false
+        return cleared
     }
 
     private fun normalizeBackupPlaylists(playlists: List<OfflinePlaylist>): List<OfflinePlaylist> {
@@ -316,17 +384,31 @@ object OfflinePlaylists {
             (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
                 val songs = obj.getJSONArray("songs")
+                val id = obj.getString("id").also { require(it.isNotBlank()) { "Device playlist id is empty" } }
+                val title = obj.optString("title").also { require(it.isNotBlank()) { "Device playlist title is empty" } }
                 OfflinePlaylist(
-                    id = obj.getString("id"),
-                    title = obj.optString("title"),
-                    songs = (0 until songs.length()).mapNotNull { songFrom(songs.getJSONObject(it)) },
+                    id = id,
+                    title = title,
+                    songs = (0 until songs.length()).map { index ->
+                        songFrom(songs.getJSONObject(index))
+                            ?: error("Device playlist contains an invalid song entry")
+                    },
                     coverUrl = obj.optString("coverUrl", null).takeIf { !it.isNullOrBlank() && it != "null" },
                 )
             }
-        }.getOrElse {
-            DebugLog.w("BitChord", "Offline playlists unreadable: ${it.message}")
-            emptyList()
-        }
+        }.onSuccess {
+            dataUnreadable = hasUnreadableRecoveryReference()
+            persistenceBlocked = false
+        }.onFailure { failure ->
+            dataUnreadable = true
+            val preserved = preserveUnreadablePayload(raw)
+            persistenceBlocked = !preserved
+            DebugLog.w(
+                "BitChord",
+                if (preserved) "Preserved unreadable offline playlists before recovery"
+                else "Could not preserve unreadable offline playlists; writes are blocked: ${failure.message}",
+            )
+        }.getOrElse { emptyList() }
     }
 
     private fun encodePlaylists(list: List<OfflinePlaylist>): String {
@@ -351,7 +433,7 @@ object OfflinePlaylists {
             // A newer StateFlow value may have arrived while this conflated
             // collector was waiting for IO. Never let an older snapshot land
             // after a restore or a more recent playlist edit.
-            if (list !== _playlists.value) return@synchronized
+            if (list !== _playlists.value || persistenceBlocked) return@synchronized
             runCatching {
                 prefs.edit().putString(KEY_PLAYLISTS, encodePlaylists(list)).apply()
             }.onFailure { DebugLog.w("BitChord", "Offline playlists not saved: ${it.message}") }

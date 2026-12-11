@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -105,6 +106,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringArrayResource
@@ -133,6 +135,7 @@ import com.music.bitchord.data.lyrics.isGeniusSectionHeader
 import com.music.bitchord.data.lyrics.GrowingWord
 import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsAttribution
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.ui.haptics.Haptic
@@ -352,25 +355,65 @@ private val GAP_ROW_HEIGHT = 40.dp
 private val GAP_ROW_SPACING = 16.dp
 
 /**
- * How the stack falls away either side of the line being sung.
- *
- * Indexed by distance from it. Far subtler than a linear ramp: the two lines
- * around the playing one stay legible so you can read ahead and behind, and
- * only past that does the panel let go. The last entry stands for everything
- * further out, which is most of the list.
+ * Opacity used by Spicy Lyrics' standard (non-Bloom) line renderer.
+ * It differentiates a finished line from one that has not been sung yet;
+ * distance is expressed by the halo radius, not by progressively dimming
+ * every row farther down the list. The active line is handled separately.
  */
-private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
-private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
+private const val SPICY_NOT_SUNG_LINE_ALPHA = 0.51f
+private const val SPICY_SUNG_LINE_ALPHA = 0.497f
+
+/** Match Spicy Lyrics' sung/not-sung opacity profile for inactive rows. */
+internal fun lyricLineOpacityForOffset(offset: Int): Float =
+    if (offset < 0) SPICY_SUNG_LINE_ALPHA else SPICY_NOT_SUNG_LINE_ALPHA
 
 /**
- * The same falloff for a phone, where the sung line is read from the top and
- * the whole stack lies below it. [LINE_FALLOFF_ALPHA] was set on a centred
- * column with only a few rows either side; down a tall phone column it reads as
- * one flat brightness, so this keeps going for a row longer and steeper. Its
- * last entry is still a floor, not zero — the bottom of the screen stays
- * readable at a glance.
+ * Exact distance ramp used by Spicy Lyrics' line renderer, in CSS px:
+ * min(1.25px * distance, 1.25px * 5.465). Converted to physical px with
+ * LocalDensity before passing it to Compose Shadow.blurRadius.
  */
-private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
+private const val SPICY_LINE_BLUR_MULTIPLIER_PX = 1.25f
+private const val SPICY_LINE_BLUR_MAX_PX = SPICY_LINE_BLUR_MULTIPLIER_PX * 5.465f
+
+/**
+ * Spicy Mixed.css uses the end-gradient alpha for upcoming lines, but the
+ * brighter gradient alpha for lines already sung. The outer line opacity
+ * (0.51 / 0.497) is applied separately by the row layer.
+ */
+private const val SPICY_NOT_SUNG_HALO_ALPHA = 0.35f
+private const val SPICY_SUNG_HALO_ALPHA = 0.85f
+
+/** Match the text-shadow opacity used by Spicy Lyrics for each line state. */
+internal fun lyricHaloAlphaForSung(sung: Boolean): Float =
+    if (sung) SPICY_SUNG_HALO_ALPHA else SPICY_NOT_SUNG_HALO_ALPHA
+
+/** Draw a state-matched halo around glyphs while leaving the text itself sharp. */
+private fun TextStyle.withLyricHalo(radiusPx: Float, haloAlpha: Float): TextStyle =
+    if (radiusPx <= 0f || haloAlpha <= 0f) {
+        this
+    } else {
+        copy(
+            shadow = Shadow(
+                color = Color.White.copy(alpha = haloAlpha),
+                offset = Offset.Zero,
+                blurRadius = radiusPx,
+            ),
+        )
+    }
+
+
+/** Pure halo-radius lookup, kept visible to JVM tests for both panel layouts. */
+internal fun lyricLineHaloRadiusForDistance(distance: Int): Float =
+    (distance.coerceAtLeast(0) * SPICY_LINE_BLUR_MULTIPLIER_PX)
+        .coerceAtMost(SPICY_LINE_BLUR_MAX_PX)
+
+/**
+ * Spicy Lyrics measures its shadow in CSS px; Compose Shadow.blurRadius uses
+ * physical pixels. Convert through the current display density so a CSS px
+ * remains a density-independent visual pixel on Android.
+ */
+internal fun lyricHaloRadiusPhysicalPx(cssRadiusPx: Float, density: Float): Float =
+    cssRadiusPx.coerceAtLeast(0f) * density.coerceAtLeast(0f)
 
 /**
  * The shape of the page the lyrics are going to fill.
@@ -795,6 +838,10 @@ private fun SweptLyricLine(
     glowAlpha: Float = 0f,
     glowRadius: Dp = GLOW_RADIUS,
     glowRoom: Dp = 0.dp,
+    /** Spicy Lyrics CSS-pixel shadow radius; converted to physical px by LocalDensity. */
+    haloRadius: Float = 0f,
+    /** Opacity follows Spicy Lyrics' distinct Sung and NotSung text-shadow rules. */
+    haloAlpha: Float = SPICY_NOT_SUNG_HALO_ALPHA,
     feather: Boolean = false,
     rise: Boolean = true,
     alignEnd: Boolean = false,
@@ -811,6 +858,13 @@ private fun SweptLyricLine(
     // rather than allocated per frame: a held word is seven letters at the
     // outside, but this runs on every frame of every line that has one.
     val growth = remember { CharGrowth() }
+    val haloRadiusPhysicalPx = lyricHaloRadiusPhysicalPx(
+        haloRadius,
+        LocalDensity.current.density,
+    )
+    val haloStyle = remember(style, haloRadiusPhysicalPx, haloAlpha) {
+        style.withLyricHalo(haloRadiusPhysicalPx, haloAlpha)
+    }
 
     // Where this line is in its own animation — not started, moving, or done —
     // which changes three times a line rather than sixty times a second. The
@@ -819,10 +873,9 @@ private fun SweptLyricLine(
     // [LyricLine.animatesFromMs]), so a line nobody is singing never redraws.
     //
     // Read in draw, every line on screen used to redraw on every frame of
-    // playback, and each line away from the playing one sits under a blur
-    // that then had to be worked out again — most of the panel's frame, for a
-    // picture that had not changed. Paused, nothing moved, which is why the
-    // panel was smooth paused and slow playing.
+    // playback, even though a line away from the playing one and its halo have
+    // not changed. Paused, nothing moved, which is why the panel was smooth
+    // paused and slow playing.
     val phase = remember(line, clock) {
         derivedStateOf(structuralEqualityPolicy()) {
             val now = clock.longValue
@@ -910,7 +963,7 @@ private fun SweptLyricLine(
     ) {
         Text(
             text = line.text,
-            style = style,
+            style = haloStyle,
             color = color.copy(alpha = dimAlpha),
             maxLines = maxLines,
             overflow = overflow,
@@ -1792,6 +1845,8 @@ internal fun LyricsPanel(
     onPickLine: (Int) -> Unit = {},
     /** Tap while picking: add or drop that line. */
     onTogglePick: (Int) -> Unit = {},
+    /** Source and contributor credits required by some lyrics providers. */
+    lyricsAttribution: LyricsAttribution? = null,
     /**
      * Holds the sung line in the middle of the panel rather than at its top.
      * For the wide layouts — TV, landscape, tablet — where a column of lyrics
@@ -2133,19 +2188,17 @@ internal fun LyricsPanel(
             val offset = if (scrollLine < 0) 0 else index - scrollLine
             val distance = abs(offset)
             val isActive = isSynced && index in activeRows
-            // Symmetric either side of the playing line, and shallow: the two
-            // rows around it stay readable so you can follow back over what was
-            // just sung as well as ahead, and everything past that recedes to
-            // the same floor rather than fading to nothing.
-            val falloff = if (centerFocus) LINE_FALLOFF_ALPHA else LINE_FALLOFF_ALPHA_PHONE
-            val step = distance.coerceAtMost(falloff.lastIndex)
-            val blur by animateDpAsState(
+            // Spicy Lyrics' standard renderer uses a state-based opacity rather
+            // than dimming each successive row by distance: finished lines sit
+            // at 0.497 and upcoming lines at 0.51. The halo itself still grows
+            // with distance, while the active line stays at full brightness.
+            val haloRadius by animateFloatAsState(
                 targetValue = when {
-                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
-                    else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
+                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0f
+                    else -> lyricLineHaloRadiusForDistance(distance)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
-                label = "lyricBlur",
+                label = "lyricFocusHalo",
             )
             val lineAlpha by animateFloatAsState(
                 targetValue = when {
@@ -2154,7 +2207,7 @@ internal fun LyricsPanel(
                     // Reading by hand is not following along: the stack flattens
                     // to one brightness so no row is being pointed at.
                     browsing -> BROWSING_ALPHA
-                    else -> falloff[step]
+                    else -> lyricLineOpacityForOffset(offset)
                 },
                 animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricAlpha",
@@ -2199,7 +2252,6 @@ internal fun LyricsPanel(
                 ) {
                 Box(
                     modifier = Modifier
-                        .blur(blur, BlurredEdgeTreatment.Unbounded)
                         .clip(RoundedCornerShape(10.dp))
                         // A gap is nothing to pick, so it only ever seeks — and
                         // not even that while a pick is open, where a stray tap
@@ -2345,7 +2397,6 @@ internal fun LyricsPanel(
                                 )
                         }
                     }
-                    .blur(blur, BlurredEdgeTreatment.Unbounded)
                     .clip(RoundedCornerShape(10.dp))
                     // The chosen lines are marked on the row itself rather
                     // than with a mark beside it: a lane down the side would
@@ -2457,6 +2508,7 @@ internal fun LyricsPanel(
                         synced = isSynced,
                         browsing = browsing,
                         glowAlpha = glow,
+                        haloRadius = haloRadius,
                         room = GLOW_ROOM,
                         alignEnd = alignEnd,
                         laneLocked = duet,
@@ -2474,6 +2526,7 @@ internal fun LyricsPanel(
                             synced = isSynced,
                             browsing = browsing,
                             glowAlpha = 0f,
+                            haloRadius = haloRadius,
                             room = 0.dp,
                             alignEnd = alignEnd,
                             laneLocked = duet,
@@ -2516,6 +2569,7 @@ internal fun LyricsPanel(
                                 // makes the row read as two equal lines, which is
                                 // the thing this split exists to stop.
                                 glowAlpha = 0f,
+                                haloRadius = haloRadius,
                                 room = 0.dp,
                                 alignEnd = alignEnd,
                                 laneLocked = duet,
@@ -2543,6 +2597,7 @@ internal fun LyricsPanel(
                                         synced = isSynced,
                                         browsing = browsing,
                                         glowAlpha = 0f,
+                                        haloRadius = haloRadius,
                                         room = 0.dp,
                                         alignEnd = alignEnd,
                                         laneLocked = duet,
@@ -2560,6 +2615,9 @@ internal fun LyricsPanel(
                 }
                 }
             }
+        }
+        item {
+            LyricsAttributionFooter(lyricsAttribution)
         }
     }
 }
@@ -2585,6 +2643,7 @@ private fun PanelVoice(
     synced: Boolean,
     browsing: Boolean,
     glowAlpha: Float,
+    haloRadius: Float,
     room: Dp,
     /** Whether this line is one of the right-hand voice's; see [LyricAlignment]. */
     alignEnd: Boolean,
@@ -2605,6 +2664,7 @@ private fun PanelVoice(
         val vazirmatn = Font(Res.font.vazirmatn_regular)
         remember(style, vazirmatn) { style.copy(fontFamily = FontFamily(vazirmatn)) }
     } else style
+    val haloAlpha = lyricHaloAlphaForSung(sung)
     if (line.isWordSynced && !browsing) {
         // Every word-synced line goes through the sweep, not just the playing
         // one — a line that has already been sung is fully revealed and one
@@ -2633,6 +2693,8 @@ private fun PanelVoice(
             laneLocked = laneLocked,
             translationProgress = translationProgress,
             color = Color.White,
+            haloRadius = haloRadius,
+            haloAlpha = haloAlpha,
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
@@ -2656,6 +2718,7 @@ private fun PanelVoice(
             laneLocked = laneLocked,
             translationProgress = translationProgress,
             color = Color.White,
+            haloRadius = haloRadius,
         )
     } else {
         // No word timings, so there is no sweep to light the words as they are
@@ -2671,10 +2734,16 @@ private fun PanelVoice(
             targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
             label = "lyricLit",
         )
+        val density = LocalDensity.current.density
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
-            style = lyricStyle,
+            style = remember(lyricStyle, haloRadius, lit, density, haloAlpha) {
+                lyricStyle.withLyricHalo(
+                    lyricHaloRadiusPhysicalPx(haloRadius, density),
+                    haloAlpha,
+                )
+            },
             color = Color.White.copy(alpha = lit),
             onTextLayout = { layout = it },
             modifier = modifier.lyricParticles(layout, translationProgress, room).padding(room),
@@ -3304,4 +3373,56 @@ internal fun rememberLyricsTranslation(
         toggleTranslation = toggleTranslation,
         toggleRomanization = toggleRomanization,
     )
+}
+
+
+/** Provider credit at the end of the scroll, as required by its source terms. */
+@Composable
+private fun LyricsAttributionFooter(attribution: LyricsAttribution?) {
+    if (attribution == null) return
+    val uriHandler = LocalUriHandler.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PLAYER_GUTTER, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = "Provider: ${attribution.providerName}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.58f),
+        )
+        Text(
+            text = "Source: ${attribution.originName ?: "Unknown source"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.58f),
+        )
+        attribution.uploader?.let { contributor ->
+            Text(
+                text = "Uploaded by: ${contributor.name}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.72f),
+                modifier = contributor.url?.let { url ->
+                    Modifier.clickable { runCatching { uriHandler.openUri(url) } }
+                } ?: Modifier,
+            )
+        }
+        attribution.maker?.let { contributor ->
+            Text(
+                text = "Made by: ${contributor.name}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.72f),
+                modifier = contributor.url?.let { url ->
+                    Modifier.clickable { runCatching { uriHandler.openUri(url) } }
+                } ?: Modifier,
+            )
+        }
+        if (attribution.songwriters.isNotEmpty()) {
+            Text(
+                text = "Songwriters: ${attribution.songwriters.joinToString(", ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.58f),
+            )
+        }
+    }
 }

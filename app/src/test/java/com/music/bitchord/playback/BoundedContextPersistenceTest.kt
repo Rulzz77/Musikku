@@ -273,6 +273,97 @@ class BoundedContextPersistenceTest {
     }
 
     @Test
+    fun `malformed bounded queue snapshot is preserved before a replacement save`() {
+        val damaged = """{"schemaVersion":"""
+        prefs.edit().putString("state", damaged).commit()
+
+        assertNull(BoundedContextPersistence.load())
+        assertEquals(damaged, prefs.getString("state.recovery.1", null))
+
+        val source = QueueSource("Recovery", PlaybackSourceType.BROWSE, "recovery")
+        val songs = listOf(song("restored"))
+        val window = QueueWindow(1).startAt(0)
+        val valid = state(
+            canonical = songs,
+            source = source,
+            window = window.snapshot(),
+            entries = listOf(
+                BoundedContextPersistence.Entry(
+                    songs.single().copy(queueEntryId = "current"),
+                    canonicalIndex = 0,
+                    cycleId = 0L,
+                ),
+            ),
+            currentIndex = 0,
+            sourceSnapshot = context(songs, source),
+        )
+        BoundedContextPersistence.saveImmediately(valid)
+
+        assertEquals(damaged, prefs.getString("state.recovery.1", null))
+        assertEquals("restored", BoundedContextPersistence.load()?.entries?.single()?.song?.videoId)
+    }
+
+    @Test
+    fun `malformed bounded queue is not overwritten when recovery slots are full`() {
+        val damaged = """{"schemaVersion":"""
+        val edit = prefs.edit().putString("state", damaged)
+        for (index in 1..5) edit.putString("state.recovery.$index", "older-$index")
+        edit.commit()
+
+        assertNull(BoundedContextPersistence.load())
+        val source = QueueSource("Recovery", PlaybackSourceType.BROWSE, "recovery")
+        val songs = listOf(song("must-not-write"))
+        val window = QueueWindow(1).startAt(0)
+        BoundedContextPersistence.saveImmediately(
+            state(
+                canonical = songs,
+                source = source,
+                window = window.snapshot(),
+                entries = listOf(
+                    BoundedContextPersistence.Entry(
+                        songs.single().copy(queueEntryId = "current"),
+                        canonicalIndex = 0,
+                        cycleId = 0L,
+                    ),
+                ),
+                currentIndex = 0,
+                sourceSnapshot = context(songs, source),
+            ),
+        )
+
+        assertEquals(damaged, prefs.getString("state", null))
+    }
+
+    @Test
+    fun `first bounded save checks existing snapshot before replacing it`() {
+        val damaged = """{"schemaVersion":"""
+        prefs.edit().putString("state", damaged).commit()
+        val source = QueueSource("Recovery", PlaybackSourceType.BROWSE, "recovery")
+        val songs = listOf(song("fresh"))
+        val window = QueueWindow(1).startAt(0)
+
+        BoundedContextPersistence.saveImmediately(
+            state(
+                canonical = songs,
+                source = source,
+                window = window.snapshot(),
+                entries = listOf(
+                    BoundedContextPersistence.Entry(
+                        songs.single().copy(queueEntryId = "current"),
+                        canonicalIndex = 0,
+                        cycleId = 0L,
+                    ),
+                ),
+                currentIndex = 0,
+                sourceSnapshot = context(songs, source),
+            ),
+        )
+
+        assertEquals(damaged, prefs.getString("state.recovery.1", null))
+        assertEquals("fresh", BoundedContextPersistence.load()?.entries?.single()?.song?.videoId)
+    }
+
+    @Test
     fun `progress sampling only updates matching persisted entry and clear removes scalars`() {
         val source = QueueSource("Release", PlaybackSourceType.BROWSE, "release-1")
         val canonical = List(2) { song("track-$it") }

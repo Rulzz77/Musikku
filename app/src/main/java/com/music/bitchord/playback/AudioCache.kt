@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.SystemClock
 import com.music.bitchord.R
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.storage.CacheClearResult
+import com.music.bitchord.data.storage.clearCacheEntries
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -292,7 +294,13 @@ object AudioCache {
     }
 
     /** Drops everything on disk. The listener asked; no grace period. */
+    /** Keeps the original callback contract for existing call sites. */
     fun clear(onComplete: () -> Unit = {}) {
+        clearWithResult { onComplete() }
+    }
+
+    /** Clears every removable entry and returns an accurate per-entry outcome. */
+    fun clearWithResult(onComplete: (CacheClearResult) -> Unit) {
         cancel()
         // The bookkeeping describes bytes that are about to stop existing: a
         // one-round-per-track claim over an entry that just got deleted starts
@@ -306,9 +314,16 @@ object AudioCache {
         analysisHeadWant.clear()
         renditionKeys.clear()
         scope.launch {
-            cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
+            val result = clearCacheEntries(cache.keys.toList()) { key -> cache.removeResource(key) }
+            if (result.failedEntries > 0) {
+                TrackLog.d(
+                    TAG,
+                    "cleared ${result.removedEntries}/${result.totalEntries} audio cache entries; " +
+                        "${result.failedEntries} could not be removed (possibly still in use)",
+                )
+            }
             _contentsChanged.value++
-            withContext(Dispatchers.Main) { onComplete() }
+            withContext(Dispatchers.Main) { onComplete(result) }
         }
     }
 

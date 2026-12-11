@@ -16,11 +16,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What this device has listened to, kept on this device.
@@ -56,6 +58,22 @@ import java.util.Locale
  * out as JSON because the user asked it to, and that is the only way any of this
  * goes anywhere.
  */
+/**
+ * Raw on-device snapshot for rolling back a multi-store Backup restore.
+ *
+ * Decoded buckets are not sufficient here: an unreadable month must survive
+ * a failed restore byte-for-byte, together with the quarantine state that keeps
+ * normal playback writes away from it.
+ */
+internal data class ListeningStatsRollbackSnapshot(
+    val directoryExisted: Boolean,
+    val files: Map<String, ByteArray>,
+    val unreadableMonths: Set<String>,
+    val writeBlockedMonths: Set<String>,
+    val openBucket: StoredBucket?,
+    val dirty: Boolean,
+)
+
 object ListeningStats {
 
     private lateinit var directory: File
@@ -91,6 +109,12 @@ object ListeningStats {
     private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeLock = Mutex()
 
+    /** Months whose on-disk JSON could not be decoded. */
+    private val unreadableMonths = ConcurrentHashMap.newKeySet<String>()
+
+    /** Months that must not be replaced because recovery-copy creation failed. */
+    private val writeBlockedMonths = ConcurrentHashMap.newKeySet<String>()
+
     /**
      * Bumped by every completed write and every import, so [summary] can tell
      * whether the answer it already has is still the answer.
@@ -119,6 +143,8 @@ object ListeningStats {
 
     fun init(context: Context) {
         directory = File(context.filesDir, DIRECTORY)
+        unreadableMonths.clear()
+        writeBlockedMonths.clear()
         recoverInterruptedImport()
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
@@ -203,11 +229,13 @@ object ListeningStats {
             val trackDay = bucket.trackDays.computeIfAbsent(dayKey) { DayStats() }
             trackDay.ms += playedMs
             if (countsAsPlay) trackDay.plays++
+            trackDay.lastPlayedAt = now
 
             // Also populate per-entity days map so weekRange() can read it.
             track.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                 d.ms += playedMs
                 if (countsAsPlay) d.plays++
+                d.lastPlayedAt = now
             }
 
             // The lead artist, not the credit as a string. A track billed
@@ -238,11 +266,13 @@ object ListeningStats {
                 val artistDay = bucket.artistDays.computeIfAbsent(dayKey) { DayStats() }
                 artistDay.ms += playedMs
                 if (countsAsPlay) artistDay.plays++
+                artistDay.lastPlayedAt = now
 
                 // Also populate per-entity days map so weekRange() can read it.
                 artist.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                     d.ms += playedMs
                     if (countsAsPlay) d.plays++
+                    d.lastPlayedAt = now
                 }
             }
 
@@ -261,11 +291,13 @@ object ListeningStats {
                 val albumDay = bucket.albumDays.computeIfAbsent(dayKey) { DayStats() }
                 albumDay.ms += playedMs
                 if (countsAsPlay) albumDay.plays++
+                albumDay.lastPlayedAt = now
 
                 // Also populate per-entity days map so weekRange() can read it.
                 album.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                     d.ms += playedMs
                     if (countsAsPlay) d.plays++
+                    d.lastPlayedAt = now
                 }
             }
 
@@ -330,7 +362,7 @@ object ListeningStats {
         snapshot: StoredBucket,
         generation: Long,
     ) = writeLock.withLock {
-        if (generation != writeGeneration) return@withLock
+        if (generation != writeGeneration || key in writeBlockedMonths) return@withLock
         val temporary = File(directory, "$key.json.tmp")
         runCatching {
             directory.mkdirs()
@@ -339,6 +371,8 @@ object ListeningStats {
             // Os.rename atomically replaces the target on the same filesystem;
             // a failed write leaves the previous valid month untouched.
             Os.rename(temporary.absolutePath, file.absolutePath)
+            unreadableMonths.remove(key)
+            writeBlockedMonths.remove(key)
             version++
             _revision.value = version
         }.onFailure {
@@ -503,10 +537,22 @@ object ListeningStats {
     }
 
     private fun read(key: String): StoredBucket? {
+        if (key in unreadableMonths) return null
         val file = File(directory, "$key.json")
         if (!file.exists()) return null
         return runCatching { json.decodeFromString(StoredBucket.serializer(), file.readText()) }
-            .onFailure { Log.w(TAG, "Discarding unreadable listening bucket $key", it) }
+            .onFailure { failure ->
+                unreadableMonths.add(key)
+                val recoveryDirectory = File(directory.parentFile, "$DIRECTORY.recovery")
+                val preserved = preserveUnreadableBucket(file, recoveryDirectory)
+                if (!preserved) writeBlockedMonths.add(key)
+                Log.w(
+                    TAG,
+                    if (preserved) "Preserved unreadable listening bucket $key before recovery"
+                    else "Could not preserve unreadable listening bucket $key; writes are blocked",
+                    failure,
+                )
+            }
             .getOrNull()
     }
 
@@ -523,8 +569,10 @@ object ListeningStats {
     private fun prune() {
         val existing = months()
         if (existing.size > KEEP_MONTHS) {
-            existing.take(existing.size - KEEP_MONTHS).forEach {
-                File(directory, "$it.json").delete()
+            existing.take(existing.size - KEEP_MONTHS).forEach { month ->
+                if (month.toString() !in writeBlockedMonths) {
+                    File(directory, "$month.json").delete()
+                }
             }
         }
         val bucket = open ?: return
@@ -567,6 +615,133 @@ object ListeningStats {
     }
 
     // ── Backup ──────────────────────────────────────────────────────────────
+
+    /** True after an export/scan finds one or more months whose bytes could not be decoded. */
+    fun hasUnreadableData(): Boolean = unreadableMonths.isNotEmpty()
+
+    /**
+     * Captures both the raw history directory and its in-memory write state.
+     * exportAll() is called first by Backup so every month has been checked and
+     * any unreadable month is already marked before this snapshot is taken.
+     */
+    internal suspend fun snapshotForBackupRollback(): ListeningStatsRollbackSnapshot = withContext(Dispatchers.IO) {
+        check(ready) { "Listening history is not initialized" }
+        flushAndAwait()
+        writeLock.withLock {
+            synchronized(lock) {
+                val files = if (directory.exists()) {
+                    directory.walkTopDown()
+                        .filter { it.isFile }
+                        .associate { file ->
+                            file.relativeTo(directory).invariantSeparatorsPath to file.readBytes()
+                        }
+                } else {
+                    emptyMap()
+                }
+                // StoredBucket snapshots share mutable entry objects with the
+                // active playback bucket. Round-trip through the serializer so
+                // later playback samples cannot mutate this rollback snapshot.
+                val current = open?.snapshot()?.let { bucket ->
+                    json.decodeFromString(
+                        StoredBucket.serializer(),
+                        json.encodeToString(StoredBucket.serializer(), bucket),
+                    )
+                }
+                val currentCanBeRewritten = open?.key?.let {
+                    it !in unreadableMonths && it !in writeBlockedMonths
+                } == true
+                ListeningStatsRollbackSnapshot(
+                    directoryExisted = directory.exists(),
+                    files = files,
+                    unreadableMonths = unreadableMonths.toSet(),
+                    writeBlockedMonths = writeBlockedMonths.toSet(),
+                    openBucket = current,
+                    // Keep an in-memory current month dirty on rollback. This
+                    // also covers a flush that failed after pending() cleared it.
+                    dirty = dirty || currentCanBeRewritten,
+                )
+            }
+        }
+    }
+
+    /**
+     * Restores the exact raw snapshot, including unreadable month bytes. This is
+     * intentionally separate from importAll(), whose inputs are decoded backup
+     * buckets and therefore cannot represent corrupt local files.
+     */
+    internal suspend fun restoreBackupRollbackSnapshot(snapshot: ListeningStatsRollbackSnapshot) =
+        withContext(Dispatchers.IO) {
+            if (!ready) return@withContext
+            val parent = directory.parentFile ?: error("Listening history has no parent directory")
+            check(parent.exists() || parent.mkdirs()) { "Couldn't prepare listening history storage" }
+            val staging = File(parent, "$DIRECTORY.rollback-importing")
+            val previous = File(parent, "$DIRECTORY.rollback-previous")
+            if (staging.exists()) check(staging.deleteRecursively()) {
+                "Couldn't clear a previous listening-history rollback staging directory"
+            }
+            if (previous.exists()) check(previous.deleteRecursively()) {
+                "Couldn't clear a previous listening-history rollback directory"
+            }
+
+            try {
+                if (snapshot.directoryExisted) {
+                    check(staging.mkdirs()) { "Couldn't create listening-history rollback staging directory" }
+                    val root = staging.canonicalFile
+                    snapshot.files.forEach { (relativePath, bytes) ->
+                        require(relativePath.isNotBlank() && !relativePath.startsWith("/") &&
+                            relativePath.split('/').none { it == ".." }
+                        ) { "Invalid path in listening-history rollback snapshot" }
+                        val target = File(staging, relativePath).canonicalFile
+                        check(target.path.startsWith(root.path + File.separator)) {
+                            "Invalid path in listening-history rollback snapshot"
+                        }
+                        check(target.parentFile?.exists() == true || target.parentFile?.mkdirs() == true) {
+                            "Couldn't create listening-history rollback folder"
+                        }
+                        target.writeBytes(bytes)
+                    }
+                }
+
+                writeLock.withLock {
+                    synchronized(lock) {
+                        // Invalidate any flush captured before the directory swap.
+                        writeGeneration++
+                        val hadCurrent = directory.exists()
+                        if (hadCurrent && !directory.renameTo(previous)) {
+                            error("Couldn't move current listening history aside for rollback")
+                        }
+
+                        var installed = false
+                        try {
+                            if (snapshot.directoryExisted && !staging.renameTo(directory)) {
+                                error("Couldn't install the previous listening history snapshot")
+                            }
+                            installed = true
+                        } finally {
+                            if (!installed && hadCurrent && !directory.exists() && !previous.renameTo(directory)) {
+                                error("Couldn't restore the active listening history after rollback failed")
+                            }
+                        }
+
+                        open = snapshot.openBucket?.let { OpenBucket.of(it.month, it) }
+                        dirty = snapshot.dirty
+                        unreadableMonths.clear()
+                        unreadableMonths.addAll(snapshot.unreadableMonths)
+                        writeBlockedMonths.clear()
+                        writeBlockedMonths.addAll(snapshot.writeBlockedMonths)
+                        version++
+                        _revision.value = version
+                        cached = null
+                    }
+                }
+            } finally {
+                if (staging.exists()) runCatching { staging.deleteRecursively() }
+            }
+            // The restored directory is now active; the displaced imported
+            // directory is cleanup only and may be removed independently.
+            if (previous.exists()) runCatching { previous.deleteRecursively() }
+        }
+
 
     /** Every bucket, for [Backup]. */
     suspend fun exportAll(): List<StoredBucket> {
@@ -628,6 +803,8 @@ object ListeningStats {
                     writeGeneration++
                     open = null
                     dirty = false
+                    unreadableMonths.clear()
+                    writeBlockedMonths.clear()
                     version++
                     _revision.value = version
                     cached = null
@@ -752,13 +929,19 @@ object ListeningStats {
         /** Add all day-level sub-buckets for weekly queries. */
         fun addDaySubs(bucket: StoredBucket) {
             bucket.trackDays?.forEach { (dateStr, stats) ->
-                trackDays.merge(dateStr, stats) { a, b -> DayStats(a.ms + b.ms, a.plays + b.plays) }
+                trackDays.merge(dateStr, stats) { a, b ->
+                    DayStats(a.ms + b.ms, a.plays + b.plays, maxOf(a.lastPlayedAt, b.lastPlayedAt))
+                }
             }
             bucket.artistDays?.forEach { (dateStr, stats) ->
-                artistDays.merge(dateStr, stats) { a, b -> DayStats(a.ms + b.ms, a.plays + b.plays) }
+                artistDays.merge(dateStr, stats) { a, b ->
+                    DayStats(a.ms + b.ms, a.plays + b.plays, maxOf(a.lastPlayedAt, b.lastPlayedAt))
+                }
             }
             bucket.albumDays?.forEach { (dateStr, stats) ->
-                albumDays.merge(dateStr, stats) { a, b -> DayStats(a.ms + b.ms, a.plays + b.plays) }
+                albumDays.merge(dateStr, stats) { a, b ->
+                    DayStats(a.ms + b.ms, a.plays + b.plays, maxOf(a.lastPlayedAt, b.lastPlayedAt))
+                }
             }
         }
 
@@ -1064,11 +1247,50 @@ object ListeningStats {
     private const val MAX_NAMES = 400
 }
 
+/**
+ * Keeps the exact bytes of a bucket that cannot be decoded. The digest makes
+ * repeated reads idempotent while allowing a different damaged revision to be
+ * preserved separately. Writes are staged and renamed so a partial copy is
+ * never mistaken for a recovery snapshot.
+ */
+internal fun preserveUnreadableBucket(source: File, recoveryDirectory: File): Boolean {
+    return runCatching {
+        if (!source.isFile) error("Listening bucket is not a regular file")
+        val bytes = source.readBytes()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and 0xff) }
+        if (!recoveryDirectory.exists()) {
+            check(recoveryDirectory.mkdirs() || recoveryDirectory.isDirectory) {
+                "Could not create listening recovery directory"
+            }
+        }
+        val recovered = File(recoveryDirectory, "${source.name}.$digest.corrupt")
+        if (!recovered.exists()) {
+            val temporary = File(recoveryDirectory, "${recovered.name}.tmp")
+            try {
+                temporary.writeBytes(bytes)
+                check(temporary.renameTo(recovered) || recovered.exists()) {
+                    "Could not commit listening recovery snapshot"
+                }
+            } finally {
+                if (temporary.exists()) temporary.delete()
+            }
+        }
+        check(recovered.readBytes().contentEquals(bytes)) {
+            "Listening recovery snapshot did not match the damaged source"
+        }
+        true
+    }.getOrDefault(false)
+}
+
 /** Daily-level listening for a single track or artist. */
 @Serializable
 public data class DayStats(
     var ms: Long = 0L,
     var plays: Int = 0,
+    /** Epoch milliseconds of this entity's most recent playback on this date. */
+    var lastPlayedAt: Long = 0L,
 )
 
 /** One track's totals inside a bucket. */
@@ -1129,6 +1351,7 @@ data class TrackEntry(
                 days.computeIfAbsent(dateKey) { DayStats() }.also { existing ->
                     existing.ms += stats.ms
                     existing.plays += stats.plays
+                    existing.lastPlayedAt = maxOf(existing.lastPlayedAt, stats.lastPlayedAt)
                 }
             }
         }
@@ -1190,6 +1413,7 @@ data class NameEntry(
                 days.computeIfAbsent(dateKey) { DayStats() }.also { existing ->
                     existing.ms += stats.ms
                     existing.plays += stats.plays
+                    existing.lastPlayedAt = maxOf(existing.lastPlayedAt, stats.lastPlayedAt)
                 }
             }
         }
@@ -1308,7 +1532,11 @@ internal fun buildRecentListeningDays(
                     song = entry.toListeningSong(),
                     ms = stats.ms,
                     plays = stats.plays,
-                    lastPlayedAt = entry.last,
+                    lastPlayedAt = stats.lastPlayedAt.takeIf { it > 0L }
+                        ?: entry.last.takeIf {
+                            it > 0L && Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() == date
+                        }
+                        ?: 0L,
                 )
             }
         } else if (entry.last > 0L) {
@@ -1331,7 +1559,8 @@ internal fun buildRecentListeningDays(
         .take(maxDays.coerceIn(1, 365))
         .mapNotNull { (date, songs) ->
             val sortedSongs = songs.sortedWith(
-                compareByDescending<RankedSong> { it.plays }
+                compareByDescending<RankedSong> { it.lastPlayedAt }
+                    .thenByDescending { it.plays }
                     .thenByDescending { it.ms }
                     .thenBy { it.song.title.lowercase(Locale.ROOT) },
             )

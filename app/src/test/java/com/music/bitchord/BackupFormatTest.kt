@@ -163,6 +163,54 @@ class BackupFormatTest {
     }
 
     @Test
+    fun `schema six round trips listener selected Spotify corrections`() {
+        val original = Backup.BackupFile(
+            version = 6,
+            manualSpotifyMatches = listOf(
+                Backup.BackupSpotifyManualMatch(
+                    cacheKey = "spotify-track-id|indonesian",
+                    song = Backup.BackupSong(
+                        videoId = "youtube-selected-id",
+                        title = "Corrected title",
+                        artist = "Correct artist",
+                        thumbnailUrl = "https://example.invalid/cover.jpg",
+                    ),
+                ),
+            ),
+        )
+
+        val restored = json.decodeFromString(
+            Backup.BackupFile.serializer(),
+            json.encodeToString(Backup.BackupFile.serializer(), original),
+        )
+
+        assertEquals(6, restored.version)
+        assertEquals(original.manualSpotifyMatches, restored.manualSpotifyMatches)
+    }
+
+    @Test
+    fun `schema five backup remains readable without portable Spotify corrections`() {
+        val legacy = """
+            {
+              "app": "bitchord",
+              "version": 5,
+              "versionName": "0.2.38",
+              "exportedAt": "2026-12-07T12:00:00Z",
+              "settings": {},
+              "listening": [],
+              "spotifyPlaylists": [],
+              "remoteSpotifyImports": {},
+              "devicePlaylists": [{"id":"liked","title":"Liked songs","songs":[]}]
+            }
+        """.trimIndent()
+
+        val restored = json.decodeFromString(Backup.BackupFile.serializer(), legacy)
+
+        assertEquals(5, restored.version)
+        assertTrue(restored.manualSpotifyMatches.isEmpty())
+    }
+
+    @Test
     fun `schema two backup without folder metadata remains readable`() {
         val schemaTwo = """
             {

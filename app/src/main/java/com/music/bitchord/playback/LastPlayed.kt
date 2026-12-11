@@ -3,6 +3,7 @@ package com.music.bitchord.playback
 import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.preserveCorruptSnapshot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -18,10 +19,20 @@ object LastPlayed {
     class Snapshot(val songs: List<Song>, val index: Int, val positionMs: Long)
 
     private lateinit var prefs: SharedPreferences
+    @Volatile private var persistenceBlocked = false
+    @Volatile private var recoveryChecked = false
     private val json = Json { ignoreUnknownKeys = true }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        persistenceBlocked = false
+        recoveryChecked = false
+    }
+
+    internal fun initForTesting(testPrefs: SharedPreferences) {
+        prefs = testPrefs
+        persistenceBlocked = false
+        recoveryChecked = false
     }
 
     internal fun window(size: Int, index: Int): IntRange {
@@ -33,6 +44,8 @@ object LastPlayed {
 
     /** Persist at most 25 previous entries, the current one, and 50 upcoming entries. */
     fun saveQueue(songs: List<Song>, index: Int) {
+        ensureRecoveryChecked()
+        if (persistenceBlocked) return
         if (songs.isEmpty()) {
             clear()
             return
@@ -57,6 +70,8 @@ object LastPlayed {
      * that boundary would be worse than the small cost of a synchronous write.
      */
     fun saveQueueImmediately(songs: List<Song>, index: Int, positionMs: Long) {
+        ensureRecoveryChecked()
+        if (persistenceBlocked) return
         if (songs.isEmpty()) {
             clearImmediately()
             return
@@ -78,7 +93,7 @@ object LastPlayed {
 
     /** Update only cheap scalar state; this performs no queue conversion or JSON work. */
     fun savePlaybackState(index: Int, positionMs: Long) {
-        if (!prefs.contains(KEY_QUEUE)) return
+        if (persistenceBlocked || !prefs.contains(KEY_QUEUE)) return
         prefs.edit()
             .putInt(KEY_INDEX, index.coerceAtLeast(0))
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
@@ -86,10 +101,22 @@ object LastPlayed {
     }
 
     fun load(): Snapshot? {
-        val raw = prefs.getString(KEY_QUEUE, null) ?: return null
-        val stored = runCatching { json.decodeFromString<StoredQueue>(raw) }.getOrNull()
-            ?: return null
-        if (stored.tracks.isEmpty()) return null
+        recoveryChecked = true
+        val raw = try {
+            prefs.getString(KEY_QUEUE, null)
+        } catch (_: Exception) {
+            persistenceBlocked = true
+            return null
+        } ?: return null
+        val stored = runCatching { json.decodeFromString<StoredQueue>(raw) }.getOrElse {
+            preserveUnreadableQueue(raw)
+            return null
+        }
+        if (stored.tracks.isEmpty()) {
+            preserveUnreadableQueue(raw)
+            return null
+        }
+        persistenceBlocked = false
         val songs = stored.tracks.map(StoredTrack::toSong)
         val index = if (prefs.contains(KEY_INDEX)) {
             prefs.getInt(KEY_INDEX, 0)
@@ -108,13 +135,34 @@ object LastPlayed {
         )
     }
 
+    private fun ensureRecoveryChecked() {
+        if (!recoveryChecked) load()
+    }
+
+    private fun preserveUnreadableQueue(raw: String) {
+        persistenceBlocked = !prefs.preserveCorruptSnapshot(KEY_QUEUE, raw)
+    }
+
+    /** An explicit queue clear is allowed to discard the active snapshot. */
     fun clear() {
-        prefs.edit().clear().apply()
+        persistenceBlocked = false
+        recoveryChecked = true
+        prefs.edit()
+            .remove(KEY_QUEUE)
+            .remove(KEY_INDEX)
+            .remove(KEY_POSITION)
+            .apply()
     }
 
     /** Remove a stale queue before another one is installed. */
     fun clearImmediately() {
-        prefs.edit().clear().commit()
+        persistenceBlocked = false
+        recoveryChecked = true
+        prefs.edit()
+            .remove(KEY_QUEUE)
+            .remove(KEY_INDEX)
+            .remove(KEY_POSITION)
+            .commit()
     }
 
     @Serializable

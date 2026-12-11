@@ -67,7 +67,7 @@ func (s *Store) Submit(trackID, title, ttml string) (Submission, error) {
 		return Submission{}, errors.New("invalid, untimed, or oversized TTML")
 	}
 	if s.supabase != nil {
-		return s.supabase.submit(trackID, title, ttml)
+		return s.supabase.submit(trackID, title, ttml, s.maxEntries)
 	}
 
 	sum := sha256.Sum256([]byte(ttml))

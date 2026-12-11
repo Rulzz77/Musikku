@@ -150,7 +150,7 @@ func (c *supabaseClient) get(trackID string) (Document, error) {
 	return document, nil
 }
 
-func (c *supabaseClient) submit(trackID, title, ttml string) (Submission, error) {
+func (c *supabaseClient) submit(trackID, title, ttml string, maxEntries int) (Submission, error) {
 	sum := sha256.Sum256([]byte(ttml))
 	hash := hex.EncodeToString(sum[:])
 	var result supabaseSubmitResponse
@@ -159,7 +159,7 @@ func (c *supabaseClient) submit(trackID, title, ttml string) (Submission, error)
 		"p_title": title,
 		"p_ttml": ttml,
 		"p_sha256": hash,
-		"p_max_entries": 5000,
+		"p_max_entries": maxEntries,
 		"p_max_pending": maxPendingSubmissions,
 	}, &result)
 	if err != nil {

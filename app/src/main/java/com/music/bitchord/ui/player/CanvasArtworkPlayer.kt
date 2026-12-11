@@ -245,6 +245,7 @@ internal fun AndroidCanvasArtworkPlayer(
     // A redraw on the same TextureView can still refer to the failed rendition.
     var lastMediaTimestamp by remember { mutableLongStateOf(0L) }
     var pendingTextureFrame by remember { mutableStateOf<SurfaceTexture?>(null) }
+    var mediaFirstFramePending by remember(canvas) { mutableStateOf(false) }
     // Frames are counted rather than flagged, because [rendered] cannot answer
     // the question the repaint below has to ask: "did a frame land on *this*
     // surface", not "has one ever landed".
@@ -323,6 +324,16 @@ internal fun AndroidCanvasArtworkPlayer(
                 clipAspect = aspect
                 reportAspect(aspect)
                 textureView?.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
+                // Media3 can announce its first rendered frame before the view reports
+                // its video size. Retry now that the aspect gate can be satisfied.
+                val surface = textureView?.surfaceTexture
+                if (nowPlaying && mediaFirstFramePending && surface != null &&
+                    confirmTextureFrame(surface, firstFrameRendered = true)
+                ) {
+                    mediaFirstFramePending = false
+                    pendingTextureFrame = null
+                    Log.d(TAG, "first frame confirmed after video size became available")
+                }
             }
 
             // Media3's renderer-level callback is the authoritative fallback
@@ -332,10 +343,20 @@ internal fun AndroidCanvasArtworkPlayer(
             // at alpha 0 even though ExoPlayer has rendered the video frame.
             override fun onRenderedFirstFrame() {
                 if (!nowPlaying) return
-                val surface = textureView?.surfaceTexture ?: return
+                val surface = textureView?.surfaceTexture
+                if (surface == null) {
+                    mediaFirstFramePending = true
+                    Log.d(TAG, "Media3 rendered first frame before TextureView surface was available")
+                    return
+                }
                 if (confirmTextureFrame(surface, firstFrameRendered = true)) {
+                    mediaFirstFramePending = false
                     pendingTextureFrame = null
                     Log.d(TAG, "first frame confirmed by Media3")
+                } else {
+                    // Keep the renderer-level confirmation until the view and video size agree.
+                    mediaFirstFramePending = true
+                    Log.d(TAG, "Media3 first frame pending TextureView/video-size readiness")
                 }
             }
 
@@ -346,6 +367,7 @@ internal fun AndroidCanvasArtworkPlayer(
                 val alternate = canvas.fallbackUrl
                 if (nowPlaying) {
                     pendingTextureFrame = null
+                    mediaFirstFramePending = false
                     lastMediaTimestamp = textureView?.surfaceTexture?.timestamp ?: 0L
                 }
                 rendered = false
@@ -374,7 +396,10 @@ internal fun AndroidCanvasArtworkPlayer(
     }
 
     LaunchedEffect(url) {
-        if (nowPlaying) lastMediaTimestamp = textureView?.surfaceTexture?.timestamp ?: 0L
+        if (nowPlaying) {
+            lastMediaTimestamp = textureView?.surfaceTexture?.timestamp ?: 0L
+            mediaFirstFramePending = false
+        }
         rendered = false
         clipAspect = 0f
         reportAspect(0f)
@@ -621,7 +646,15 @@ internal fun AndroidCanvasArtworkPlayer(
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                         delegate?.onSurfaceTextureUpdated(surface)
-                        if (!confirmTextureFrame(surface) && nowPlaying && !rendered && owned?.closed != true) {
+                        if (nowPlaying && mediaFirstFramePending &&
+                            confirmTextureFrame(surface, firstFrameRendered = true)
+                        ) {
+                            mediaFirstFramePending = false
+                            pendingTextureFrame = null
+                            Log.d(TAG, "first frame confirmed by TextureView after Media3 callback")
+                        } else if (!confirmTextureFrame(surface) && nowPlaying &&
+                            !rendered && owned?.closed != true
+                        ) {
                             pendingTextureFrame = surface
                         }
                     }
@@ -1321,16 +1354,26 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
 private fun rememberNowPlayingDecoder(context: Context, teardown: Teardown): NowPlayingCanvasDecoders.Lease? {
     var lease by remember(context) { mutableStateOf<NowPlayingCanvasDecoders.Lease?>(null) }
     LaunchedEffect(context) {
-        // Do not allocate a third player during the apply pass of a layout switch.
-        NowPlayingCanvasDecoders.awaitCapacity()
-        val opened = NowPlayingCanvasDecoders.open(context) ?: return@LaunchedEffect
-        try {
-            lease = opened
-            awaitCancellation()
-        } finally {
-            teardown.disposed = true
-            // The surface stays orphaned until the deferred release has let go of it.
-            opened.close { teardown.releaseOrphan() }
+        // Wait for a slot and retry a transient decoder allocation failure. A single
+        // failed open must not leave the fullscreen Canvas permanently transparent.
+        while (isActive && lease == null) {
+            NowPlayingCanvasDecoders.awaitCapacity()
+            val opened = NowPlayingCanvasDecoders.open(context)
+            if (opened == null) {
+                Log.w(TAG, "Could not open Now Playing Canvas decoder; retrying")
+                delay(500L)
+                continue
+            }
+            try {
+                lease = opened
+                Log.d(TAG, "Now Playing Canvas decoder lease acquired")
+                awaitCancellation()
+            } finally {
+                lease = null
+                teardown.disposed = true
+                // The surface stays orphaned until the deferred release has let go of it.
+                opened.close { teardown.releaseOrphan() }
+            }
         }
     }
     return lease

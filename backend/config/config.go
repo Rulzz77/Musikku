@@ -119,7 +119,7 @@ var (
 var (
 	CommunityLyricsDir = strings.TrimSpace(os.Getenv("MUSIKKU_COMMUNITY_LYRICS_DIR"))
 	CommunityLyricsSupabaseURL = strings.TrimSpace(os.Getenv("MUSIKKU_COMMUNITY_LYRICS_SUPABASE_URL"))
-	CommunityLyricsSupabaseServiceRoleKey = strings.TrimSpace(os.Getenv("MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SERVICE_ROLE_KEY"))
+	CommunityLyricsSupabaseSecretKey = strings.TrimSpace(os.Getenv("MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SECRET_KEY"))
 	CommunityLyricsMaxEntries = getInt("MUSIKKU_COMMUNITY_LYRICS_MAX_ENTRIES", 5000)
 	CommunityLyricsUploadRatePerMinute = getInt("MUSIKKU_COMMUNITY_LYRICS_UPLOADS_PER_MINUTE", 6)
 	CommunityLyricsReadRatePerMinute = getInt("MUSIKKU_COMMUNITY_LYRICS_READS_PER_MINUTE", 120)

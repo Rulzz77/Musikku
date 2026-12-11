@@ -82,6 +82,8 @@ declare
     pending_doc public.community_lyrics_pending%rowtype;
     pending_count integer;
     published_count integer;
+    has_current boolean := false;
+    stored_ttml_bytes bigint;
     new_id text;
     new_time timestamptz := now();
 begin
@@ -90,8 +92,9 @@ begin
     select * into current_doc
     from public.community_lyrics
     where track_id = p_track_id;
+    has_current := found;
 
-    if found and current_doc.sha256 = p_sha256 then
+    if has_current and current_doc.sha256 = p_sha256 then
         return jsonb_build_object('status', 'published');
     end if;
 
@@ -118,11 +121,22 @@ begin
         return jsonb_build_object('status', 'queue_full');
     end if;
 
-    if not found or current_doc.track_id is null then
+    if not has_current then
         select count(*) into published_count from public.community_lyrics;
         if published_count >= greatest(1, least(p_max_entries, 5000)) then
             return jsonb_build_object('status', 'storage_full');
         end if;
+    end if;
+
+    select
+        coalesce((select sum(octet_length(ttml)) from public.community_lyrics), 0) +
+        coalesce((select sum(octet_length(ttml)) from public.community_lyrics_pending), 0) +
+        coalesce((select sum(octet_length(ttml)) from public.community_lyrics_history), 0)
+    into stored_ttml_bytes;
+
+    -- Leave headroom under the Supabase Free database quota for row/index overhead.
+    if stored_ttml_bytes + octet_length(p_ttml) > 350 * 1024 * 1024 then
+        return jsonb_build_object('status', 'storage_full');
     end if;
 
     new_id := p_sha256;

@@ -44,8 +44,8 @@ access from `anon` and `authenticated` roles is revoked.
 In Render, set these environment variables:
 
 - `MUSIKKU_COMMUNITY_LYRICS_SUPABASE_URL`: the Supabase project URL.
-- `MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SERVICE_ROLE_KEY`: the Supabase
-  `service_role` secret key. This is backend-only and must never be added to
+- `MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SECRET_KEY`: the Supabase
+  `sb_secret_...` key from Settings > API Keys. A legacy `service_role` JWT is also accepted. This is backend-only and must never be added to
   the Android app, GitHub commits, screenshots, or public issues.
 - `MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN`: a separate random secret of at
   least 32 characters used for the moderation endpoints.

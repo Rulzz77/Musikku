@@ -2,6 +2,7 @@ package communitylyrics
 
 import (
 	"bytes"
+	"encoding/base64"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -38,8 +39,8 @@ func NewSupabaseStore(projectURL, serviceRoleKey string, maxEntries int) (*Store
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && !isLoopbackHTTP(parsed)) {
 		return nil, errors.New("Supabase URL must be an HTTPS project URL")
 	}
-	if serviceRoleKey == "" {
-		return nil, errors.New("Supabase service-role key is not configured")
+	if !isSupabaseSecretKey(serviceRoleKey) {
+		return nil, errors.New("Supabase secret key must be an sb_secret key or a legacy service_role JWT")
 	}
 	if maxEntries <= 0 {
 		maxEntries = 5000
@@ -52,6 +53,24 @@ func NewSupabaseStore(projectURL, serviceRoleKey string, maxEntries int) (*Store
 			client: &http.Client{Timeout: 12 * time.Second},
 		},
 	}, nil
+}
+
+func isSupabaseSecretKey(key string) bool {
+	if strings.HasPrefix(key, "sb_secret_") {
+		return true
+	}
+	parts := strings.Split(key, ".")
+	if len(parts) != 3 || !strings.HasPrefix(key, "eyJ") {
+		return false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false
+	}
+	var claims struct {
+		Role string `json:"role"`
+	}
+	return json.Unmarshal(payload, &claims) == nil && claims.Role == "service_role"
 }
 
 func isLoopbackHTTP(parsed *url.URL) bool {
@@ -73,7 +92,11 @@ func (c *supabaseClient) rpc(ctx context.Context, function string, input any, ou
 		return fmt.Errorf("create Supabase request: %w", err)
 	}
 	request.Header.Set("apikey", c.apiKey)
-	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	// New Supabase secret keys are opaque, not JWTs: send them only as apikey.
+	// Legacy service_role keys are JWTs and also need the Authorization header.
+	if strings.HasPrefix(c.apiKey, "eyJ") {
+		request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 

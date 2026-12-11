@@ -55,7 +55,7 @@ var (
 
 func main() {
 	var storeErr error
-	if config.CommunityLyricsSupabaseURL != "" || config.CommunityLyricsSupabaseServiceRoleKey != "" {
+	if config.CommunityLyricsSupabaseURL != "" || config.CommunityLyricsSupabaseSecretKey != "" {
 		communityLyricsStore, storeErr = communitylyrics.NewSupabaseStore(
 			config.CommunityLyricsSupabaseURL,
 			config.CommunityLyricsSupabaseServiceRoleKey,

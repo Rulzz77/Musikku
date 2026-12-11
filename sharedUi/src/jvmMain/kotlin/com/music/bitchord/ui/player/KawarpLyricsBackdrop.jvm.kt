@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 actual fun KawarpLyricsBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
+    canvasExpected: Boolean,
     fallbackMesh: ArtworkMesh?,
     modifier: Modifier,
 ) {

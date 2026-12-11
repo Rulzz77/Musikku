@@ -42,7 +42,7 @@ object CommunityCanvas {
 
         val wantTitle = title.normalizeForMatch()
         val wantArtist = artist.normalizeForMatch()
-        val wantAlbum = album?.normalizeForMatch()
+        val wantAlbum = album?.normalizeAlbumForMatch()
 
         // Contributors write titles as they please — "Song" against "Song
         // (Official Video)" — so this side matches on containment rather than
@@ -51,7 +51,7 @@ object CommunityCanvas {
         val hit = index.firstOrNull { entry ->
             val song = entry.song.normalizeForMatch()
             val credited = entry.artist.normalizeForMatch()
-            val listed = entry.album.normalizeForMatch()
+            val listed = entry.album.normalizeAlbumForMatch()
             val titleOk = song.isNotBlank() &&
                 (wantTitle.contains(song) || song.contains(wantTitle))
             val artistOk = credited.isNotBlank() &&
@@ -77,12 +77,12 @@ object CommunityCanvas {
     fun searchAlbum(album: String, artist: String): CanvasArtwork? {
         val index = manifest().ifEmpty { return null }
 
-        val wantAlbum = album.normalizeForMatch()
+        val wantAlbum = album.normalizeAlbumForMatch()
         val wantArtist = artist.normalizeForMatch()
         if (wantAlbum.isBlank()) return null
 
         val hit = index.firstOrNull { entry ->
-            val listed = entry.album.normalizeForMatch()
+            val listed = entry.album.normalizeAlbumForMatch()
             val credited = entry.artist.normalizeForMatch()
             listed == wantAlbum && credited.isNotBlank() &&
                 (wantArtist.contains(credited) || credited.contains(wantArtist))

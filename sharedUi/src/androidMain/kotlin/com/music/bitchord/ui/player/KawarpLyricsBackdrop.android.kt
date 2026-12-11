@@ -74,8 +74,11 @@ actual fun KawarpLyricsBackdrop(
     // effect while ExoPlayer is rendering the actual video.
     val source = if (canvasExpected) null else canvasFrame ?: coverImage
 
-    val engine = remember {
-        if (Build.VERSION.SDK_INT < 33 || !KawarpEngine.isSupported()) {
+    // A live TextureView owns the Canvas pane's video output. Do not even
+    // construct the optional AGSL engine for that composition; retain it only
+    // for tracks that have no Canvas video.
+    val engine = remember(canvasExpected) {
+        if (canvasExpected || Build.VERSION.SDK_INT < 33 || !KawarpEngine.isSupported()) {
             null
         } else {
             runCatching {

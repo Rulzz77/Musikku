@@ -1500,8 +1500,12 @@ object Downloads {
                 }
 
                 OfflineHls.discard(context, id)
-                var checkpoint = DownloadCheckpointStore.open(context, id, route.resumeIdentity)
-                var destination = DownloadStore.begin(context, name, route.mimeType, checkpoint.file)
+                var checkpoint = route.resumeIdentity?.let {
+                    DownloadCheckpointStore.open(context, id, it)
+                }
+                var destination = checkpoint?.let {
+                    DownloadStore.begin(context, name, route.mimeType, it.file)
+                } ?: DownloadStore.begin(context, name, route.mimeType)
                 pending = destination
 
                 val onProgress: (Long, Long) -> Unit = { written, total ->
@@ -1510,24 +1514,30 @@ object Downloads {
                     DownloadSession.running(id, fraction)
                 }
                 val onTotalKnown: (Long) -> Unit = { total ->
-                    DownloadCheckpointStore.recordTotal(context, id, route.resumeIdentity, total)
+                    if (checkpoint != null) {
+                        DownloadCheckpointStore.recordTotal(context, id, route.resumeIdentity, total)
+                    }
                 }
 
                 try {
-                    if (checkpoint.expectedTotal == null || checkpoint.offset < checkpoint.expectedTotal) {
-                        destination.openStream(append = checkpoint.offset > 0L).use { sink ->
-                            route.write(sink, checkpoint.offset, checkpoint.expectedTotal, onProgress, onTotalKnown)
+                    val savedOffset = checkpoint?.offset ?: 0L
+                    val savedTotal = checkpoint?.expectedTotal
+                    val shouldFetch = checkpoint == null || savedTotal == null || savedOffset < savedTotal
+                    if (shouldFetch) {
+                        destination.openStream(append = savedOffset > 0L).use { sink ->
+                            route.write(sink, savedOffset, savedTotal, onProgress, onTotalKnown)
                         }
                     } else {
-                        onProgress(checkpoint.offset, checkpoint.expectedTotal)
+                        onProgress(savedOffset, savedTotal)
                     }
                 } catch (rejected: ResumeRejectedException) {
+                    val identity = route.resumeIdentity ?: throw rejected
                     // A changed rendition or a server that stopped honouring Range
                     // must never be spliced into old bytes. Restart this track once,
                     // from a clean checkpoint, rather than publish a corrupt file.
                     destination.abort()
                     pending = null
-                    checkpoint = DownloadCheckpointStore.reset(context, id, route.resumeIdentity)
+                    checkpoint = DownloadCheckpointStore.reset(context, id, identity)
                     destination = DownloadStore.begin(context, name, route.mimeType, checkpoint.file)
                     pending = destination
                     destination.openStream(append = false).use { sink ->
@@ -1543,7 +1553,7 @@ object Downloads {
                 val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
                 val savedUri = destination.commit()
                 pending = null
-                DownloadCheckpointStore.discard(context, id)
+                if (checkpoint != null) DownloadCheckpointStore.discard(context, id)
                 remember(song, track, savedUri, route.downloadFormat, artworkUri)
                 DownloadSession.done(id)
                 clear(id)

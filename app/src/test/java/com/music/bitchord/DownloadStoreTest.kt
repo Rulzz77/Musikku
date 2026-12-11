@@ -68,12 +68,17 @@ class DownloadStoreTest {
         try {
             val incomplete = File(root, "incomplete").apply { mkdirs() }
             File(incomplete, "segment-00001.m4s").writeText("partial")
+            val resumable = File(root, "resumable").apply { mkdirs() }
+            File(resumable, ".resume-manifest").writeText("fingerprint")
+            File(resumable, "segment-00001.m4s").writeText("complete segment")
             val complete = File(root, "complete").apply { mkdirs() }
             File(complete, "segment-00001.m4s").writeText("complete")
             File(complete, "playlist.m3u8").writeText("#EXTM3U")
 
             assertEquals(1, deleteIncompleteOfflineHlsPackages(root))
             assertFalse(incomplete.exists())
+            assertTrue(resumable.exists())
+            assertTrue(File(resumable, "segment-00001.m4s").exists())
             assertTrue(File(complete, "playlist.m3u8").exists())
         } finally {
             root.deleteRecursively()

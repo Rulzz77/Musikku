@@ -121,7 +121,6 @@ class DownloadService : Service() {
         var idleFor = 0L
         var retryDelayMs = INITIAL_RETRY_DELAY_MS
         while (true) {
-            awaitInternetIfNeeded()
             val song = Downloads.takeNext()
             if (song == null) {
                 if (idleFor >= IDLE_GRACE_MS && !Downloads.busy()) return
@@ -130,6 +129,7 @@ class DownloadService : Service() {
                 continue
             }
             idleFor = 0L
+            awaitInternetIfNeeded()
             current = song
             postNotification()
 

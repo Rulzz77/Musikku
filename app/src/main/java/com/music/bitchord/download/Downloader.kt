@@ -128,7 +128,12 @@ object Downloader {
                 if (reresolved) error("Download refused after ${position}B (HTTP ${response.code})")
                 reresolved = true
                 Log.w(TAG, "re-resolving $videoId after HTTP ${response.code} at $position")
+                val previousItag = url.toHttpUrlOrNull()?.queryParameter("itag")
                 url = StreamResolver.resolveForDownload(videoId, maxKbps, requireM4a).url
+                val refreshedItag = url.toHttpUrlOrNull()?.queryParameter("itag")
+                if (position > 0L && previousItag != null && refreshedItag != previousItag) {
+                    throw ResumeRejectedException("The refreshed stream uses a different audio format")
+                }
                 // Resolving again re-runs the whole client walk, and a
                 // different client can answer with a different format. Resuming
                 // one stream into the middle of another produces a file that is

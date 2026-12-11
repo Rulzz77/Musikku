@@ -58,8 +58,12 @@ data class CanvasArtwork(
             (titleArtists.isNotEmpty() && ourArtists.isNotEmpty() &&
                 titleArtists.all { want -> ourArtists.any { it == want } })
 
+        // Catalogue providers attach release-type suffixes (for example,
+        // Apple's "Iqro' - Single") that YouTube Music often omits ("iqro'").
+        // Ignore only those terminal format labels; the album identity still
+        // has to match, so a different release or compilation remains rejected.
         val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
-            album.normalizeForMatch() == wantAlbum.normalizeForMatch()
+            album.normalizeAlbumForMatch() == wantAlbum.normalizeAlbumForMatch()
 
         return titleOk && artistOk && albumOk
     }

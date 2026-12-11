@@ -313,9 +313,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                         when (CommunityTtmlLyricsApi.uploadIfNeeded(context, trackId, trackTitle, importedTtml!!)) {
                             CommunityTtmlLyricsApi.UploadResult.SYNCED,
                             CommunityTtmlLyricsApi.UploadResult.ALREADY_PRESENT ->
-                                showMessage("TTML imported and shared with the MusikKu community.")
+                                showMessage("TTML imported. This version is already available in the MusikKu community.")
+                            CommunityTtmlLyricsApi.UploadResult.PENDING_REVIEW ->
+                                showMessage("TTML imported. Community review is pending; other users will receive it after approval.")
                             CommunityTtmlLyricsApi.UploadResult.CONFLICT ->
-                                showMessage("TTML saved locally. Another community version exists; your local file was kept.")
+                                showMessage("TTML saved locally. The community server rejected the old-format upload; retry after the server update.")
                             CommunityTtmlLyricsApi.UploadResult.UNAVAILABLE ->
                                 showMessage("TTML saved on this device. Community sync is currently unavailable.")
                         }
@@ -362,12 +364,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Import & share community TTML",
+                        text = "Import & submit community TTML",
                         color = Color.White,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
-                        text = "Share a timed .ttml file with other MusikKu users",
+                        text = "Submit timed .ttml lyrics; community updates appear after review",
                         color = Color.White.copy(alpha = 0.58f),
                         style = MaterialTheme.typography.labelMedium,
                     )

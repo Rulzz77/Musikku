@@ -40,6 +40,16 @@ services:
         sync: false
       - key: MUSIKKU_SPICY_LYRICS_REQUESTS_PER_MINUTE
         value: "30"
+      # Optional: set a random 32+ character value in the Render dashboard.
+      # Moderation endpoints remain disabled until this secret is configured.
+      - key: MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN
+        sync: false
+      # Supabase project URL and server-only secret key (sb_secret_...). Create a Free project,
+      # run backend/communitylyrics/supabase.sql, then fill these in Render Dashboard.
+      - key: MUSIKKU_COMMUNITY_LYRICS_SUPABASE_URL
+        sync: false
+      - key: MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SECRET_KEY
+        sync: false
       # Render terminates TLS and supplies the real client IP in X-Forwarded-For.
       - key: JAM_TRUST_PROXY
         value: "true"

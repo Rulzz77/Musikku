@@ -1,75 +1,101 @@
 # Community TTML lyrics
 
-MusikKu supports TTML imports as both a personal local override and an
-optional cross-device community contribution.
+MusikKu supports local TTML imports and cross-device community contributions.
+A community submission enters a review queue first; only an operator-approved
+version is served to other listeners.
 
-## Import and sharing
+## Import and submit
 
 1. Open the expanded player and open **Lyrics**.
 2. Open the lyrics source drawer.
-3. Choose **Import & share community TTML** and select a `.ttml` file.
-4. MusikKu validates the document, saves the original in app-private storage,
-   and submits a copy to the Community Lyrics service as part of this explicit
-   user action.
+3. Choose **Import & submit community TTML** and select a timed `.ttml` file.
+4. MusikKu validates the file, saves it in app-private storage, then submits a
+   copy for community review.
 
-A local import is never uploaded merely because its track is played. Imports
-created in earlier MusikKu versions remain private on the device unless the
-listener deliberately selects **Import & share community TTML** and shares
-the file. A network failure does not remove or alter the local file; retry by
-performing the explicit share action again.
+The local copy takes effect immediately for the importing listener and remains
+available offline. Older local imports are not uploaded automatically.
 
-## Lookup order
+## Approved community lyrics
 
-For a track, MusikKu keeps this order:
+New uploads and corrections go into a pending queue. An operator reviews each
+candidate and either approves or rejects it. Approving a correction replaces
+the current public version and preserves up to ten previous versions per track.
+Rejecting a candidate never changes the live version.
 
-1. The listener's own imported TTML.
-2. Embedded lyrics from the local audio file.
-3. The existing online lyric providers and their persistent cache.
-4. A cached Community TTML document, then the shared Community Lyrics API.
+Android keeps a separate community cache and refreshes it every five minutes
+on the next community fallback lookup. If the server is unavailable, the last
+cached approved version continues to work offline.
 
-Community lyrics are therefore a last-resort fallback. They do not displace a
-local import or a result found by the regular providers.
+The community source remains a last-resort fallback. Local imported lyrics,
+embedded lyrics, and ordinary provider results keep their existing priority.
 
-## Local files and shared cache
+## Supabase Free storage
 
-- Only valid TTML documents containing timed lyric text are accepted.
-- The maximum imported file size is 1 MiB.
-- Files are copied into app-private storage; no broad storage permission is
-  requested and the original document is not modified.
-- The local import and remote community cache use separate directories and
-  hashed filenames.
-- **Remove imported TTML** removes only the listener's local override. It
-  does not delete the separate shared cache or a server contribution.
-- A server response is cached only when no cache already exists for the track.
+The recommended free deployment uses a Supabase Free PostgreSQL project.
+Approved lyrics, pending submissions, and correction history are stored in
+PostgreSQL, not on the Render filesystem. Render can restart or redeploy without
+deleting community data.
 
-## Community store behaviour
+Create a Supabase project, open **SQL Editor**, and run the complete migration
+from `backend/communitylyrics/supabase.sql`. The migration creates three tables
+and narrowly-scoped RPC functions. Row Level Security is enabled and direct
+access from `anon` and `authenticated` roles is revoked.
 
-The server stores the first valid contribution for an exact track ID. An
-identical retry is accepted without creating a duplicate; a different
-contribution for that track is rejected rather than silently overwriting the
-original. The API has no public delete or overwrite operation. This protects
-existing contributions from accidental replacement, but it also means a wrong
-or inappropriate submission needs operator-side moderation before the
-community service is opened broadly.
+In Render, set these environment variables:
 
-The API accepts TTML documents up to 1 MiB and validates their XML structure,
-timed paragraphs, UTF-8 content, and track ID. Upload and read requests are
-rate-limited. Server storage is disabled unless a durable data directory is
-configured.
+- `MUSIKKU_COMMUNITY_LYRICS_SUPABASE_URL`: the Supabase project URL.
+- `MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SECRET_KEY`: the Supabase
+  `sb_secret_...` key from Settings > API Keys; a legacy `service_role` JWT is also accepted. This is backend-only and must never be added to
+  the Android app, GitHub commits, screenshots, or public issues.
+- `MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN`: a separate random secret of at
+  least 32 characters used for the moderation endpoints.
 
-## Deployment requirement
+When Supabase credentials are configured, the backend uses Supabase instead
+of the local directory. If they are not configured, the local store is enabled
+only when `MUSIKKU_COMMUNITY_LYRICS_DIR` points at a durable directory.
+There is no in-memory or ephemeral fallback.
 
-The Listen Together backend can also host the optional Community Lyrics API.
-The service must have persistent storage mounted for its community directory.
-The systemd/VM deployment uses `/var/lib/bitchord-jam/community-lyrics`.
+## Admin moderation
 
-The current Render Free blueprint intentionally leaves community storage
-disabled: Render Free filesystems are ephemeral and cannot provide a persistent
-disk. To enable cross-device sharing on that deployment, move the backend to a
-plan that supports a persistent disk, attach it, and set
-`MUSIKKU_COMMUNITY_LYRICS_DIR` under the disk's mount path. Until then,
-imports stay fully local and normal lyric lookup continues working.
+List the ten newest submissions:
 
-Spicy Lyrics' online service is not queried by MusikKu. Compatibility depends
-on the imported document using TTML elements and timing metadata supported by
-MusikKu's parser.
+```sh
+curl -H "Authorization: Bearer $MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN" \
+  https://YOUR_SERVER/api/admin/community-lyrics/pending
+```
+
+Approve a candidate using its `trackId` and `id` from the response:
+
+```sh
+curl -X POST \
+  -H "Authorization: Bearer $MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN" \
+  https://YOUR_SERVER/api/admin/community-lyrics/TRACK_ID/SUBMISSION_ID/approve
+```
+
+Reject a candidate:
+
+```sh
+curl -X POST \
+  -H "Authorization: Bearer $MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN" \
+  https://YOUR_SERVER/api/admin/community-lyrics/TRACK_ID/SUBMISSION_ID/reject
+```
+
+The admin token must be at least 32 characters. Moderation requests use a
+constant-time bearer-token comparison and never expose the secret in URLs.
+
+## Free-plan limitations
+
+Supabase Free currently includes a 500 MB database. This is ample for a modest
+community lyrics catalogue, but it is not unlimited. Keep the pending queue
+bounded and monitor database usage.
+
+Supabase may pause a Free project after roughly seven days of low activity.
+The data is retained and the project can be resumed from the Supabase Dashboard,
+but community lookups will be unavailable while it is paused. Free projects do
+not include automatic database backups; export periodic backups manually with
+the Supabase CLI and keep them somewhere safe.
+
+Reference:
+- https://supabase.com/pricing
+- https://supabase.com/docs/guides/platform/free-project-pausing
+- https://supabase.com/docs/guides/platform/backups

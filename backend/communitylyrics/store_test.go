@@ -142,3 +142,89 @@ func TestStoredDocumentDoesNotExposeTrackIDAsAFilePath(t *testing.T) {
 		t.Fatalf("unexpected storage filenames: %#v", entries)
 	}
 }
+
+
+func TestSubmitApprovalAndCorrectionHistory(t *testing.T) {
+	store, err := NewStore(t.TempDir(), 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := store.Submit("track-review-1", "Review Song", validTTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID == "" || first.SHA256 != first.ID {
+		t.Fatalf("unexpected submission receipt: %#v", first)
+	}
+	if _, err := store.Get("track-review-1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unapproved submission became public: %v", err)
+	}
+	pending, err := store.Pending(10)
+	if err != nil || len(pending) != 1 || pending[0].ID != first.ID {
+		t.Fatalf("Pending = %#v, err %v", pending, err)
+	}
+	if _, err := store.Submit("track-review-1", "Review Song", validTTML); !errors.Is(err, ErrAlreadyPending) {
+		t.Fatalf("identical retry error = %v, want ErrAlreadyPending", err)
+	}
+
+	published, err := store.Approve("track-review-1", first.ID)
+	if err != nil || published.TTML != validTTML {
+		t.Fatalf("Approve first version = %#v, err %v", published, err)
+	}
+	changed := strings.Replace(validTTML, "shared ", "corrected ", 1)
+	correction, err := store.Submit("track-review-1", "Review Song", changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stillPublished, err := store.Get("track-review-1")
+	if err != nil || stillPublished.TTML != validTTML {
+		t.Fatalf("correction changed public lyrics before approval: %#v, err %v", stillPublished, err)
+	}
+
+	revised, err := store.Approve("track-review-1", correction.ID)
+	if err != nil || revised.TTML != changed {
+		t.Fatalf("Approve correction = %#v, err %v", revised, err)
+	}
+	history := store.historyPath("track-review-1", published.SHA256)
+	if _, err := os.Stat(history); err != nil {
+		t.Fatalf("previous public version was not retained in history: %v", err)
+	}
+	latest, err := store.Get("track-review-1")
+	if err != nil || latest.TTML != changed {
+		t.Fatalf("Get after correction = %#v, err %v", latest, err)
+	}
+	if pending, err := store.Pending(10); err != nil || len(pending) != 0 {
+		t.Fatalf("pending queue after approvals = %#v, err %v", pending, err)
+	}
+}
+
+func TestRejectDoesNotChangePublishedLyrics(t *testing.T) {
+	store, err := NewStore(t.TempDir(), 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := store.Submit("track-review-2", "Song", validTTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Approve("track-review-2", first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	changed := strings.Replace(validTTML, "shared ", "wrong ", 1)
+	candidate, err := store.Submit("track-review-2", "Song", changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Reject("track-review-2", candidate.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get("track-review-2")
+	if err != nil || got.TTML != validTTML {
+		t.Fatalf("rejection changed the public version: %#v, err %v", got, err)
+	}
+	if err := store.Reject("track-review-2", candidate.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("rejecting a missing candidate = %v, want ErrNotFound", err)
+	}
+}

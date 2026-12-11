@@ -9,19 +9,24 @@ import (
 	"time"
 
 	"github.com/rulzz77/musikku/backend/communitylyrics"
+	"github.com/rulzz77/musikku/backend/config"
 )
 
 const apiTestTTML = `<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
 <p begin="1.0" end="2.0"><span begin="1.0">community lyrics</span></p>
 </div></body></tt>`
 
-func TestCommunityLyricsAPIStoresAndServesWithoutOverwriting(t *testing.T) {
+func TestCommunityLyricsAPIRequiresReviewForFirstUploadAndCorrections(t *testing.T) {
 	server := setupTestServer()
 	defer server.Close()
 
 	previousStore := communityLyricsStore
 	defer func() { communityLyricsStore = previousStore }()
-	store, err := communitylyrics.NewStore(t.TempDir(), 10)
+	previousToken := config.CommunityLyricsAdminToken
+	defer func() { config.CommunityLyricsAdminToken = previousToken }()
+	config.CommunityLyricsAdminToken = strings.Repeat("m", 40)
+
+	store, err := communitylyrics.NewStore(t.TempDir(), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,43 +44,129 @@ func TestCommunityLyricsAPIStoresAndServesWithoutOverwriting(t *testing.T) {
 		}
 		return res
 	}
+	adminRequest := func(method, path, token string) *http.Response {
+		req, _ := http.NewRequest(method, server.URL+path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, requestErr := http.DefaultClient.Do(req)
+		if requestErr != nil {
+			t.Fatalf("admin request: %v", requestErr)
+		}
+		return res
+	}
 
 	first := upload(apiTestTTML)
-	if first.StatusCode != http.StatusCreated {
-		t.Fatalf("first upload status = %d, want 201", first.StatusCode)
+	if first.StatusCode != http.StatusAccepted {
+		t.Fatalf("first submission status = %d, want 202", first.StatusCode)
+	}
+	var firstReceipt communitylyrics.SubmissionReceipt
+	if err := json.NewDecoder(first.Body).Decode(&firstReceipt); err != nil {
+		t.Fatal(err)
 	}
 	first.Body.Close()
-
-	retry := upload(apiTestTTML)
-	if retry.StatusCode != http.StatusOK {
-		t.Fatalf("identical retry status = %d, want 200", retry.StatusCode)
+	if firstReceipt.ID == "" || firstReceipt.Status != "pending_review" {
+		t.Fatalf("unexpected receipt: %#v", firstReceipt)
 	}
-	retry.Body.Close()
 
-	changed := strings.Replace(apiTestTTML, "community", "replacement", 1)
-	conflict := upload(changed)
-	if conflict.StatusCode != http.StatusConflict {
-		t.Fatalf("different contribution status = %d, want 409", conflict.StatusCode)
-	}
-	conflict.Body.Close()
-
-	get, err := http.Get(server.URL + "/api/community-lyrics/video_123")
+	// Pending material is never visible from the public read endpoint.
+	unpublished, err := http.Get(server.URL + "/api/community-lyrics/video_123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer get.Body.Close()
-	if get.StatusCode != http.StatusOK {
-		t.Fatalf("GET status = %d, want 200", get.StatusCode)
+	if unpublished.StatusCode != http.StatusNotFound {
+		t.Fatalf("public read before approval = %d, want 404", unpublished.StatusCode)
 	}
-	var saved communitylyrics.Document
-	if err := json.NewDecoder(get.Body).Decode(&saved); err != nil {
+	unpublished.Body.Close()
+
+	unauthorized := adminRequest(http.MethodGet, "/api/admin/community-lyrics/pending", "")
+	if unauthorized.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("admin endpoint without token = %d, want 401", unauthorized.StatusCode)
+	}
+	unauthorized.Body.Close()
+
+	pending := adminRequest(http.MethodGet, "/api/admin/community-lyrics/pending", config.CommunityLyricsAdminToken)
+	if pending.StatusCode != http.StatusOK {
+		t.Fatalf("admin pending list = %d, want 200", pending.StatusCode)
+	}
+	var pendingReply struct {
+		Items []communitylyrics.Submission `json:"items"`
+	}
+	if err := json.NewDecoder(pending.Body).Decode(&pendingReply); err != nil {
 		t.Fatal(err)
 	}
-	if saved.TTML != apiTestTTML {
-		t.Fatal("GET returned a later contribution instead of the original")
+	pending.Body.Close()
+	if len(pendingReply.Items) != 1 || pendingReply.Items[0].ID != firstReceipt.ID {
+		t.Fatalf("unexpected pending list: %#v", pendingReply.Items)
 	}
-	if get.Header.Get("Cache-Control") == "" {
-		t.Fatal("GET response should provide a bounded public cache policy")
+
+	approveFirst := adminRequest(
+		http.MethodPost,
+		"/api/admin/community-lyrics/video_123/"+firstReceipt.ID+"/approve",
+		config.CommunityLyricsAdminToken,
+	)
+	if approveFirst.StatusCode != http.StatusOK {
+		t.Fatalf("approve first contribution = %d, want 200", approveFirst.StatusCode)
+	}
+	approveFirst.Body.Close()
+
+	published, err := http.Get(server.URL + "/api/community-lyrics/video_123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved communitylyrics.Document
+	if err := json.NewDecoder(published.Body).Decode(&saved); err != nil {
+		t.Fatal(err)
+	}
+	published.Body.Close()
+	if published.StatusCode != http.StatusOK || saved.TTML != apiTestTTML {
+		t.Fatalf("public lyrics after approval = status %d, body %#v", published.StatusCode, saved)
+	}
+	if published.Header.Get("Cache-Control") == "" {
+		t.Fatal("public response should provide a bounded cache policy")
+	}
+
+	changed := strings.Replace(apiTestTTML, "community", "corrected", 1)
+	correction := upload(changed)
+	if correction.StatusCode != http.StatusAccepted {
+		t.Fatalf("correction submission status = %d, want 202", correction.StatusCode)
+	}
+	var correctionReceipt communitylyrics.SubmissionReceipt
+	if err := json.NewDecoder(correction.Body).Decode(&correctionReceipt); err != nil {
+		t.Fatal(err)
+	}
+	correction.Body.Close()
+
+	beforeApproval, err := http.Get(server.URL + "/api/community-lyrics/video_123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stillOriginal communitylyrics.Document
+	_ = json.NewDecoder(beforeApproval.Body).Decode(&stillOriginal)
+	beforeApproval.Body.Close()
+	if stillOriginal.TTML != apiTestTTML {
+		t.Fatal("correction overwrote the live document before review")
+	}
+
+	approveCorrection := adminRequest(
+		http.MethodPost,
+		"/api/admin/community-lyrics/video_123/"+correctionReceipt.ID+"/approve",
+		config.CommunityLyricsAdminToken,
+	)
+	if approveCorrection.StatusCode != http.StatusOK {
+		t.Fatalf("approve correction = %d, want 200", approveCorrection.StatusCode)
+	}
+	approveCorrection.Body.Close()
+
+	afterApproval, err := http.Get(server.URL + "/api/community-lyrics/video_123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var corrected communitylyrics.Document
+	_ = json.NewDecoder(afterApproval.Body).Decode(&corrected)
+	afterApproval.Body.Close()
+	if corrected.TTML != changed {
+		t.Fatal("approved correction was not returned by public read")
 	}
 }
 

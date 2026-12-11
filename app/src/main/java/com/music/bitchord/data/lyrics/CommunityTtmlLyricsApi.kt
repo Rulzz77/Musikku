@@ -53,6 +53,7 @@ internal object CommunityTtmlLyricsApi {
 
     enum class UploadResult {
         SYNCED,
+        PENDING_REVIEW,
         ALREADY_PRESENT,
         CONFLICT,
         UNAVAILABLE,
@@ -83,8 +84,8 @@ internal object CommunityTtmlLyricsApi {
     }
 
     /**
-     * Contributes a local import at most once after the server acknowledges it
-     * or reports that a different immutable contribution already exists.
+     * Submits a local import at most once after the server acknowledges it
+     * or queues it for community review.
      * Network failures remain retryable the next time this track is played.
      */
     suspend fun uploadIfNeeded(
@@ -96,10 +97,26 @@ internal object CommunityTtmlLyricsApi {
         val prefs = context.getSharedPreferences("community_lyrics_sync", Context.MODE_PRIVATE)
         val contentHash = contentHash(ttml)
         val key = "contributed_" + trackKey(trackId) + "_" + contentHash
-        if (prefs.getBoolean(key, false)) return UploadResult.ALREADY_PRESENT
+        val savedStatus = runCatching { prefs.getString(key, null) }.getOrNull()
+        if (savedStatus != null) {
+            when (runCatching { UploadResult.valueOf(savedStatus) }.getOrNull()) {
+                UploadResult.SYNCED,
+                UploadResult.PENDING_REVIEW,
+                UploadResult.ALREADY_PRESENT -> return UploadResult.valueOf(savedStatus)
+                else -> prefs.edit().remove(key).apply()
+            }
+        }
+        // Older builds used a Boolean even for rejected 409 conflicts. Retry
+        // once against the current server rather than treating that as success.
+        if (runCatching { prefs.getBoolean(key, false) }.getOrDefault(false)) {
+            prefs.edit().remove(key).apply()
+        }
         val result = upload(trackId, title, ttml)
-        if (result != UploadResult.UNAVAILABLE) {
-            prefs.edit().putBoolean(key, true).apply()
+        if (result == UploadResult.SYNCED ||
+            result == UploadResult.PENDING_REVIEW ||
+            result == UploadResult.ALREADY_PRESENT
+        ) {
+            prefs.edit().putString(key, result.name).apply()
         }
         return result
     }
@@ -131,6 +148,7 @@ internal object CommunityTtmlLyricsApi {
                     .build()
                 client.newCall(request).execute().use { response ->
                     when (response.code) {
+                        202 -> UploadResult.PENDING_REVIEW
                         200 -> UploadResult.ALREADY_PRESENT
                         201 -> UploadResult.SYNCED
                         409 -> UploadResult.CONFLICT

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,10 +55,18 @@ var (
 
 func main() {
 	var storeErr error
-	communityLyricsStore, storeErr = communitylyrics.NewStore(
-		config.CommunityLyricsDir,
-		config.CommunityLyricsMaxEntries,
-	)
+	if config.CommunityLyricsSupabaseURL != "" || config.CommunityLyricsSupabaseSecretKey != "" {
+		communityLyricsStore, storeErr = communitylyrics.NewSupabaseStore(
+			config.CommunityLyricsSupabaseURL,
+			config.CommunityLyricsSupabaseSecretKey,
+			config.CommunityLyricsMaxEntries,
+		)
+	} else {
+		communityLyricsStore, storeErr = communitylyrics.NewStore(
+			config.CommunityLyricsDir,
+			config.CommunityLyricsMaxEntries,
+		)
+	}
 	if storeErr != nil {
 		log.Printf("Community lyrics storage disabled: %v", storeErr)
 	} else if communityLyricsStore == nil {
@@ -77,6 +86,9 @@ func main() {
 	mux.HandleFunc("GET /api/time", handleTime)
 	mux.HandleFunc("GET /api/community-lyrics/{trackID}", handleGetCommunityLyrics)
 	mux.HandleFunc("POST /api/community-lyrics/{trackID}", handlePostCommunityLyrics)
+	mux.HandleFunc("GET /api/admin/community-lyrics/pending", handleListPendingCommunityLyrics)
+	mux.HandleFunc("POST /api/admin/community-lyrics/{trackID}/{submissionID}/approve", handleApproveCommunityLyrics)
+	mux.HandleFunc("POST /api/admin/community-lyrics/{trackID}/{submissionID}/reject", handleRejectCommunityLyrics)
 	mux.HandleFunc("GET /api/spicy-lyrics", handleSpicyLyrics)
 	mux.HandleFunc("POST /api/parties", handleCreateParty)
 	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
@@ -257,9 +269,10 @@ func jsonError(w http.ResponseWriter, status int, errCode, msg string) {
 
 // Community TTML is public read, first-contribution-wins write. The backend
 // stores only validated TTML documents and never offers a delete/overwrite API.
+// Community TTML submissions are private until an operator approves them.
 type communityLyricsUpload struct {
 	Title string `json:"title"`
-	TTML  string `json:"ttml"`
+	TTML string `json:"ttml"`
 }
 
 func handleGetCommunityLyrics(w http.ResponseWriter, r *http.Request) {
@@ -278,7 +291,7 @@ func handleGetCommunityLyrics(w http.ResponseWriter, r *http.Request) {
 	}
 	doc, err := communityLyricsStore.Get(trackID)
 	if errors.Is(err, communitylyrics.ErrNotFound) {
-		jsonError(w, http.StatusNotFound, "lyrics_not_found", "No community TTML exists for this track.")
+		jsonError(w, http.StatusNotFound, "lyrics_not_found", "No approved community TTML exists for this track.")
 		return
 	}
 	if err != nil {
@@ -296,7 +309,7 @@ func handlePostCommunityLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !communityLyricsUploadLimiter.Allow(clientIP(r)) {
-		jsonError(w, http.StatusTooManyRequests, "rate_limited", "Too many community lyrics uploads.")
+		jsonError(w, http.StatusTooManyRequests, "rate_limited", "Too many community lyrics submissions.")
 		return
 	}
 	trackID := r.PathValue("trackID")
@@ -304,7 +317,6 @@ func handlePostCommunityLyrics(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusUnprocessableEntity, "invalid_track_id", "Track ID is invalid.")
 		return
 	}
-
 	// JSON escaping can make a valid 1 MiB UTF-8 TTML larger on the wire.
 	r.Body = http.MaxBytesReader(w, r.Body, int64(communitylyrics.MaxTTMLBytes*6+8192))
 	defer r.Body.Close()
@@ -325,22 +337,101 @@ func handlePostCommunityLyrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, doc, err := communityLyricsStore.Put(trackID, body.Title, body.TTML)
+	submission, err := communityLyricsStore.Submit(trackID, body.Title, body.TTML)
 	switch {
-	case errors.Is(err, communitylyrics.ErrConflict):
-		jsonError(w, http.StatusConflict, "contribution_exists", "A different community TTML already exists for this track. The existing contribution was kept.")
+	case errors.Is(err, communitylyrics.ErrAlreadyPublished):
+		doc, readErr := communityLyricsStore.Get(trackID)
+		if readErr != nil {
+			jsonError(w, http.StatusInternalServerError, "community_storage_error", "The published lyrics could not be read.")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResponse(w, http.StatusOK, doc)
+	case errors.Is(err, communitylyrics.ErrAlreadyPending):
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResponse(w, http.StatusAccepted, submission.Receipt())
+	case errors.Is(err, communitylyrics.ErrNoPendingCapacity):
+		jsonError(w, http.StatusInsufficientStorage, "community_review_queue_full", "The community review queue is full. Please try again later.")
 	case errors.Is(err, communitylyrics.ErrCapacity):
 		jsonError(w, http.StatusInsufficientStorage, "community_storage_full", "Community lyrics storage has reached its configured capacity.")
 	case err != nil:
 		jsonError(w, http.StatusUnprocessableEntity, "invalid_contribution", "The title or TTML document is invalid.")
-	case created:
-		w.Header().Set("Cache-Control", "no-store")
-		jsonResponse(w, http.StatusCreated, doc)
 	default:
-		// An identical retry is successful and does not create another copy.
 		w.Header().Set("Cache-Control", "no-store")
-		jsonResponse(w, http.StatusOK, doc)
+		jsonResponse(w, http.StatusAccepted, submission.Receipt())
 	}
+}
+
+func requireCommunityLyricsAdmin(w http.ResponseWriter, r *http.Request) bool {
+	expected := config.CommunityLyricsAdminToken
+	if len(expected) < 32 {
+		jsonError(w, http.StatusServiceUnavailable, "community_moderation_not_configured", "Community moderation is not configured.")
+		return false
+	}
+	provided := parseBearerToken(r)
+	if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
+		jsonError(w, http.StatusUnauthorized, "admin_unauthorized", "A valid community moderation token is required.")
+		return false
+	}
+	return true
+}
+
+func handleListPendingCommunityLyrics(w http.ResponseWriter, r *http.Request) {
+	if !requireCommunityLyricsAdmin(w, r) {
+		return
+	}
+	if communityLyricsStore == nil {
+		jsonError(w, http.StatusServiceUnavailable, "community_storage_unavailable", "Community lyrics storage is not configured.")
+		return
+	}
+	items, err := communityLyricsStore.Pending(10)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "community_review_error", "Pending community lyrics could not be loaded.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	jsonResponse(w, http.StatusOK, map[string]interface{}{"items": items})
+}
+
+func handleApproveCommunityLyrics(w http.ResponseWriter, r *http.Request) {
+	if !requireCommunityLyricsAdmin(w, r) {
+		return
+	}
+	if communityLyricsStore == nil {
+		jsonError(w, http.StatusServiceUnavailable, "community_storage_unavailable", "Community lyrics storage is not configured.")
+		return
+	}
+	doc, err := communityLyricsStore.Approve(r.PathValue("trackID"), r.PathValue("submissionID"))
+	if errors.Is(err, communitylyrics.ErrNotFound) {
+		jsonError(w, http.StatusNotFound, "submission_not_found", "The pending community submission was not found.")
+		return
+	}
+	if err != nil {
+		jsonError(w, http.StatusUnprocessableEntity, "approval_failed", "The community submission could not be approved.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	jsonResponse(w, http.StatusOK, doc)
+}
+
+func handleRejectCommunityLyrics(w http.ResponseWriter, r *http.Request) {
+	if !requireCommunityLyricsAdmin(w, r) {
+		return
+	}
+	if communityLyricsStore == nil {
+		jsonError(w, http.StatusServiceUnavailable, "community_storage_unavailable", "Community lyrics storage is not configured.")
+		return
+	}
+	err := communityLyricsStore.Reject(r.PathValue("trackID"), r.PathValue("submissionID"))
+	if errors.Is(err, communitylyrics.ErrNotFound) {
+		jsonError(w, http.StatusNotFound, "submission_not_found", "The pending community submission was not found.")
+		return
+	}
+	if err != nil {
+		jsonError(w, http.StatusUnprocessableEntity, "rejection_failed", "The community submission could not be rejected.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func parseBearerToken(r *http.Request) string {

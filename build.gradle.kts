@@ -1,4 +1,4 @@
-// Top-level build file where you can add configuration options common to all of the sub-projects/modules.
+// Top-level build file where you can add configuration options to all sub-projects/modules.
 /*
  * Use the Android Gradle Plugin's bundled D8/R8 rather than a separately
  * injected root buildscript dependency. AGP 8.13.2 bundles R8 8.13.19, which
@@ -9,8 +9,8 @@
  * Phone app version. The in-app updater reads the version name as a number;
  * the "v" belongs to the release tag, not this value.
  */
-extra["musikkuVersionCode"] = 153
-extra["musikkuVersionName"] = "0.2.51"
+extra["musikkuVersionCode"] = 154
+extra["musikkuVersionName"] = "0.2.52"
 extra["musikkuBetaSuffix"] = ""
 
 /*

@@ -52,8 +52,11 @@ actual fun KawarpLyricsBackdrop(
     val context = LocalPlatformContext.current
     var coverImage by remember(imageUrl) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(imageUrl, context) {
+    LaunchedEffect(imageUrl, context, canvasExpected) {
         coverImage = null
+        // A live Canvas has its own TextureView renderer. Do not initialize
+        // an additional full-screen shader source while that video is mounted.
+        if (canvasExpected) return@LaunchedEffect
         val url = imageUrl?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
         val request = ImageRequest.Builder(context)
             .data(url)
@@ -66,9 +69,10 @@ actual fun KawarpLyricsBackdrop(
         coverImage = (result as? SuccessResult)?.image?.toImageBitmap()
     }
 
-    // Prefer a current Canvas frame; the still cover is the immediate poster
-    // and the fallback for songs without motion artwork.
-    val source = canvasFrame ?: coverImage
+    // With a real video Canvas on screen, the mesh remains a static,
+    // low-cost backdrop. Canvas frames are not pushed through a second GPU
+    // effect while ExoPlayer is rendering the actual video.
+    val source = if (canvasExpected) null else canvasFrame ?: coverImage
 
     val engine = remember {
         if (Build.VERSION.SDK_INT < 33 || !KawarpEngine.isSupported()) {
@@ -97,7 +101,8 @@ actual fun KawarpLyricsBackdrop(
     }
 
     var engineReady by remember(engine) { mutableStateOf(engine?.isReady() == true) }
-    LaunchedEffect(engine, source) {
+    LaunchedEffect(engine, source, canvasExpected) {
+        if (canvasExpected) return@LaunchedEffect
         val target = engine ?: return@LaunchedEffect
         val bitmap = source ?: return@LaunchedEffect
         target.setCover(bitmap.toKawarpBitmap())
@@ -114,13 +119,11 @@ actual fun KawarpLyricsBackdrop(
 
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     var frameTick by remember(engine) { mutableIntStateOf(0) }
-    LaunchedEffect(engine, engineReady, reduceAnimation, canvasExpected, canvasFrame != null) {
-        // A known Canvas is still waiting for its first TextureView frame.
-        // Draw the cover-based poster once, but do not animate the full-screen
-        // shader until the video has actually rendered. This avoids starving
-        // the very first video frame that makes the Canvas visible. Tracks
-        // without Canvas keep their animated artwork backdrop as usual.
-        if (engine == null || !engineReady || reduceAnimation || (canvasExpected && canvasFrame == null)) {
+    LaunchedEffect(engine, engineReady, reduceAnimation, canvasExpected) {
+        // Never run the full-screen AGSL shader while a Canvas TextureView is
+        // present. Its separate video decoder gets the GPU frame budget; the
+        // existing artwork mesh stays behind it as a static backdrop.
+        if (engine == null || !engineReady || reduceAnimation || canvasExpected) {
             return@LaunchedEffect
         }
         var lastDrawNanos = 0L
@@ -144,7 +147,7 @@ actual fun KawarpLyricsBackdrop(
             scrimStrength = FULLSCREEN_KAWARP_FALLBACK_SCRIM,
         )
 
-        if (engine != null && engineReady) {
+        if (engine != null && engineReady && !canvasExpected) {
             Canvas(Modifier.fillMaxSize()) {
                 // Read the frame clock in the draw phase; do not recompose the
                 // player or lyric column for every animation frame.

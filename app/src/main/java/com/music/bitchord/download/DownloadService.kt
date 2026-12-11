@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -41,6 +44,7 @@ class DownloadService : Service() {
 
     private var drain: Job? = null
     private var notifier: Job? = null
+    @Volatile private var waitingForNetwork = false
 
     /** What the notification is currently about. */
     @Volatile
@@ -115,12 +119,11 @@ class DownloadService : Service() {
 
     private suspend fun work() {
         var idleFor = 0L
+        var retryDelayMs = INITIAL_RETRY_DELAY_MS
         while (true) {
+            awaitInternetIfNeeded()
             val song = Downloads.takeNext()
             if (song == null) {
-                // Nothing to take, but something may still be arriving — or
-                // another worker may fail a track back into view. Only a queue
-                // that stays empty, with nothing else in flight, is finished.
                 if (idleFor >= IDLE_GRACE_MS && !Downloads.busy()) return
                 delay(IDLE_POLL_MS)
                 idleFor += IDLE_POLL_MS
@@ -130,13 +133,41 @@ class DownloadService : Service() {
             current = song
             postNotification()
 
-            // Its own job, so one track can be cancelled out from under the
-            // loop without taking the rest of the queue with it.
-            val job = scope.launch { Downloads.run(this@DownloadService, song) }
+            // Deferred gives the worker its retryable outcome while still
+            // allowing Downloads.cancel() to cancel this exact track.
+            val job = scope.async { Downloads.run(this@DownloadService, song) }
             Downloads.onRunning(song.videoId, job)
-            job.join()
+            val retry = job.await()
             Downloads.onIdle(song.videoId)
+            if (retry) {
+                Downloads.requeueForRetry(song)
+                delay(retryDelayMs)
+                retryDelayMs = (retryDelayMs * 2L).coerceAtMost(MAX_RETRY_DELAY_MS)
+            } else {
+                retryDelayMs = INITIAL_RETRY_DELAY_MS
+            }
         }
+    }
+
+    /** Keep the foreground notification visible while offline; retry as soon as Android validates a network. */
+    private suspend fun awaitInternetIfNeeded() {
+        while (!hasValidatedInternet()) {
+            waitingForNetwork = true
+            postNotification()
+            delay(NETWORK_POLL_MS)
+        }
+        if (waitingForNetwork) {
+            waitingForNetwork = false
+            postNotification()
+        }
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     /** Repost as the running track advances, slowly enough not to thrash the shade. */
@@ -212,11 +243,14 @@ class DownloadService : Service() {
             ?: 0
 
         val song = current
+        val isWaitingForNetwork = waitingForNetwork || (!hasValidatedInternet() && Downloads.busy())
         val title = when {
+            isWaitingForNetwork -> "Waiting for connection"
             runningStates.size > 1 -> "Downloading ${runningStates.size} songs"
             else -> song?.title ?: "Downloading"
         }
         val text = when {
+            isWaitingForNetwork -> "Downloads will continue automatically when you're online"
             runningStates.size > 1 && waiting > 0 -> "$waiting more queued"
             runningStates.size > 1 -> song?.title.orEmpty()
             song == null -> "Starting"
@@ -236,7 +270,7 @@ class DownloadService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             // Indeterminate until something has a length to measure against.
-            .setProgress(100, percent, runningStates.isEmpty())
+            .setProgress(100, percent, runningStates.isEmpty() || isWaitingForNetwork)
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
@@ -299,5 +333,8 @@ class DownloadService : Service() {
         const val IDLE_GRACE_MS = 2_000L
 
         const val IDLE_POLL_MS = 100L
+        const val NETWORK_POLL_MS = 5_000L
+        const val INITIAL_RETRY_DELAY_MS = 2_000L
+        const val MAX_RETRY_DELAY_MS = 30_000L
     }
 }

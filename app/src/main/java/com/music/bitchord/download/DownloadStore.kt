@@ -13,6 +13,7 @@ import androidx.annotation.RequiresApi
 import com.music.bitchord.data.model.Song
 import java.io.File
 import java.io.OutputStream
+import java.util.UUID
 import java.util.Locale
 
 /**
@@ -259,45 +260,77 @@ object DownloadStore {
         private val context: Context,
         val uri: Uri,
         val name: String,
-        /** Set on the legacy path only: the `.part` file being written. */
-        private val part: File?,
-        /** Set on the legacy path only: what [part] is renamed to. */
-        private val target: File?,
+        private val stagingFile: File,
+        private val destination: File?,
+        private val mediaStore: Boolean,
+        private val scanLegacy: Boolean,
     ) {
-        /** The bytes being built, whether this is a MediaStore row or a legacy `.part` file. */
-        val tagUri: Uri get() = part?.let(Uri::fromFile) ?: uri
+        /** Tags are written to the private staging file before it becomes visible. */
+        val tagUri: Uri get() = Uri.fromFile(stagingFile)
 
-        fun openStream(): OutputStream =
-            part?.outputStream()
-                ?: context.contentResolver.openOutputStream(uri)
-                ?: error("Could not open $name for writing")
-
-        /** @return the uri the finished file can be reached at. */
-        fun commit(): Uri {
-            if (part != null && target != null) {
-                if (!part.renameTo(target)) error("Could not finish writing $name")
-                // Nothing indexes a file that simply appeared; without this it
-                // is on disk and invisible to every app that lists media.
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(target.absolutePath),
-                    null,
-                    null,
-                )
-                return Uri.fromFile(target)
-            }
-            context.contentResolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null,
-            )
-            return uri
+        /** Append only when the byte checkpoint was validated against this exact stream. */
+        fun openStream(append: Boolean = false): OutputStream {
+            val parent = stagingFile.parentFile ?: error("No staging directory")
+            if (!parent.exists() && !parent.mkdirs()) error("Could not create download staging directory")
+            return java.io.FileOutputStream(stagingFile, append)
         }
 
+        /** Publish the completed, tagged staging file to the user's chosen destination. */
+        fun commit(): Uri {
+            if (!stagingFile.isFile || stagingFile.length() <= 0L) {
+                error("The downloaded file is empty")
+            }
+            val result = when {
+                mediaStore -> {
+                    val output = context.contentResolver.openOutputStream(uri, "w")
+                        ?: error("Could not publish $name to Music")
+                    stagingFile.inputStream().use { input -> output.use { input.copyTo(it) } }
+                    context.contentResolver.update(
+                        uri,
+                        ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                        null,
+                        null,
+                    )
+                    uri
+                }
+                destination != null -> {
+                    val parent = destination.parentFile ?: error("No destination folder")
+                    if (!parent.exists() && !parent.mkdirs()) error("Could not create ${parent.path}")
+                    val temporary = File(parent, ".${destination.name}.${UUID.randomUUID()}.part")
+                    try {
+                        stagingFile.inputStream().use { input ->
+                            temporary.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (destination.exists() && !destination.delete()) {
+                            error("Could not replace ${destination.name}")
+                        }
+                        if (!temporary.renameTo(destination)) {
+                            error("Could not finish writing ${destination.name}")
+                        }
+                    } finally {
+                        temporary.delete()
+                    }
+                    if (scanLegacy) {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(destination.absolutePath),
+                            null,
+                            null,
+                        )
+                    }
+                    Uri.fromFile(destination)
+                }
+                else -> error("No download destination")
+            }
+            stagingFile.delete()
+            return result
+        }
+
+        /** A failed attempt drops its hidden MediaStore row but deliberately keeps checkpoint bytes. */
         fun abort() {
-            part?.delete()
-            if (part == null) runCatching { context.contentResolver.delete(uri, null, null) }
+            if (mediaStore) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+            }
         }
     }
 
@@ -308,14 +341,20 @@ object DownloadStore {
      *   made — a failure worth surfacing, since every one of them means the
      *   download cannot start rather than that it might not finish.
      */
-    fun begin(context: Context, name: String, mimeType: String): Pending {
-        if (!AppSettings.exportDownloads.value) {
+    fun begin(
+        context: Context,
+        name: String,
+        mimeType: String,
+        stagingFile: File,
+    ): Pending {
+        val stagingParent = stagingFile.parentFile ?: error("No staging directory")
+        if (!stagingParent.exists() && !stagingParent.mkdirs()) {
+            error("Could not create download staging directory")
+        }
+        val exporting = AppSettings.exportDownloads.value
+        if (!exporting) {
             val target = privateFile(context, name)
-            val folder = target.parentFile ?: error("No download folder")
-            if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
-            val part = File(folder, ".$name.part")
-            part.delete()
-            return Pending(context, Uri.fromFile(target), name, part = part, target = target)
+            return Pending(context, Uri.fromFile(target), name, stagingFile, target, mediaStore = false, scanLegacy = false)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -324,28 +363,17 @@ object DownloadStore {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            // A MIME type the audio collection doesn't recognise is not a null
-            // return but an IllegalArgumentException thrown from inside the
-            // resolver, several frames away from anything that names the
-            // download it belongs to. Every type written here came from
-            // [storable] or from the stream resolver, so landing in this branch
-            // means one of those two is wrong about this device — worth saying
-            // in those words the first time it happens again.
             val uri = runCatching {
                 context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
             }.getOrElse { cause ->
                 Log.w(TAG, "the media store refused $mimeType for $name: ${cause.message}")
                 error("Android won't store ${name.substringAfterLast('.', mimeType)} files in Music")
             } ?: error("Could not create $name in Music")
-            return Pending(context, uri, name, part = null, target = null)
+            return Pending(context, uri, name, stagingFile, null, mediaStore = true, scanLegacy = false)
         }
 
         val target = legacyFile(name)
-        val folder = target.parentFile ?: error("No Music folder on this device")
-        if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
-        val part = File(folder, "$name.part")
-        part.delete()
-        return Pending(context, Uri.fromFile(target), name, part = part, target = target)
+        return Pending(context, Uri.fromFile(target), name, stagingFile, target, mediaStore = false, scanLegacy = true)
     }
 
     @Suppress("DEPRECATION")

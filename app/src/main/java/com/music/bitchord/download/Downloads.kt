@@ -148,6 +148,9 @@ object Downloads {
 
     private val lock = Any()
 
+    @Volatile
+    private lateinit var appContext: Context
+
     /**
      * The tracks taken off the queue and not yet finished, to the job fetching
      * each — null in the gap between a worker claiming a track and its job
@@ -162,6 +165,7 @@ object Downloads {
     private val running = LinkedHashMap<String, Job?>()
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
         // A new process means any still-pending MediaStore row belongs to an
         // interrupted transfer. Clear those before a resumed worker can begin.
@@ -526,6 +530,7 @@ object Downloads {
         }
         job?.cancel()
         clear(videoId)
+        if (::appContext.isInitialized) DownloadCheckpointStore.discard(appContext, videoId)
         // A download the user called off is not something they need reminding to
         // check on, so it leaves the manager rather than sitting in it as a
         // permanent "cancelled" row.
@@ -1184,6 +1189,18 @@ object Downloads {
         synchronized(lock) { running.remove(videoId) }
     }
 
+    /** Requeue a transient network failure without creating a duplicate manager row. */
+    internal fun requeueForRetry(song: Song) {
+        val id = song.videoId
+        if (DownloadSession.state.value.items.none { it.videoId == id }) return
+        synchronized(lock) {
+            if (id !in pending && id !in running) pending[id] = song
+        }
+        _active.update { it + (id to DownloadState.Queued) }
+        val previous = DownloadSession.state.value.items.firstOrNull { it.videoId == id }
+        DownloadSession.queued(song, previous?.from, fromCache = previous?.fromCache)
+    }
+
     /** Whether anything is still queued or in flight — see [DownloadService]'s workers. */
     internal fun busy(): Boolean = synchronized(lock) { pending.isNotEmpty() || running.isNotEmpty() }
 
@@ -1245,29 +1262,39 @@ object Downloads {
      * shared between them but the two state flows, and both are written through
      * atomic updates for exactly that reason.
      */
-    internal suspend fun run(context: Context, song: Song) = withContext(Dispatchers.IO) {
+    /**
+     * Fetch one track. A transport failure is returned to the service as a
+     * retryable outcome; the service keeps the row queued and waits for network
+     * connectivity instead of settling it as a permanent failure.
+     */
+    internal suspend fun run(context: Context, song: Song): Boolean = withContext(Dispatchers.IO) {
         val id = song.videoId
-        // Set before the lookup, not after it. Resolving where a lossless track
-        // comes from is the long part of a download, and leaving the row on
-        // "Queued" for all of it reads as a queue that has stopped rather than
-        // one that is working.
         _active.update { it + (id to DownloadState.Running(0f)) }
         DownloadSession.running(id, 0f)
 
         try {
             val plan = prepare(context, song)
-            // The manager is showing the row that was tapped, which for a music
-            // video is the wrong title and the wrong cover for the file actually
-            // being written. Corrected here rather than left to disagree with
-            // the notification and with the Downloads page afterwards.
             DownloadSession.retitle(id, plan.track)
             transfer(context, song, plan)
+            false
         } catch (e: CancellationException) {
             clear(id)
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "download failed for $id: ${e.message}", e)
-            fail(id, e.friendly())
+            if (e.isRetryableNetworkFailure()) {
+                val previous = DownloadSession.state.value.items.firstOrNull { it.videoId == id }
+                _active.update { it + (id to DownloadState.Queued) }
+                DownloadSession.queued(
+                    song,
+                    from = previous?.from,
+                    fromCache = previous?.fromCache,
+                )
+                true
+            } else {
+                fail(id, e.friendly())
+                false
+            }
         }
     }
 
@@ -1379,6 +1406,7 @@ object Downloads {
         // rather than writing a second copy beside it.
         plan.alreadyAt?.let { uri ->
             remember(song, track, uri)
+            DownloadCheckpointStore.discard(context, id)
             DownloadSession.done(id)
             clear(id)
             return
@@ -1455,23 +1483,50 @@ object Downloads {
                     return@coroutineScope
                 }
 
-                val destination = DownloadStore.begin(context, name, route.mimeType)
+                var checkpoint = DownloadCheckpointStore.open(context, id, route.resumeIdentity)
+                var destination = DownloadStore.begin(context, name, route.mimeType, checkpoint.file)
                 pending = destination
-                destination.openStream().use { sink ->
-                    route.write(sink) { written, total ->
-                        val fraction = written.toFloat() / total
-                        _active.update { it + (id to DownloadState.Running(fraction)) }
-                        DownloadSession.running(id, fraction)
+
+                val onProgress: (Long, Long) -> Unit = { written, total ->
+                    val fraction = (written.toFloat() / total).coerceIn(0f, 1f)
+                    _active.update { it + (id to DownloadState.Running(fraction)) }
+                    DownloadSession.running(id, fraction)
+                }
+                val onTotalKnown: (Long) -> Unit = { total ->
+                    DownloadCheckpointStore.recordTotal(context, id, route.resumeIdentity, total)
+                }
+
+                try {
+                    if (checkpoint.expectedTotal == null || checkpoint.offset < checkpoint.expectedTotal) {
+                        destination.openStream(append = checkpoint.offset > 0L).use { sink ->
+                            route.write(sink, checkpoint.offset, checkpoint.expectedTotal, onProgress, onTotalKnown)
+                        }
+                    } else {
+                        onProgress(checkpoint.offset, checkpoint.expectedTotal)
+                    }
+                } catch (rejected: ResumeRejectedException) {
+                    // A changed rendition or a server that stopped honouring Range
+                    // must never be spliced into old bytes. Restart this track once,
+                    // from a clean checkpoint, rather than publish a corrupt file.
+                    destination.abort()
+                    pending = null
+                    checkpoint = DownloadCheckpointStore.reset(context, id, route.resumeIdentity)
+                    destination = DownloadStore.begin(context, name, route.mimeType, checkpoint.file)
+                    pending = destination
+                    destination.openStream(append = false).use { sink ->
+                        route.write(sink, 0L, null, onProgress, onTotalKnown)
                     }
                 }
+
                 val words = lyrics?.await()
                 val cover = artwork?.await()
-                // Publish only after metadata is part of the file. This keeps
-                // concurrent album workers from exposing untagged tracks.
+                // Tag the durable checkpoint before copying it into the public
+                // Music collection or marking the MediaStore row visible.
                 MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
                 val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
                 val savedUri = destination.commit()
                 pending = null
+                DownloadCheckpointStore.discard(context, id)
                 remember(song, track, savedUri, route.downloadFormat, artworkUri)
                 DownloadSession.done(id)
                 clear(id)
@@ -1510,7 +1565,14 @@ object Downloads {
         val downloadFormat: String? = null,
         val taggable: Boolean = true,
         val offlineHls: Manifest? = null,
-        val write: suspend (OutputStream, (written: Long, total: Long) -> Unit) -> Unit,
+        val resumeIdentity: String? = null,
+        val write: suspend (
+            OutputStream,
+            startPosition: Long,
+            expectedTotal: Long?,
+            onProgress: (written: Long, total: Long) -> Unit,
+            onTotalKnown: (Long) -> Unit,
+        ) -> Unit,
     )
 
     /**
@@ -1567,8 +1629,12 @@ object Downloads {
             mimeType = stream.downloadMimeType,
             describe = "${stream.kbps}kbps ${stream.mimeType}",
             downloadFormat = youtubeDownloadBadge(stream.downloadExtension, stream.kbps),
-            write = { sink, onProgress ->
-                Downloader.fetch(track.videoId, stream, quality.maxKbps, requireM4a, sink, onProgress)
+            resumeIdentity = Downloader.resumeIdentity(stream),
+            write = { sink, startPosition, expectedTotal, onProgress, onTotalKnown ->
+                Downloader.fetch(
+                    track.videoId, stream, quality.maxKbps, requireM4a, sink, onProgress,
+                    startPosition, expectedTotal, onTotalKnown,
+                )
             },
         )
     }
@@ -1592,7 +1658,7 @@ object Downloads {
                 mimeType = probe.container.mimeType,
                 describe = stream.format.summary,
                 downloadFormat = stream.format.downloadBadge(),
-                write = { sink, onProgress ->
+                write = { sink, _, _, onProgress, _ ->
                     Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
                 },
             )
@@ -1612,7 +1678,7 @@ object Downloads {
                         mimeType = assembled.mimeType,
                         describe = "${stream.format.summary} (assembled from ${if (dash) "DASH" else "HLS"})",
                         downloadFormat = stream.format.downloadBadge(),
-                        write = { sink, onProgress ->
+                        write = { sink, _, _, onProgress, _ ->
                             ManifestFile.write(
                                 context.cacheDir, stream.url, stream.headers, dash,
                                 assembled.extension, sink, onProgress,
@@ -1634,7 +1700,7 @@ object Downloads {
                         describe = stream.format.summary,
                         downloadFormat = stream.format.downloadBadge(),
                         offlineHls = Manifest(stream.url, stream.headers, dash = dash),
-                        write = { sink, onProgress ->
+                        write = { sink, _, _, onProgress, _ ->
                             Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
                         },
                     )
@@ -1656,7 +1722,7 @@ object Downloads {
             mimeType = copy.mimeType,
             describe = "song cache, ${copy.length} bytes",
             downloadFormat = if (copy.extension == "flac") "FLAC" else null,
-            write = { sink, onProgress -> AudioCache.copyOut(copy, sink, onProgress) },
+            write = { sink, _, _, onProgress, _ -> AudioCache.copyOut(copy, sink, onProgress) },
         )
     }
 
@@ -1831,6 +1897,15 @@ object Downloads {
      * `Unsupported MIME type audio/webm` at least sends someone looking in the
      * right direction.
      */
+    private fun Throwable.isRetryableNetworkFailure(): Boolean {
+        var current: Throwable? = this
+        repeat(8) {
+            if (current is java.io.IOException) return true
+            current = current?.cause
+        }
+        return false
+    }
+
     private fun Exception.friendly(): String = when {
         (this is IllegalStateException || this is IllegalArgumentException) &&
             !message.isNullOrBlank() -> message!!

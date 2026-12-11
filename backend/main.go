@@ -344,6 +344,8 @@ func handlePostCommunityLyrics(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, http.StatusAccepted, submission.Receipt())
 	case errors.Is(err, communitylyrics.ErrNoPendingCapacity):
 		jsonError(w, http.StatusInsufficientStorage, "community_review_queue_full", "The community review queue is full. Please try again later.")
+	case errors.Is(err, communitylyrics.ErrCapacity):
+		jsonError(w, http.StatusInsufficientStorage, "community_storage_full", "Community lyrics storage has reached its configured capacity.")
 	case err != nil:
 		jsonError(w, http.StatusUnprocessableEntity, "invalid_contribution", "The title or TTML document is invalid.")
 	default:

@@ -84,8 +84,8 @@ internal object CommunityTtmlLyricsApi {
     }
 
     /**
-     * Contributes a local import at most once after the server acknowledges it
-     * or reports that a different immutable contribution already exists.
+     * Submits a local import at most once after the server acknowledges it
+     * or queues it for community review.
      * Network failures remain retryable the next time this track is played.
      */
     suspend fun uploadIfNeeded(

@@ -62,7 +62,7 @@ import or a result found by the regular providers.
 - Removing an imported TTML removes only the listener's local override; it
   does not remove a community contribution or the separate shared cache.
 - Public reads and submissions are rate-limited. The review queue is capped,
-  and the review endpoint returns at most twenty submissions per request.
+  and the review endpoint returns at most ten submissions per request.
 
 ## Operator moderation
 

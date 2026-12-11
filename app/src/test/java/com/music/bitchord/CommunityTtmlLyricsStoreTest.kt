@@ -96,3 +96,32 @@ class CommunityTtmlLyricsStoreTest {
     private fun tempDirectory(prefix: String): File =
         createTempDirectory(prefix).toFile().also { it.deleteOnExit() }
 }
+
+
+    @Test
+    fun sharedCommunityCacheRefreshesAfterItsTtlAndAcceptsApprovedCorrections() {
+        val root = tempDirectory("community-ttml-cache-refresh")
+        val trackId = "video-id-refresh"
+        val original = validTtml
+        val corrected = validTtml.replace("community ", "corrected ")
+
+        assertTrue(CommunityTtmlLyricsStore.shouldRefreshSharedCache(root, trackId))
+        assertTrue(CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(root, trackId, original))
+
+        val savedAt = System.currentTimeMillis()
+        assertFalse(CommunityTtmlLyricsStore.shouldRefreshSharedCache(root, trackId, savedAt + 1_000))
+        assertTrue(
+            CommunityTtmlLyricsStore.shouldRefreshSharedCache(
+                root,
+                trackId,
+                savedAt + 5 * 60 * 1000L + 1,
+            ),
+        )
+
+        assertTrue(CommunityTtmlLyricsStore.refreshSharedCacheIfChanged(root, trackId, corrected))
+        assertEquals(
+            "corrected lyrics",
+            CommunityTtmlLyricsStore.readSharedCache(root, trackId)?.single { it.text.isNotBlank() }?.text,
+        )
+        assertFalse(CommunityTtmlLyricsStore.shouldRefreshSharedCache(root, trackId))
+    }

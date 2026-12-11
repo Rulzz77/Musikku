@@ -102,6 +102,23 @@ func (s *Store) Submit(trackID, title, ttml string) (Submission, error) {
 	if pendingCount >= maxPendingSubmissions {
 		return Submission{}, ErrNoPendingCapacity
 	}
+	if _, readErr := s.readLocked(trackID); errors.Is(readErr, ErrNotFound) {
+		entries, readErr := os.ReadDir(s.root)
+		if readErr != nil {
+			return Submission{}, readErr
+		}
+		publishedCount := 0
+		for _, entry := range entries {
+			if !entry.IsDir() && filepath.Ext(entry.Name()) == ".json" {
+				publishedCount++
+			}
+		}
+		if publishedCount >= s.maxEntries {
+			return Submission{}, ErrCapacity
+		}
+	} else if readErr != nil {
+		return Submission{}, readErr
+	}
 
 	payload, err := json.Marshal(submission)
 	if err != nil {

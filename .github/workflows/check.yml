@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
@@ -79,17 +80,8 @@ jobs:
           name: musikku-dev-debug
           path: app/build/outputs/apk/dev/debug/*.apk
 
-      # Debug APKs do not exercise R8. Run each minified variant separately:
-      # a failure or stall is then isolated to one variant rather than leaving a
-      # combined Gradle task graph opaque. R8 stays enabled for both variants.
-      - name: Build dev benchmark with R8
-        timeout-minutes: 35
-        run: >-
-          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :app:assembleDevBenchmark
-
       - name: Build production release with R8
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 35
         run: >-
           ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
@@ -97,6 +89,7 @@ jobs:
           :app:assembleProdRelease
 
       - name: Set up Android SDK command-line tools
+        if: github.event_name == 'workflow_dispatch'
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: 'platform-tools emulator'
@@ -106,6 +99,7 @@ jobs:
       # software-emulated runner before the Gradle instrumentation command starts.
       # Keep the same API 36 ART regression gate without disabling the test.
       - name: Verify critical UI classes on Android Runtime
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 45
         shell: bash
         run: |

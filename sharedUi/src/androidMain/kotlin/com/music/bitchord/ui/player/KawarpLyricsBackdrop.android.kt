@@ -32,6 +32,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val KAWARP_COVER_DECODE_PX = 512
 private const val KAWARP_BLUR_PASSES = 8
 private const val KAWARP_ANIMATION_SPEED = 0.1f
+// Canvas video and the ambient shader share the phone GPU. 30fps keeps the
+// background fluid while leaving frame time for ExoPlayer's TextureView.
+private const val KAWARP_FRAME_INTERVAL_NS = 33_333_333L
 
 /**
  * Android's native AGSL port of Kawarp. It pre-blurs the 128px source with
@@ -113,8 +116,14 @@ actual fun KawarpLyricsBackdrop(
     var frameTick by remember(engine) { mutableIntStateOf(0) }
     LaunchedEffect(engine, engineReady, reduceAnimation) {
         if (engine == null || !engineReady || reduceAnimation) return@LaunchedEffect
+        var lastDrawNanos = 0L
         while (isActive) {
-            withFrameNanos { frameTick++ }
+            withFrameNanos { frameTimeNanos ->
+                if (lastDrawNanos == 0L || frameTimeNanos - lastDrawNanos >= KAWARP_FRAME_INTERVAL_NS) {
+                    frameTick++
+                    lastDrawNanos = frameTimeNanos
+                }
+            }
         }
     }
 

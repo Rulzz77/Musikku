@@ -2,8 +2,8 @@
 
 ## Backup schema
 
-The current JSON backup schema is version 6. Backups from schema versions 1
-through 5 remain readable; fields introduced in later versions use safe
+The current JSON backup schema is version 5. Backups from schema versions 1
+through 4 remain readable; fields introduced in later versions use safe
 defaults when they are absent from an older file.
 
 ## Included
@@ -13,7 +13,6 @@ defaults when they are absent from an older file.
 - Listening statistics and Replay aggregates.
 - Device-local Spotify-imported playlists, including titles, order, track metadata and cover URLs.
 - The stored YouTube Music video-ID membership mappings used by imported Spotify tracks on remote playlists.
-- Listener-selected Spotify-to-YouTube replacements, kept separately from automatic match guesses and restored with their language-specific cache keys.
 - Device playlists, including the local Liked songs playlist, their order, metadata and cover URLs.
 
 Restore first previews the backup contents. The user then chooses one of two playlist operations:
@@ -32,7 +31,7 @@ Version 1 backups remain readable. Because they predate playlist sections, impor
 - Audio/artwork caches, permission grants and the selected local music folder.
 - Playback recovery state and the temporary Listen Together party queue stash remain device-local. The current live queue also has Smart Queue context that is not yet represented by this portable backup format.
 - YouTube Music account-owned playlists and account Liked Music; those belong to the signed-in account and are loaded from the service.
-- Automatic Spotify match guesses are not exported as user decisions; they can be recomputed. Only explicit manual replacements are included in schema v6 and newer.
+- Spotify per-track manual replacement decisions are not yet persistent data: the current positive match cache is process-local. Persisting those decisions is tracked separately from this backup work.
 
 Device playlists keep content:// and file:// references so they can restore on the same device. Those references are not portable file copies; after restoring on another phone, some local tracks may need to be relinked or re-added. Playlist cover URLs are preserved, but referenced image files are not embedded.
 
@@ -50,10 +49,8 @@ settings and search history to a replacement phone.
 Before reinstalling or moving to another device, use **Settings → Backup &
 Restore** in MusikKu, save the exported JSON somewhere safe, install MusikKu
 on the new device, then restore the file. The in-app export keeps supported
-settings, search history, listening statistics, playlists, folder membership,
-Smart Playlist rules and explicit Spotify match corrections while excluding
-account credentials, API secrets, automatic match guesses, caches and
-device-local download records.
+settings, search history, listening statistics and playlists while excluding
+account credentials, API secrets, caches and device-local download records.
 Sign in to third-party services again on the new device.
 
 The app migrates older Last.fm, ListenBrainz, Spotify Canvas, and lyric-provider

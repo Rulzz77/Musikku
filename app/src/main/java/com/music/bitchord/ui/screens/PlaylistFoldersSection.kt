@@ -35,10 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.PlaylistFolder
-import com.music.bitchord.data.PlaylistFolders
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 
@@ -54,14 +52,12 @@ fun PlaylistFoldersSection(
     playlists: List<ShelfItem>,
     onSave: (String?, String, Set<String>) -> Unit,
     onDelete: (String) -> Unit,
-    onRemovePlaylist: (String, String) -> Unit,
     onOpen: (HomeShelf) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editorOpen by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<PlaylistFolder?>(null) }
     var deletingFolder by remember { mutableStateOf<PlaylistFolder?>(null) }
-    val storageReadOnly by PlaylistFolders.isReadOnly.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         Row(
@@ -75,7 +71,6 @@ fun PlaylistFoldersSection(
             )
             Spacer(Modifier.weight(1f))
             TextButton(
-                enabled = !storageReadOnly,
                 onClick = {
                     editingFolder = null
                     editorOpen = true
@@ -85,15 +80,6 @@ fun PlaylistFoldersSection(
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.create_playlist_folder))
             }
-        }
-
-        if (storageReadOnly) {
-            Text(
-                text = stringResource(R.string.playlist_folder_storage_read_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
         }
 
         if (folders.isNotEmpty()) {
@@ -113,7 +99,7 @@ fun PlaylistFoldersSection(
                                 .clickable {
                                     if (availableItems.isNotEmpty()) {
                                         onOpen(HomeShelf(folder.title, availableItems))
-                                    } else if (!storageReadOnly) {
+                                    } else {
                                         editingFolder = folder
                                         editorOpen = true
                                     }
@@ -137,13 +123,12 @@ fun PlaylistFoldersSection(
                                 )
                             }
                             Text(
-                                text = stringResource(R.string.playlist_folder_count, availableItems.size),
+                                text = stringResource(R.string.playlist_folder_count, folder.playlistBrowseIds.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 34.dp, top = 4.dp),
                             )
                             TextButton(
-                                enabled = !storageReadOnly,
                                 onClick = {
                                     editingFolder = folder
                                     editorOpen = true
@@ -250,38 +235,16 @@ fun PlaylistFoldersSection(
                     }
                     if (unavailableIds.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.playlist_folder_unavailable_count, unavailableIds.size),
-                            style = MaterialTheme.typography.titleSmall,
+                            text = stringResource(R.string.playlist_folder_empty) + " (${unavailableIds.size})",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        unavailableIds.sorted().forEach { missingId ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.playlist_folder_missing_playlist),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(
-                                    enabled = !storageReadOnly && currentFolder != null,
-                                    onClick = {
-                                        selected = selected - missingId
-                                        currentFolder?.let { onRemovePlaylist(it.id, missingId) }
-                                    },
-                                ) {
-                                    Text(stringResource(R.string.remove))
-                                }
-                            }
-                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = title.isNotBlank() && !storageReadOnly,
+                    enabled = title.isNotBlank(),
                     onClick = {
                         onSave(currentFolder?.id, title, selected)
                         editorOpen = false
@@ -294,7 +257,6 @@ fun PlaylistFoldersSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (currentFolder != null) {
                         TextButton(
-                            enabled = !storageReadOnly,
                             onClick = {
                                 deletingFolder = currentFolder
                                 editorOpen = false
@@ -318,7 +280,6 @@ fun PlaylistFoldersSection(
             text = { Text(stringResource(R.string.playlist_folder_delete_notice)) },
             confirmButton = {
                 TextButton(
-                    enabled = !storageReadOnly,
                     onClick = {
                         onDelete(folder.id)
                         deletingFolder = null

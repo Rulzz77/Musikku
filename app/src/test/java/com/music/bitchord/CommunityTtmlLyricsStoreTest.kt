@@ -38,7 +38,6 @@ class CommunityTtmlLyricsStoreTest {
 
         val lines = CommunityTtmlLyricsStore.read(root, "video-id-1")
         assertNotNull(lines)
-        assertEquals(validTtml, CommunityTtmlLyricsStore.readRaw(root, "video-id-1"))
         val sung = lines!!.filter { it.text.isNotBlank() }.single()
         assertEquals("community lyrics", sung.text)
         assertTrue(sung.isWordSynced)
@@ -66,31 +65,6 @@ class CommunityTtmlLyricsStoreTest {
         assertTrue(CommunityTtmlLyricsStore.has(root, "video-id-4"))
         assertTrue(CommunityTtmlLyricsStore.remove(root, "video-id-4"))
         assertFalse(CommunityTtmlLyricsStore.has(root, "video-id-4"))
-    }
-
-
-    @Test
-    fun sharedCacheNeverReplacesOrRemovesUsersLocalTtml() {
-        val root = tempDirectory("community-ttml-shared-cache")
-        assertTrue(CommunityTtmlLyricsStore.save(root, "video-id-shared", validTtml))
-
-        val sharedTtml = validTtml.replace("community ", "shared ")
-        assertTrue(CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(root, "video-id-shared", sharedTtml))
-
-        val localLines = CommunityTtmlLyricsStore.read(root, "video-id-shared")
-        val sharedLines = CommunityTtmlLyricsStore.readSharedCache(root, "video-id-shared")
-        assertEquals("community lyrics", localLines?.single { it.text.isNotBlank() }?.text)
-        assertEquals("shared lyrics", sharedLines?.single { it.text.isNotBlank() }?.text)
-
-        // A second server response cannot silently replace a cache entry.
-        val newerShared = validTtml.replace("community ", "newer ")
-        assertFalse(CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(root, "video-id-shared", newerShared))
-        assertEquals("shared lyrics", CommunityTtmlLyricsStore.readSharedCache(root, "video-id-shared")?.single { it.text.isNotBlank() }?.text)
-
-        // Removing the local import leaves the separately stored shared cache.
-        assertTrue(CommunityTtmlLyricsStore.remove(root, "video-id-shared"))
-        assertNull(CommunityTtmlLyricsStore.read(root, "video-id-shared"))
-        assertEquals("shared lyrics", CommunityTtmlLyricsStore.readSharedCache(root, "video-id-shared")?.single { it.text.isNotBlank() }?.text)
     }
 
     private fun tempDirectory(prefix: String): File =

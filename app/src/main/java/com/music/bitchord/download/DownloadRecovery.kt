@@ -4,25 +4,6 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
 import kotlinx.serialization.Serializable
 
-/** Result of reading a persisted download index without discarding its bad bytes. */
-internal data class DownloadIndexRead<T>(
-    val value: T,
-    val unreadableRaw: String? = null,
-)
-
-internal fun <T> readDownloadIndex(
-    raw: String?,
-    emptyValue: T,
-    decode: (String) -> T,
-): DownloadIndexRead<T> {
-    if (raw == null) return DownloadIndexRead(emptyValue)
-    return try {
-        DownloadIndexRead(decode(raw))
-    } catch (_: Exception) {
-        DownloadIndexRead(emptyValue, unreadableRaw = raw)
-    }
-}
-
 /**
  * Durable, versioned representation of the download manager.
  *
@@ -41,16 +22,6 @@ internal data class DownloadRecoverySnapshot(
         const val CURRENT_SCHEMA = 1
         const val MAX_SETTLED_ITEMS = 200
     }
-}
-
-/**
- * Keep each recovery schema in its own preference slot. A downgraded build can
- * then persist its own format without touching a snapshot written by a newer
- * build. The v1 key is unchanged for existing installations.
- */
-internal fun downloadRecoveryPreferenceKey(schemaVersion: Int): String {
-    require(schemaVersion > 0) { "Download recovery schema versions must be positive" }
-    return "download_recovery_session_v$schemaVersion"
 }
 
 @Serializable

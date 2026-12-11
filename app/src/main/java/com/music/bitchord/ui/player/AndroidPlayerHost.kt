@@ -44,7 +44,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.lyrics.CommunityTtmlLyricsApi
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsTranslation
@@ -293,32 +292,24 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             if (uri != null) {
                 pickerScope.launch {
                     importing = true
-                    var importedTtml: String? = null
+                    var saved = false
                     try {
-                        importedTtml = withContext(Dispatchers.IO) {
-                            val ttml = readCommunityTtml(context, uri) ?: return@withContext null
-                            ttml.takeIf { CommunityTtmlLyricsStore.save(app.filesDir, trackId, it) }
+                        saved = withContext(Dispatchers.IO) {
+                            val ttml = readCommunityTtml(context, uri) ?: return@withContext false
+                            CommunityTtmlLyricsStore.save(app.filesDir, trackId, ttml)
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        importedTtml = null
+                        saved = false
                     } finally {
                         importing = false
                     }
 
-                    if (importedTtml != null) {
+                    if (saved) {
                         hasImported = true
+                        showMessage("Community TTML imported for $trackTitle")
                         onImported()
-                        when (CommunityTtmlLyricsApi.uploadIfNeeded(context, trackId, trackTitle, importedTtml!!)) {
-                            CommunityTtmlLyricsApi.UploadResult.SYNCED,
-                            CommunityTtmlLyricsApi.UploadResult.ALREADY_PRESENT ->
-                                showMessage("TTML imported and shared with the MusikKu community.")
-                            CommunityTtmlLyricsApi.UploadResult.CONFLICT ->
-                                showMessage("TTML saved locally. Another community version exists; your local file was kept.")
-                            CommunityTtmlLyricsApi.UploadResult.UNAVAILABLE ->
-                                showMessage("TTML saved on this device. Community sync is currently unavailable.")
-                        }
                     } else {
                         showMessage("That file is not valid TTML lyrics or exceeds 1 MB.")
                     }
@@ -362,12 +353,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Import & share community TTML",
+                        text = "Import community TTML",
                         color = Color.White,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
-                        text = "Share a timed .ttml file with other MusikKu users",
+                        text = "Use a timed .ttml file for this track",
                         color = Color.White.copy(alpha = 0.58f),
                         style = MaterialTheme.typography.labelMedium,
                     )

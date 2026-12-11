@@ -7,9 +7,6 @@ import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.StreamRequest
 import com.music.bitchord.download.DownloadStore
-import com.music.bitchord.download.deleteInterruptedManifestTemps
-import com.music.bitchord.download.deleteInterruptedPartFiles
-import com.music.bitchord.download.deleteIncompleteOfflineHlsPackages
 import com.music.bitchord.download.Downloader
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.SavedSongMetadata
@@ -21,8 +18,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
 
 /**
  * The decisions a download makes before a byte is fetched: what the file is
@@ -44,56 +39,6 @@ class DownloadStoreTest {
 
     private fun song(title: String, artist: String, videoId: String = "abc123") =
         Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = null)
-
-    @Test
-    fun `startup cleanup removes only stale part files`() {
-        val root = Files.createTempDirectory("musikku-download-parts").toFile()
-        try {
-            File(root, ".song.m4a.part").writeText("partial")
-            File(root, "song.m4a").writeText("complete")
-            File(root, "notes.txt").writeText("keep")
-
-            assertEquals(1, deleteInterruptedPartFiles(root))
-            assertFalse(File(root, ".song.m4a.part").exists())
-            assertTrue(File(root, "song.m4a").exists())
-            assertTrue(File(root, "notes.txt").exists())
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `startup cleanup removes incomplete HLS packages but keeps complete ones`() {
-        val root = Files.createTempDirectory("musikku-offline-hls").toFile()
-        try {
-            val incomplete = File(root, "incomplete").apply { mkdirs() }
-            File(incomplete, "segment-00001.m4s").writeText("partial")
-            val complete = File(root, "complete").apply { mkdirs() }
-            File(complete, "segment-00001.m4s").writeText("complete")
-            File(complete, "playlist.m3u8").writeText("#EXTM3U")
-
-            assertEquals(1, deleteIncompleteOfflineHlsPackages(root))
-            assertFalse(incomplete.exists())
-            assertTrue(File(complete, "playlist.m3u8").exists())
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `startup cleanup removes abandoned manifest conversion temps only`() {
-        val root = Files.createTempDirectory("musikku-manifest-temps").toFile()
-        try {
-            val temp = File(root, "manifest-12345.flac").apply { writeText("partial") }
-            val unrelated = File(root, "album.flac").apply { writeText("complete") }
-
-            assertEquals(1, deleteInterruptedManifestTemps(root))
-            assertFalse(temp.exists())
-            assertTrue(unrelated.exists())
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     @Test
     fun `old download metadata remains readable without an added date`() {

@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"sort"
 	"sync"
 
@@ -580,15 +579,11 @@ func (p *Party) Join(userId, deviceId, displayName string, avatarUrl *string) (*
 	// Rejoining device check
 	for _, m := range p.Members {
 		if m.DeviceId == deviceId {
-			token, err := randomToken(24)
-			if err != nil {
-				return nil, NewPartyError(503, "token_generation_failed", "Could not securely create a party session.")
-			}
 			m.DisplayName = displayName
 			m.AvatarUrl = avatarUrl
 			m.UserId = userId
 			m.LastSeenMs = now
-			m.Token = token
+			m.Token = randomToken(24)
 			p.Touch()
 			return m, nil
 		}
@@ -598,22 +593,13 @@ func (p *Party) Join(userId, deviceId, displayName string, avatarUrl *string) (*
 		return nil, NewPartyError(409, "party_full", fmt.Sprintf("This party is full (%d devices).", p.MaxMembers))
 	}
 
-	memberId, err := randomHex(8)
-	if err != nil {
-		return nil, NewPartyError(503, "member_id_generation_failed", "Could not securely create a party member.")
-	}
-	token, err := randomToken(24)
-	if err != nil {
-		return nil, NewPartyError(503, "token_generation_failed", "Could not securely create a party session.")
-	}
-
 	m := &Member{
-		MemberId:          memberId,
+		MemberId:          randomHex(8),
 		UserId:            userId,
 		DeviceId:          deviceId,
 		DisplayName:       displayName,
 		AvatarUrl:         avatarUrl,
-		Token:             token,
+		Token:             randomToken(24),
 		IsHost:            len(p.Members) == 0,
 		Connected:         false,
 		JoinedAtMs:        now,
@@ -856,12 +842,9 @@ func (s *PartyStore) CreateWithLimits(maxParties, maxMembers int) (*Party, error
 	}
 
 	for i := 0; i < 12; i++ {
-		code, err := codes.NewCode()
-		if err != nil {
-			return nil, NewPartyError(503, "code_generation_failed", "Could not securely generate a party code.")
-		}
+		code := codes.NewCode()
 		if _, exists := s.parties[code]; !exists {
-			p := NewPartyWithMaxMembers(code, maxMembers)
+		p := NewPartyWithMaxMembers(code, maxMembers)
 			s.parties[code] = p
 			return p, nil
 		}
@@ -928,21 +911,14 @@ func (s *PartyStore) Sweep(now int64) []*Party {
 	return changed
 }
 
-func randomHex(n int) (string, error) {
-	return randomHexFrom(rand.Reader, n)
-}
-
-func randomHexFrom(random io.Reader, n int) (string, error) {
-	if n <= 0 {
-		return "", fmt.Errorf("random byte length must be positive")
-	}
+func randomHex(n int) string {
 	b := make([]byte, n)
-	if _, err := io.ReadFull(random, b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
-func randomToken(n int) (string, error) {
-	return randomHex(n)
+func randomToken(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }

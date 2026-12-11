@@ -6,8 +6,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.security.MessageDigest
@@ -89,12 +87,6 @@ interface ScrobbleStore {
     fun read(): String?
 
     fun write(text: String)
-
-    /**
-     * Keep an exact copy before the outbox replaces an envelope it cannot
-     * fully decode. A host that has no recovery mechanism fails closed.
-     */
-    fun preserveUnreadable(raw: String): Boolean = false
 }
 
 /** What a drain pass did, for logging and for deciding whether to reschedule. */
@@ -147,7 +139,6 @@ class ScrobbleOutbox(
     private val lock = Any()
 
     private var loaded = false
-    private var persistenceBlocked = false
 
     private var events = mutableListOf<PendingScrobble>()
 
@@ -161,7 +152,7 @@ class ScrobbleOutbox(
     fun enqueue(event: PendingScrobble): Boolean =
         synchronized(lock) {
             loadLocked()
-            if (persistenceBlocked || events.any { it.key == event.key }) return false
+            if (events.any { it.key == event.key }) return false
             events += event.copy(attempts = 0, nextAttemptAtMs = 0L, lastError = null)
             trimLocked()
             persistLocked()
@@ -215,9 +206,6 @@ class ScrobbleOutbox(
         val due =
             synchronized(lock) {
                 loadLocked()
-                if (persistenceBlocked) {
-                    return DrainResult(sent = 0, dropped = 0, retrying = 0, remaining = events.size)
-                }
                 val now = clock()
                 events.filter { it.account in currentAccounts && it.nextAttemptAtMs <= now }
             }
@@ -306,7 +294,6 @@ class ScrobbleOutbox(
     private fun removeWhere(predicate: (PendingScrobble) -> Boolean): Int =
         synchronized(lock) {
             loadLocked()
-            if (persistenceBlocked) return 0
             val before = events.size
             events.removeAll(predicate)
             val removed = before - events.size
@@ -328,7 +315,6 @@ class ScrobbleOutbox(
     }
 
     private fun persistLocked() {
-        if (persistenceBlocked) return
         val payload =
             buildJsonObject {
                 put("version", FORMAT_VERSION)
@@ -347,51 +333,19 @@ class ScrobbleOutbox(
      * turning the whole backlog into zero. A blob that is not JSON at all
      * yields an empty queue, which is the only safe reading of it.
      */
-    private fun preserveUnreadable(raw: String) {
-        val preserved = runCatching { store.preserveUnreadable(raw) }.getOrDefault(false)
-        persistenceBlocked = !preserved
-    }
-
     private fun loadLocked() {
         if (loaded) return
         loaded = true
-        val raw = try {
-            store.read()
-        } catch (_: Exception) {
-            persistenceBlocked = true
-            return
-        } ?: return
-        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
-        if (root == null) {
-            preserveUnreadable(raw)
-            return
-        }
-        val version = root["version"]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }
-        if (version != FORMAT_VERSION) {
-            preserveUnreadable(raw)
-            return
-        }
-        val array = root["events"]?.let { element -> runCatching { element.jsonArray }.getOrNull() }
-        if (array == null) {
-            preserveUnreadable(raw)
-            return
-        }
-
-        var hasUnreadableRows = false
-        val recovered = buildList {
-            array.forEach { element ->
-                val event = runCatching {
+        val raw = runCatching { store.read() }.getOrNull() ?: return
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return
+        val array =
+            root["events"]?.let { element -> runCatching { element.jsonArray }.getOrNull() } ?: return
+        val recovered =
+            array.mapNotNull { element ->
+                runCatching {
                     json.decodeFromJsonElement(PendingScrobble.serializer(), element)
                 }.getOrNull()
-                if (event == null) {
-                    hasUnreadableRows = true
-                } else {
-                    add(event)
-                }
             }
-        }
-        if (hasUnreadableRows) preserveUnreadable(raw)
-
         // A queued duplicate is still a duplicate after a restart.
         val unique = LinkedHashMap<String, PendingScrobble>()
         recovered.forEach { unique[it.key] = it }

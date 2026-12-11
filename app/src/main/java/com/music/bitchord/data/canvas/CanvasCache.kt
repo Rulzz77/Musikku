@@ -2,8 +2,6 @@ package com.music.bitchord.data.canvas
 
 import android.content.Context
 import androidx.media3.common.util.UnstableApi
-import com.music.bitchord.data.storage.CacheClearResult
-import com.music.bitchord.data.storage.clearCacheEntries
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -59,15 +57,11 @@ object CanvasCache {
     }
 
     /** Removes only cached Canvas clips; the next playback fetches them again. */
-    /** Keeps the original Unit-returning cleanup API. */
-    suspend fun clear() {
-        clearWithResult()
-    }
-
-    /** Clears removable clips and reports entries that remained in use. */
-    suspend fun clearWithResult(): CacheClearResult = withContext(Dispatchers.IO) {
-        if (!::cache.isInitialized) return@withContext CacheClearResult(0, 0, 0)
-        clearCacheEntries(cache.keys.toList()) { key -> cache.removeResource(key) }
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        if (!::cache.isInitialized) return@withContext
+        cache.keys.toList().forEach { key ->
+            runCatching { cache.removeResource(key) }
+        }
     }
 
     private const val CACHE_DIR_NAME = "canvas"

@@ -2,7 +2,6 @@ package party
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/rulzz77/musikku/backend/codes"
@@ -23,12 +22,6 @@ func TestCodeNormalisation(t *testing.T) {
 		if got != c.want {
 			t.Errorf("Normalise(%q) = %q, want %q", c.in, got, c.want)
 		}
-	}
-}
-
-func TestRandomHexFailsWhenRandomSourceIsUnavailable(t *testing.T) {
-	if value, err := randomHexFrom(strings.NewReader(""), 24); err == nil || value != "" {
-		t.Fatalf("randomHexFrom(empty reader, 24) = (%q, %v), want empty value and error", value, err)
 	}
 }
 

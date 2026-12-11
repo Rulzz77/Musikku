@@ -26,16 +26,8 @@ class ScrobbleOutboxTest {
         var text: String? = null,
     ) : ScrobbleStore {
         var writes = 0
-        var preserved: String? = null
-        var preserveSucceeds = true
 
         override fun read(): String? = text
-
-        override fun preserveUnreadable(raw: String): Boolean {
-            if (!preserveSucceeds) return false
-            preserved = raw
-            return true
-        }
 
         override fun write(text: String) {
             this.text = text
@@ -286,38 +278,6 @@ class ScrobbleOutboxTest {
 
         assertEquals(0, outbox.pendingCount())
     }
-
-    @Test
-    fun `unreadable outbox bytes are preserved before a recovered queue is rewritten`() =
-        runTest {
-            val store = FakeStore(text = "not json at all")
-            val outbox = box(store)
-
-            assertEquals(0, outbox.pendingCount())
-            assertEquals("not json at all", store.preserved)
-            assertTrue(outbox.enqueue(event(track = "new listen")))
-            assertEquals(1, store.writes)
-        }
-
-    @Test
-    fun `outbox remains read only when damaged bytes cannot be preserved`() =
-        runTest {
-            val store = FakeStore(text = "not json at all").apply { preserveSucceeds = false }
-            val outbox = box(store)
-
-            assertEquals(0, outbox.pendingCount())
-            assertFalse(outbox.enqueue(event()))
-            var sent = false
-            val result = outbox.drain(setOf("lastfm:alice")) {
-                sent = true
-                ScrobbleDelivery.Sent
-            }
-
-            assertFalse(sent)
-            assertEquals(0, result.sent)
-            assertEquals(0, store.writes)
-            assertEquals("not json at all", store.text)
-        }
 
     @Test
     fun `duplicate rows already on disk collapse on load`() {

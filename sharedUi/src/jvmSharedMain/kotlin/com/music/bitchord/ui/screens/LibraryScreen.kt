@@ -4,11 +4,8 @@ import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +48,6 @@ import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
-import com.music.bitchord.ui.components.MusikKuShapes
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
@@ -116,8 +112,6 @@ fun LibraryScreen(
     showTitle: Boolean = true,
     /** Optional Android-owned folder shelf, since its contents are device-persisted. */
     playlistFolderContent: @Composable () -> Unit = {},
-    /** Optional generated Smart Playlists, composed by the Android app. */
-    smartPlaylistContent: @Composable () -> Unit = {},
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
@@ -133,16 +127,12 @@ fun LibraryScreen(
             contentPadding = contentPadding,
         ) {
             if (showTitle) {
-                item(key = "library:heading") {
+                item {
                     Text(
                         text = stringResource(Res.string.library),
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        ),
+                        style = MaterialTheme.typography.displayLarge,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 14.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
                     )
                 }
             }
@@ -151,7 +141,6 @@ fun LibraryScreen(
                 item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
             }
             item(key = "playlist-folders") { playlistFolderContent() }
-            item(key = "smart-playlists") { smartPlaylistContent() }
             if (deviceItems.isNotEmpty()) {
                 item(key = "shelf:$onDevice") {
                     val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
@@ -230,7 +219,8 @@ fun LibraryScreen(
     }
 }
 
-/** A shortcut row for a Library-owned page or connected music service. */
+/** One of the Library's folder rows: the page [item] opens, behind [icon]. */
+/** [logo], when set, is drawn in place of [icon] — a service's own mark. */
 data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: DrawableResource? = null)
 
 /**
@@ -240,57 +230,37 @@ data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: Dra
  */
 @Composable
 private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
-    Column(
-        modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp)
-            .clip(MusikKuShapes.panel)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)),
-    ) {
+    Column(Modifier.padding(top = 4.dp, bottom = 22.dp)) {
         links.forEachIndexed { index, link ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 68.dp)
+                    .heightIn(min = 54.dp)
                     .clickable { onClick(link.item) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = PAGE_GUTTER),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(MusikKuShapes.iconTile)
-                        .background(
-                            if (link.logo != null) {
-                                MaterialTheme.colorScheme.surface
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (link.logo != null) {
-                        // Keep service marks neutral inside the shared tonal tile.
-                        Icon(
-                            painter = painterResource(link.logo),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(LINK_ICON_SIZE),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = link.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(LINK_ICON_SIZE),
-                        )
-                    }
+                if (link.logo != null) {
+                    // A mark, not a glyph: white on dark, black on light, with
+                    // its cut-outs left clear.
+                    Icon(
+                        painter = painterResource(link.logo),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(LINK_ICON_SIZE),
+                    )
+                } else {
+                    Icon(
+                        imageVector = link.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(LINK_ICON_SIZE),
+                    )
                 }
                 Spacer(Modifier.width(LINK_ICON_GAP))
                 Text(
                     text = link.item.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                    ),
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -299,22 +269,23 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                 Icon(
                     imageVector = BitChordIcons.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    modifier = Modifier.size(19.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             if (index < links.lastIndex) {
                 HorizontalDivider(
-                    modifier = Modifier.padding(start = 70.dp, end = 14.dp),
+                    modifier = Modifier.padding(start = PAGE_GUTTER + LINK_ICON_SIZE + LINK_ICON_GAP),
                     thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f),
+                    color = MaterialTheme.colorScheme.outline,
                 )
             }
         }
     }
 }
+
 private val LINK_ICON_SIZE = 24.dp
-private val LINK_ICON_GAP = 14.dp
+private val LINK_ICON_GAP = 16.dp
 
 /**
  * The one shelf on this page that can be written to: it leads with the tile
@@ -383,7 +354,7 @@ internal fun LibraryGridShelf(
 ) {
     val leadingCount = if (leadingCard != null) 1 else 0
     val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - leadingCount).coerceAtLeast(0))
-    Column(Modifier.padding(bottom = 22.dp)) {
+    Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(
             title = shelf.title,
             subtitle = shelf.subtitle,

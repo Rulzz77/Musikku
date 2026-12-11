@@ -23,7 +23,6 @@ import {
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-import { AUTOMIX_BARS } from '@/playback/automix/choices';
 
 export interface NowPlaying {
   videoId: string;
@@ -44,7 +43,7 @@ export type RepeatMode = 'off' | 'all' | 'one';
 /** Crossfade lengths offered, in seconds; 0 is off. */
 export const CROSSFADE_CHOICES = [0, 3, 6, 9, 12] as const;
 
-export interface PlayerSettings {
+interface Settings {
   shuffle: boolean;
   repeat: RepeatMode;
   /** Keep playing similar music (YouTube Music radio) when the queue runs out. */
@@ -60,7 +59,7 @@ export interface PlayerSettings {
   showNerdStats: boolean;
 }
 
-interface PlayerState extends PlayerSettings {
+interface PlayerState extends Settings {
   /** The whole timeline: what played, what plays, what's next (playback/queue/timeline.ts). */
   queue: QueueEntry[];
   /** The playing entry in [queue]; -1 when nothing is loaded. */
@@ -108,7 +107,7 @@ interface PlayerState extends PlayerSettings {
 // ---- Settings, kept across visits ---------------------------------------------------
 
 const SETTINGS_KEY = 'bitchord:player';
-const DEFAULT_SETTINGS: PlayerSettings = {
+const DEFAULT_SETTINGS: Settings = {
   shuffle: false,
   repeat: 'off',
   autoplay: true,
@@ -120,112 +119,20 @@ const DEFAULT_SETTINGS: PlayerSettings = {
   showNerdStats: false,
 };
 
-const SETTINGS_RECOVERY_KEY = `${SETTINGS_KEY}:recovery`;
-const REPEAT_MODES = ['off', 'all', 'one'] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Validate values restored from localStorage before they reach player controls or the audio engine. */
-export function normalizePlayerSettings(value: unknown): PlayerSettings {
-  const stored = isRecord(value) ? value : {};
-  return {
-    shuffle: typeof stored.shuffle === 'boolean' ? stored.shuffle : DEFAULT_SETTINGS.shuffle,
-    repeat: typeof stored.repeat === 'string' && REPEAT_MODES.includes(stored.repeat as (typeof REPEAT_MODES)[number])
-      ? stored.repeat as PlayerSettings['repeat']
-      : DEFAULT_SETTINGS.repeat,
-    autoplay: typeof stored.autoplay === 'boolean' ? stored.autoplay : DEFAULT_SETTINGS.autoplay,
-    volume: typeof stored.volume === 'number' && Number.isFinite(stored.volume)
-      ? Math.min(1, Math.max(0, stored.volume))
-      : DEFAULT_SETTINGS.volume,
-    muted: typeof stored.muted === 'boolean' ? stored.muted : DEFAULT_SETTINGS.muted,
-    crossfadeSec: typeof stored.crossfadeSec === 'number' &&
-      CROSSFADE_CHOICES.includes(stored.crossfadeSec as (typeof CROSSFADE_CHOICES)[number])
-      ? stored.crossfadeSec
-      : DEFAULT_SETTINGS.crossfadeSec,
-    automix: typeof stored.automix === 'boolean' ? stored.automix : DEFAULT_SETTINGS.automix,
-    automixBars: typeof stored.automixBars === 'number' &&
-      AUTOMIX_BARS.includes(stored.automixBars as (typeof AUTOMIX_BARS)[number])
-      ? stored.automixBars
-      : DEFAULT_SETTINGS.automixBars,
-    showNerdStats: typeof stored.showNerdStats === 'boolean' ? stored.showNerdStats : DEFAULT_SETTINGS.showNerdStats,
-  };
-}
-
-function hasValidStoredSettings(value: unknown): value is Partial<PlayerSettings> {
-  if (!isRecord(value)) return false;
-  const knownKeys = new Set(Object.keys(DEFAULT_SETTINGS));
-  if (Object.keys(value).some((key) => !knownKeys.has(key))) return false;
-  for (const key of knownKeys) {
-    if (!(key in value)) continue;
-    const candidate = value[key];
-    const expected = DEFAULT_SETTINGS[key as keyof PlayerSettings];
-    if (typeof candidate !== typeof expected) return false;
-  }
-  if (value.repeat !== undefined && !REPEAT_MODES.includes(value.repeat as (typeof REPEAT_MODES)[number])) return false;
-  if (value.volume !== undefined &&
-    (typeof value.volume !== 'number' || !Number.isFinite(value.volume) || value.volume < 0 || value.volume > 1)) return false;
-  if (value.crossfadeSec !== undefined &&
-    (typeof value.crossfadeSec !== 'number' ||
-      !CROSSFADE_CHOICES.includes(value.crossfadeSec as (typeof CROSSFADE_CHOICES)[number]))) return false;
-  if (value.automixBars !== undefined &&
-    (typeof value.automixBars !== 'number' ||
-      !AUTOMIX_BARS.includes(value.automixBars as (typeof AUTOMIX_BARS)[number]))) return false;
-  return true;
-}
-
-function preserveInvalidSettings(raw: string): boolean {
+function loadSettings(): Settings {
   try {
-    const existing = localStorage.getItem(SETTINGS_RECOVERY_KEY);
-    if (existing === raw) return true;
-    if (existing !== null) return false;
-    localStorage.setItem(SETTINGS_RECOVERY_KEY, raw);
-    return localStorage.getItem(SETTINGS_RECOVERY_KEY) === raw;
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
   } catch {
-    return false;
-  }
-}
-
-let settingsPersistenceBlocked = false;
-
-function loadSettings(): PlayerSettings {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(SETTINGS_KEY);
-  } catch {
-    settingsPersistenceBlocked = true;
     return DEFAULT_SETTINGS;
   }
-  if (raw === null) {
-    settingsPersistenceBlocked = false;
-    return DEFAULT_SETTINGS;
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    settingsPersistenceBlocked = !preserveInvalidSettings(raw);
-    return DEFAULT_SETTINGS;
-  }
-
-  const valid = hasValidStoredSettings(parsed);
-  settingsPersistenceBlocked = !valid && !preserveInvalidSettings(raw);
-  return normalizePlayerSettings(parsed);
 }
 
-function saveSettings(state: PlayerSettings) {
-  if (settingsPersistenceBlocked) return;
+function saveSettings(state: Settings) {
   const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats } = state;
-  try {
-    localStorage.setItem(
-      SETTINGS_KEY,
-      JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats }),
-    );
-  } catch {
-    // Storage is best-effort; a quota/private-mode failure must not interrupt playback.
-  }
+  localStorage.setItem(
+    SETTINGS_KEY,
+    JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, automix, automixBars, showNerdStats }),
+  );
 }
 
 // ---- Decks: two engines, so a crossfade can play the next track under this one ------------

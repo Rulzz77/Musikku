@@ -44,14 +44,6 @@ internal object CommunityTtmlLyricsStore {
         return parse(ttml)
     }
 
-    /** Original local document, for an explicit community contribution. */
-    fun readRaw(filesDir: File, trackId: String): String? {
-        val file = fileFor(filesDir, trackId)
-        if (!file.isFile || file.length() !in 1..MAX_TTML_BYTES.toLong()) return null
-        val ttml = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        return ttml.takeIf { parse(it) != null }
-    }
-
     fun has(filesDir: File, trackId: String): Boolean =
         fileFor(filesDir, trackId).let { it.isFile && it.length() in 1..MAX_TTML_BYTES.toLong() }
 
@@ -60,58 +52,12 @@ internal object CommunityTtmlLyricsStore {
         return !file.exists() || file.delete()
     }
 
-
-    /**
-     * Shared downloads are kept apart from listener imports. Removing a local
-     * import must never delete a community contribution, and a community
-     * response must never replace the user's own TTML.
-     */
-    fun readSharedCache(filesDir: File, trackId: String): List<LyricLine>? {
-        val file = sharedCacheFileFor(filesDir, trackId)
-        if (!file.isFile || file.length() !in 1..MAX_TTML_BYTES.toLong()) return null
-        val ttml = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        return parse(ttml)
-    }
-
-    /** Creates a remote cache entry only if there is no cache for this track yet. */
-    fun saveSharedCacheIfAbsent(filesDir: File, trackId: String, ttml: String): Boolean =
-        synchronized(sharedCacheLock) {
-            val bytes = ttml.toByteArray(Charsets.UTF_8)
-            if (bytes.isEmpty() || bytes.size > MAX_TTML_BYTES || parse(ttml) == null) return@synchronized false
-
-            val destination = sharedCacheFileFor(filesDir, trackId)
-            if (destination.exists()) return@synchronized false
-            val parent = destination.parentFile ?: return@synchronized false
-            if (!parent.exists() && !parent.mkdirs()) return@synchronized false
-            val temporary = File(parent, destination.name + ".tmp")
-            try {
-                temporary.writeBytes(bytes)
-                if (!temporary.renameTo(destination)) {
-                    if (destination.exists()) return@synchronized false
-                    temporary.copyTo(destination, overwrite = false)
-                    temporary.delete()
-                }
-                destination.isFile && destination.length() == bytes.size.toLong()
-            } catch (_: Exception) {
-                false
-            } finally {
-                temporary.delete()
-            }
-        }
-
     /** Hashing the provider ID keeps arbitrary track IDs out of filesystem paths. */
     internal fun fileFor(filesDir: File, trackId: String): File {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(trackId.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
         return File(File(filesDir, "community-lyrics"), "$digest.ttml")
-    }
-
-    private val sharedCacheLock = Any()
-
-    private fun sharedCacheFileFor(filesDir: File, trackId: String): File {
-        val local = fileFor(filesDir, trackId)
-        return File(File(filesDir, "community-lyrics-shared-cache"), local.name)
     }
 
     private fun parse(ttml: String): List<LyricLine>? {

@@ -12,4 +12,3 @@ The upstream project's copyright notices, license text, and source attribution m
 ## Redistribution
 
 When redistributing MusikKu or modified versions, comply with GPL-3.0, preserve applicable copyright and license notices, and provide the corresponding source code as required by the license. See [LICENSE](LICENSE).
-

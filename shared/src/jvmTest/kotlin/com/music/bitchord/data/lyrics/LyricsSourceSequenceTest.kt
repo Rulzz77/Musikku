@@ -20,7 +20,6 @@ class LyricsSourceSequenceTest {
         assertFalse(LyricsSource.KUGOU in sources)
         assertTrue(LyricsSource.LRC_RED in sources)
         assertTrue(LyricsSource.BINI_LYRICS in sources)
-        assertTrue(LyricsSource.SPICY_LYRICS in sources)
         assertTrue(LyricsSource.LRCLIB in sources)
     }
 
@@ -40,7 +39,6 @@ class LyricsSourceSequenceTest {
         assertTrue(LyricsSource.LRCLIB !in sources)
         assertTrue(LyricsSource.LRC_RED !in sources)
         assertTrue(LyricsSource.BINI_LYRICS !in sources)
-        assertTrue(LyricsSource.SPICY_LYRICS !in sources)
     }
 
     @Test
@@ -64,7 +62,6 @@ class LyricsSourceSequenceTest {
 
         assertTrue(LyricsSource.LRCLIB in sources)
         assertTrue(LyricsSource.LRC_RED in sources)
-        assertTrue(LyricsSource.SPICY_LYRICS in sources)
         assertTrue(LyricsSource.YOUTUBE_MUSIC in sources)
     }
 

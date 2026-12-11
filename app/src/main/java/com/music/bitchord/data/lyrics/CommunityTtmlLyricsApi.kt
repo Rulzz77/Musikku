@@ -99,12 +99,23 @@ internal object CommunityTtmlLyricsApi {
         val key = "contributed_" + trackKey(trackId) + "_" + contentHash
         val savedStatus = runCatching { prefs.getString(key, null) }.getOrNull()
         if (savedStatus != null) {
-            runCatching { UploadResult.valueOf(savedStatus) }.getOrNull()?.let { return it }
+            when (runCatching { UploadResult.valueOf(savedStatus) }.getOrNull()) {
+                UploadResult.SYNCED,
+                UploadResult.PENDING_REVIEW,
+                UploadResult.ALREADY_PRESENT -> return UploadResult.valueOf(savedStatus)
+                else -> prefs.edit().remove(key).apply()
+            }
         }
-        // Older builds stored this key as a Boolean after any server acknowledgement.
-        if (runCatching { prefs.getBoolean(key, false) }.getOrDefault(false)) return UploadResult.ALREADY_PRESENT
+        // Older builds used a Boolean even for rejected 409 conflicts. Retry
+        // once against the current server rather than treating that as success.
+        if (runCatching { prefs.getBoolean(key, false) }.getOrDefault(false)) {
+            prefs.edit().remove(key).apply()
+        }
         val result = upload(trackId, title, ttml)
-        if (result != UploadResult.UNAVAILABLE) {
+        if (result == UploadResult.SYNCED ||
+            result == UploadResult.PENDING_REVIEW ||
+            result == UploadResult.ALREADY_PRESENT
+        ) {
             prefs.edit().putString(key, result.name).apply()
         }
         return result

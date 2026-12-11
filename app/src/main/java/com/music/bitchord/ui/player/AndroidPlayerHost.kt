@@ -317,7 +317,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                             CommunityTtmlLyricsApi.UploadResult.PENDING_REVIEW ->
                                 showMessage("TTML imported. Community review is pending; other users will receive it after approval.")
                             CommunityTtmlLyricsApi.UploadResult.CONFLICT ->
-                                showMessage("TTML saved locally. The community has a different version; your correction was submitted for review.")
+                                showMessage("TTML saved locally. The community server rejected the old-format upload; retry after the server update.")
                             CommunityTtmlLyricsApi.UploadResult.UNAVAILABLE ->
                                 showMessage("TTML saved on this device. Community sync is currently unavailable.")
                         }

@@ -2458,29 +2458,6 @@ fun NowPlayingScreen(
     // is the background itself, not a framed cover beside the lyrics. Portrait
     // keeps the regular player lyrics layout unchanged.
     if (lyricsFullscreenVisible) {
-        val reduceFullscreenAmbientAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-        val fullscreenAmbientDrift = remember(song.videoId) { Animatable(0f) }
-        LaunchedEffect(
-            song.videoId,
-            reduceFullscreenAmbientAnimation,
-            canvas?.url,
-            lyricsBackgroundMode,
-        ) {
-            if (
-                reduceFullscreenAmbientAnimation ||
-                canvas == null ||
-                lyricsBackgroundMode != LyricsBackgroundMode.DYNAMIC_KAWARP
-            ) {
-                fullscreenAmbientDrift.snapTo(0f)
-            } else {
-                while (true) {
-                    fullscreenAmbientDrift.animateTo(
-                        targetValue = fullscreenAmbientDrift.value + (2f * kotlin.math.PI.toFloat()),
-                        animationSpec = tween(FULLSCREEN_AMBIENT_DRIFT_MS, easing = LinearEasing),
-                    )
-                }
-            }
-        }
         val fullscreenAmbientMesh = remember(song.videoId) { mutableStateOf<ArtworkMesh?>(null) }
         val onFullscreenAmbientMeshAvailable: (ArtworkMesh?) -> Unit =
             remember(fullscreenAmbientMesh) {
@@ -2556,17 +2533,8 @@ fun NowPlayingScreen(
                                 },
                                 nowPlaying = true,
                             )
-                            if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {
-                                FullscreenCanvasTopAmbientHaze(
-                                    meshState = fullscreenAmbientMesh,
-                                    ambientDrift = fullscreenAmbientDrift,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .fillMaxWidth()
-                                        .fillMaxHeight(FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT),
-                                )
-                            }
-                            // Keep the lower Canvas area legible, but fade this
+                            // Keep the TextureView unobstructed: no animated or
+                            // blurred overlay is drawn over the actual Canvas video.                            // Keep the lower Canvas area legible, but fade this
                             // scrim with the video so it cannot leave its own hard
                             // vertical edge at the Canvas/lyrics boundary.
                             Box(

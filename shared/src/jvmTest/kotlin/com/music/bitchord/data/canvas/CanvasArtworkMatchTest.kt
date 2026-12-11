@@ -44,9 +44,3 @@ class CanvasArtworkMatchTest {
         assertFalse(artwork.matches("Iqro'", "Artis Lain", "Iqro'"))
     }
 }
-
-/** Ignore platform-specific release type suffixes without dropping album identity. */
-private fun String.normalizeAlbumForMatch(): String =
-    normalizeForMatch()
-        .replace(Regex("""\s+(?:single|ep)$"""), "")
-        .trim()

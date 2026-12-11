@@ -95,9 +95,6 @@ class CommunityTtmlLyricsStoreTest {
 
     private fun tempDirectory(prefix: String): File =
         createTempDirectory(prefix).toFile().also { it.deleteOnExit() }
-}
-
-
     @Test
     fun sharedCommunityCacheRefreshesAfterItsTtlAndAcceptsApprovedCorrections() {
         val root = tempDirectory("community-ttml-cache-refresh")
@@ -125,3 +122,4 @@ class CommunityTtmlLyricsStoreTest {
         )
         assertFalse(CommunityTtmlLyricsStore.shouldRefreshSharedCache(root, trackId))
     }
+}

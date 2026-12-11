@@ -1204,6 +1204,16 @@ object Downloads {
         DownloadSession.queued(song, previous?.from, fromCache = previous?.fromCache)
     }
 
+    /** Mark a track failed after its bounded automatic network retries are exhausted. */
+    internal fun failAfterRetries(song: Song, reason: String) {
+        val id = song.videoId
+        synchronized(lock) {
+            pending.remove(id)
+            running.remove(id)
+        }
+        fail(id, reason)
+    }
+
     /** Whether anything is still queued or in flight — see [DownloadService]'s workers. */
     internal fun busy(): Boolean = synchronized(lock) { pending.isNotEmpty() || running.isNotEmpty() }
 

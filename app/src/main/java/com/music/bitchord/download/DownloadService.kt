@@ -24,6 +24,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,7 @@ class DownloadService : Service() {
     private var drain: Job? = null
     private var notifier: Job? = null
     @Volatile private var waitingForNetwork = false
+    private val retryAttempts = ConcurrentHashMap<String, Int>()
 
     /** What the notification is currently about. */
     @Volatile
@@ -122,7 +124,6 @@ class DownloadService : Service() {
 
     private suspend fun work() {
         var idleFor = 0L
-        var retryDelayMs = INITIAL_RETRY_DELAY_MS
         while (true) {
             val song = Downloads.takeNext()
             if (song == null) {
@@ -153,11 +154,22 @@ class DownloadService : Service() {
             }
             Downloads.onIdle(song.videoId)
             if (retry) {
-                Downloads.requeueForRetry(song)
-                delay(retryDelayMs)
-                retryDelayMs = (retryDelayMs * 2L).coerceAtMost(MAX_RETRY_DELAY_MS)
+                val attempt = retryAttempts.merge(song.videoId, 1) { previous, one -> previous + one } ?: 1
+                if (attempt > MAX_RETRY_ATTEMPTS) {
+                    retryAttempts.remove(song.videoId)
+                    Downloads.failAfterRetries(
+                        song,
+                        "Couldn't reconnect to the download source after several attempts",
+                    )
+                } else {
+                    val shift = (attempt - 1).coerceAtMost(MAX_RETRY_SHIFT)
+                    val delayMs = (INITIAL_RETRY_DELAY_MS * (1L shl shift))
+                        .coerceAtMost(MAX_RETRY_DELAY_MS)
+                    delay(delayMs)
+                    Downloads.requeueForRetry(song)
+                }
             } else {
-                retryDelayMs = INITIAL_RETRY_DELAY_MS
+                retryAttempts.remove(song.videoId)
             }
         }
     }
@@ -349,5 +361,7 @@ class DownloadService : Service() {
         const val NETWORK_POLL_MS = 5_000L
         const val INITIAL_RETRY_DELAY_MS = 2_000L
         const val MAX_RETRY_DELAY_MS = 30_000L
+        const val MAX_RETRY_ATTEMPTS = 8
+        const val MAX_RETRY_SHIFT = 4
     }
 }

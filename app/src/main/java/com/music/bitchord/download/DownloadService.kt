@@ -145,12 +145,13 @@ class DownloadService : Service() {
             } catch (cancelled: CancellationException) {
                 // A user can cancel this track while it is waiting for network
                 // or while its own Deferred is running. That must not cancel
-                // the worker which drains the rest of the queue.
+                // the worker which drains the rest of the queue. If the worker
+                // itself was cancelled by Android/service teardown, ensureActive
+                // rethrows before onIdle so onStopped can persist/requeue it.
                 currentCoroutineContext().ensureActive()
                 false
-            } finally {
-                Downloads.onIdle(song.videoId)
             }
+            Downloads.onIdle(song.videoId)
             if (retry) {
                 Downloads.requeueForRetry(song)
                 delay(retryDelayMs)

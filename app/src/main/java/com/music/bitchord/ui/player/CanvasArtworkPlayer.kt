@@ -269,10 +269,14 @@ internal fun AndroidCanvasArtworkPlayer(
     val owned = if (nowPlaying) rememberNowPlayingDecoder(context, teardown) else null
     val player = if (nowPlaying) owned?.player ?: return else remember { newCanvasDecoder(context) }
 
-    fun confirmTextureFrame(surface: SurfaceTexture): Boolean {
+    fun confirmTextureFrame(
+        surface: SurfaceTexture,
+        firstFrameRendered: Boolean = false,
+    ): Boolean {
         if (owned?.closed == true) return false
         val view = textureView ?: return false
-        if (nowPlaying && (surface !== view.surfaceTexture || surface.timestamp == lastMediaTimestamp ||
+        if (nowPlaying && (surface !== view.surfaceTexture ||
+                (!firstFrameRendered && surface.timestamp == lastMediaTimestamp) ||
                 player.playerError != null || clipAspect <= 0f)
         ) return false
         if (gate.holdingStill && player.playWhenReady) {
@@ -319,6 +323,20 @@ internal fun AndroidCanvasArtworkPlayer(
                 clipAspect = aspect
                 reportAspect(aspect)
                 textureView?.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
+            }
+
+            // Media3's renderer-level callback is the authoritative fallback
+            // for a frame that reached the video output. TextureView's
+            // onSurfaceTextureUpdated callback can be delayed or missed on
+            // some surface transitions; without this fallback the view stays
+            // at alpha 0 even though ExoPlayer has rendered the video frame.
+            override fun onRenderedFirstFrame() {
+                if (!nowPlaying) return
+                val surface = textureView?.surfaceTexture ?: return
+                if (confirmTextureFrame(surface, firstFrameRendered = true)) {
+                    pendingTextureFrame = null
+                    Log.d(TAG, "first frame confirmed by Media3")
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {

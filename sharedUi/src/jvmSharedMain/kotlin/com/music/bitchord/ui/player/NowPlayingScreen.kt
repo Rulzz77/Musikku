@@ -335,17 +335,7 @@ private val PortraitClipScrim = Brush.verticalGradient(
     1f to Color.Black.copy(alpha = 0.70f),
 )
 
-/**
- * A living colour field for fullscreen lyrics. The cover or latest Canvas
- * frame is reduced to an abstract mesh before it reaches the screen: no
- * recognisable cover/video frame is ever stretched behind the lyrics.
- *
- * Canvas samples only update the palette. A slow drift keeps those colours
- * moving between samples without a second full-screen blur or live video layer.
- */
-/** Let each colour-mesh transition finish before the next Canvas sample arrives. */
-/** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
-/** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
+/** Static cover-colour mesh behind the live Canvas TextureView. */
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
@@ -354,11 +344,8 @@ private fun FullscreenLyricsAmbientBackdrop(
     canvasExpected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // Keep a lightweight artwork mesh behind the fullscreen Canvas. The
-    // Android renderer switches to this mesh instead of running AGSL whenever
-    // a real video TextureView is mounted.
-    // Keep Canvas video rendering independent of the backdrop. The live
-    // TextureView is not sampled back into another composition layer.
+    // Keep the live TextureView separate from the backdrop: this mesh is
+    // built from still cover art and never samples the Canvas video.
     val ambientFrame = canvasFrame.takeUnless { canvasExpected }
     val mesh = rememberArtworkMesh(
         imageUrl = imageUrl,

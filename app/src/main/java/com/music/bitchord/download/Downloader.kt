@@ -45,9 +45,22 @@ import kotlin.coroutines.resumeWithException
  * None of the above is true of a stream from a configured source rather than
  * from YouTube, which is what [fetchDirect] is for.
  */
+internal class ResumeRejectedException(message: String) : Exception(message)
+
 object Downloader {
 
     private const val TAG = "BitChord"
+
+    /**
+     * A stable identity for the selected YouTube rendition. Signed URL query
+     * parameters are intentionally excluded: they expire, while itag/container
+     * identify the media representation whose bytes are safe to concatenate.
+     */
+    fun resumeIdentity(stream: StreamResolver.Stream): String? {
+        val url = stream.url.toHttpUrlOrNull() ?: return null
+        val itag = url.queryParameter("itag") ?: return null
+        return "youtube:$itag:${stream.downloadExtension}:${stream.mimeType}"
+    }
 
     /** Matches the range size read-ahead settled on; large enough to amortise, small enough to cancel promptly. */
     private const val CHUNK_BYTES = 2L * 1024 * 1024
@@ -74,11 +87,21 @@ object Downloader {
         requireM4a: Boolean,
         sink: OutputStream,
         onProgress: (written: Long, total: Long) -> Unit,
+        startPosition: Long = 0L,
+        expectedTotal: Long? = null,
+        onTotalKnown: (Long) -> Unit = {},
     ): Long = withContext(Dispatchers.IO) {
         var url = stream.url
         val total = contentLength(url) ?: error("Track unavailable: no length to fetch")
+        if (expectedTotal != null && expectedTotal != total) {
+            throw ResumeRejectedException("The selected audio stream changed; restarting safely")
+        }
+        if (startPosition < 0L || startPosition > total) {
+            throw ResumeRejectedException("The saved download position is invalid")
+        }
+        onTotalKnown(total)
 
-        var position = 0L
+        var position = startPosition
         var reresolved = false
         val buffer = ByteArray(BUFFER_BYTES)
 
@@ -115,8 +138,49 @@ object Downloader {
                 continue
             }
 
+            if (response.code == 408 || response.code == 425 || response.code == 429 || response.code >= 500) {
+                val code = response.code
+                response.close()
+                throw IOException("Temporary download server response (HTTP $code)")
+            }
+            if (response.code == 200 && position == 0L) {
+                // Some compatible hosts ignore Range on the first request.
+                // A whole-file response is safe only from byte zero.
+                response.use {
+                    val body = it.body ?: error("Download failed: empty response")
+                    val source = body.byteStream()
+                    val buffer = ByteArray(BUFFER_BYTES)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val read = source.read(buffer)
+                        if (read == -1) break
+                        sink.write(buffer, 0, read)
+                        position += read
+                        onProgress(position, total)
+                    }
+                }
+                sink.flush()
+                (sink as? java.io.FileOutputStream)?.fd?.sync()
+                if (position != total) error("Download ended at ${position}B of $total")
+                return@withContext position
+            }
+            if (response.code != 206) {
+                val code = response.code
+                response.close()
+                if (position > 0L) throw ResumeRejectedException("This server no longer accepts byte-range resume (HTTP $code)")
+                error("Download failed (HTTP $code)")
+            }
+
             response.use {
-                if (it.code !in 200..299) error("Download failed (HTTP ${it.code})")
+                val contentRange = it.header("Content-Range")
+                val range = contentRange?.let {
+                    Regex("""bytes\\s+(\\d+)-(\\d+)/(\\d+)""").matchEntire(it.trim())
+                }
+                val rangeStart = range?.groupValues?.get(1)?.toLongOrNull()
+                val rangeTotal = range?.groupValues?.get(3)?.toLongOrNull()
+                if (rangeStart != position || rangeTotal != total) {
+                    throw ResumeRejectedException("The server returned a different byte range")
+                }
                 val body = it.body ?: error("Download failed: empty response")
                 val source = body.byteStream()
                 var readForChunk = 0L
@@ -134,10 +198,13 @@ object Downloader {
                 // pass simply asks for what is left — but one that yields
                 // nothing at all would loop here forever.
                 if (readForChunk == 0L) error("Download stalled at ${position}B")
+                sink.flush()
+                (sink as? java.io.FileOutputStream)?.fd?.sync()
             }
         }
 
         sink.flush()
+        (sink as? java.io.FileOutputStream)?.fd?.sync()
         position
     }
 

@@ -36,7 +36,7 @@ func NewSupabaseStore(projectURL, serviceRoleKey string, maxEntries int) (*Store
 	projectURL = strings.TrimRight(strings.TrimSpace(projectURL), "/")
 	serviceRoleKey = strings.TrimSpace(serviceRoleKey)
 	parsed, err := url.Parse(projectURL)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && !isLoopbackHTTP(parsed)) {
+	if err != nil || parsed.Host == "" || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil || (parsed.Scheme != "https" && !isLoopbackHTTP(parsed)) {
 		return nil, errors.New("Supabase URL must be an HTTPS project URL")
 	}
 	if !isSupabaseSecretKey(serviceRoleKey) {

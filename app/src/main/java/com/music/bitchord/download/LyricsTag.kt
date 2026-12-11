@@ -2,6 +2,7 @@ package com.music.bitchord.download
 
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.toEnhancedLrc
 import com.music.bitchord.data.lyrics.toLrc
 import com.music.bitchord.data.model.Song
@@ -57,7 +58,7 @@ internal object LyricsTag {
 
     suspend fun forTrack(track: Song): Embeddable? {
         val sources = if (AppSettings.syncedLyrics.value) {
-            AppSettings.lyricsSources.value
+            AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet()
         } else {
             emptySet()
         }

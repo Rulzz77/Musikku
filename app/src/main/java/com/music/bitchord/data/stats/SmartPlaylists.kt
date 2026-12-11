@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.music.bitchord.data.storage.decodeJsonStore
+import com.music.bitchord.data.preserveCorruptSnapshot
+import com.music.bitchord.data.planCorruptRecoveryRotation
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -70,12 +73,15 @@ data class SmartPlaylistItem(
 object SmartPlaylists {
     private const val PREF_NAME = "bitchord_smart_playlists"
     private const val KEY_RULES = "rules_json"
+    private const val KEY_UNREADABLE_RULES = "rules_json_unreadable_backup"
     private const val MAX_RULES = 20
 
     private lateinit var prefs: SharedPreferences
     private val lock = Any()
     private val _rules = MutableStateFlow<List<SmartPlaylistRule>>(emptyList())
     val rules = _rules.asStateFlow()
+    private val _isReadOnly = MutableStateFlow(false)
+    val isReadOnly = _isReadOnly.asStateFlow()
 
     fun init(context: Context) {
         if (this::prefs.isInitialized) return
@@ -89,7 +95,8 @@ object SmartPlaylists {
      * Library build an unbounded query.
      */
     fun save(rule: SmartPlaylistRule): SmartPlaylistRule? {
-        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        checkWritable()
+        if (_isReadOnly.value) return null
         val name = rule.name.trim().takeIf(String::isNotEmpty) ?: return null
         val cleanId = rule.id.trim().takeIf(String::isNotEmpty) ?: UUID.randomUUID().toString()
         val normalized = rule.copy(
@@ -114,7 +121,7 @@ object SmartPlaylists {
     }
 
     fun delete(id: String) {
-        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        checkWritable()
         synchronized(lock) {
             persist(_rules.value.filterNot { it.id == id })
         }
@@ -126,6 +133,12 @@ object SmartPlaylists {
      */
     fun restoreFromBackup(incoming: List<SmartPlaylistRule>, merge: Boolean): Int {
         check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        if (_isReadOnly.value) {
+            require(!merge) { "Unreadable Smart Playlist rules can only be recovered with a Replace restore" }
+            check(ensureUnreadableBackup()) { "Could not preserve the unreadable Smart Playlist rules before recovery" }
+        } else {
+            checkWritable()
+        }
         require(incoming.size <= MAX_RULES) { "Backup contains too many Smart Playlists" }
         incoming.forEach { rule ->
             require(rule.id.isNotBlank() && rule.id.length <= 512) {
@@ -162,6 +175,18 @@ object SmartPlaylists {
         }
     }
 
+    private fun checkWritable() {
+        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        check(!_isReadOnly.value) {
+            "Smart Playlist data could not be read. The original data was preserved; editing is disabled."
+        }
+        if (prefs.contains(KEY_UNREADABLE_RULES)) {
+            check(prefs.edit().remove(KEY_UNREADABLE_RULES).commit()) {
+                "Could not clear the previous Smart Playlist recovery copy before editing"
+            }
+        }
+    }
+
     private fun persist(value: List<SmartPlaylistRule>) {
         val json = JSONArray()
         value.forEach { rule ->
@@ -186,40 +211,110 @@ object SmartPlaylists {
             "Could not save Smart Playlist rules"
         }
         _rules.value = value
+        _isReadOnly.value = false
+    }
+
+    private fun preserveLatestUnreadableBackup(raw: String): Boolean {
+        val existing = runCatching { prefs.getString(KEY_UNREADABLE_RULES, null) }.getOrElse { return false }
+        val rotation = planCorruptRecoveryRotation(existing, raw)
+        if (rotation.previousSnapshot != null &&
+            !prefs.preserveCorruptSnapshot(KEY_UNREADABLE_RULES, rotation.previousSnapshot)
+        ) return false
+        return rotation.currentSnapshot?.let { snapshot ->
+            prefs.edit().putString(KEY_UNREADABLE_RULES, snapshot).commit()
+        } ?: true
+    }
+
+    private fun ensureUnreadableBackup(): Boolean {
+        val raw = prefs.getString(KEY_RULES, null) ?: return false
+        return preserveLatestUnreadableBackup(raw)
+    }
+
+    /** Restores the original unreadable bytes if a multi-store backup transaction rolls back. */
+    fun restoreUnreadableBackup() {
+        check(this::prefs.isInitialized) { "Smart Playlist storage is not initialized" }
+        val raw = prefs.getString(KEY_UNREADABLE_RULES, null)
+            ?: prefs.getString(KEY_RULES, null)
+            ?: error("No preserved Smart Playlist data is available")
+        check(prefs.edit().putString(KEY_RULES, raw).commit()) {
+            "Could not roll back the unreadable Smart Playlist data"
+        }
+        _rules.value = emptyList()
+        _isReadOnly.value = true
     }
 
     private fun load(): List<SmartPlaylistRule> {
-        val raw = prefs.getString(KEY_RULES, null) ?: return emptyList()
-        return runCatching {
+        val raw = prefs.getString(KEY_RULES, null)
+        val result = decodeJsonStore(
+            raw = raw,
+            emptyValue = emptyList(),
+        ) { raw ->
             val array = JSONArray(raw)
-            val seen = HashSet<String>()
-            (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val id = item.optString("id").trim().takeIf(String::isNotEmpty)
-                    ?: return@mapNotNull null
-                val name = item.optString("name").trim().takeIf(String::isNotEmpty)
-                    ?: return@mapNotNull null
-                if (!seen.add(id)) return@mapNotNull null
-                val sort = runCatching {
-                    SmartPlaylistSort.valueOf(item.optString("sort"))
-                }.getOrDefault(SmartPlaylistSort.MOST_PLAYED)
+            require(array.length() <= MAX_RULES) { "Too many Smart Playlist rules" }
+            val decoded = (0 until array.length()).map { index ->
+                val item = array.optJSONObject(index) ?: error("Invalid Smart Playlist rule at index $index")
+
+                fun string(key: String, default: String = ""): String {
+                    if (!item.has(key)) return default
+                    return item.opt(key) as? String ?: error("Invalid Smart Playlist field: $key")
+                }
+
+                fun integer(key: String, default: Int): Int {
+                    if (!item.has(key)) return default
+                    val number = item.opt(key) as? Number ?: error("Invalid Smart Playlist field: $key")
+                    val value = number.toLong()
+                    require(value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() && number.toDouble() == value.toDouble()) {
+                        "Invalid Smart Playlist integer: $key"
+                    }
+                    return value.toInt()
+                }
+
+                fun optionalInteger(key: String): Int? {
+                    if (!item.has(key) || item.isNull(key)) return null
+                    val number = item.opt(key) as? Number ?: error("Invalid Smart Playlist field: $key")
+                    val value = number.toLong()
+                    require(value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() && number.toDouble() == value.toDouble()) {
+                        "Invalid Smart Playlist integer: $key"
+                    }
+                    return value.toInt()
+                }
+
+                val id = string("id").trim().takeIf(String::isNotEmpty)
+                    ?: error("Smart Playlist is missing its id")
+                require(id.length <= 512) { "Smart Playlist id is too long" }
+                val name = string("name").trim().takeIf(String::isNotEmpty)
+                    ?: error("Smart Playlist is missing its name")
+                val sort = runCatching { SmartPlaylistSort.valueOf(string("sort", SmartPlaylistSort.MOST_PLAYED.name)) }
+                    .getOrElse { error("Smart Playlist has an invalid sort order") }
+                val matchMode = runCatching {
+                    SmartPlaylistMatchMode.valueOf(string("matchMode", SmartPlaylistMatchMode.ALL.name))
+                }.getOrElse { error("Smart Playlist has an invalid match mode") }
                 SmartPlaylistRule(
                     id = id,
-                    name = name.take(MAX_NAME_LENGTH),
-                    artistContains = item.optString("artistContains").trim().take(MAX_ARTIST_FILTER_LENGTH),
-                    minimumPlays = item.optInt("minimumPlays", 1).coerceIn(1, MAX_MINIMUM_PLAYS),
+                    name = name,
+                    artistContains = string("artistContains"),
+                    minimumPlays = integer("minimumPlays", 1),
                     sort = sort,
-                    genreContains = item.optString("genreContains").trim().take(MAX_GENRE_FILTER_LENGTH),
-                    releaseYearFrom = item.optInt("releaseYearFrom", 0).takeIf { it in MIN_RELEASE_YEAR..MAX_RELEASE_YEAR },
-                    releaseYearTo = item.optInt("releaseYearTo", 0).takeIf { it in MIN_RELEASE_YEAR..MAX_RELEASE_YEAR },
-                    minimumDurationMinutes = item.optInt("minimumDurationMinutes", 0).takeIf { it in 1..MAX_DURATION_MINUTES },
-                    maximumDurationMinutes = item.optInt("maximumDurationMinutes", 0).takeIf { it in 1..MAX_DURATION_MINUTES },
-                    lastPlayedWithinDays = item.optInt("lastPlayedWithinDays", 0).takeIf { it in 1..MAX_LAST_PLAYED_DAYS },
-                    matchMode = runCatching { SmartPlaylistMatchMode.valueOf(item.optString("matchMode")) }
-                        .getOrDefault(SmartPlaylistMatchMode.ALL),
-                ).takeIf(::isValidSmartPlaylistRule)
-            }.take(MAX_RULES)
-        }.getOrElse { emptyList() }
+                    genreContains = string("genreContains"),
+                    releaseYearFrom = optionalInteger("releaseYearFrom"),
+                    releaseYearTo = optionalInteger("releaseYearTo"),
+                    minimumDurationMinutes = optionalInteger("minimumDurationMinutes"),
+                    maximumDurationMinutes = optionalInteger("maximumDurationMinutes"),
+                    lastPlayedWithinDays = optionalInteger("lastPlayedWithinDays"),
+                    matchMode = matchMode,
+                ).also { rule ->
+                    require(isValidSmartPlaylistRule(rule)) { "Smart Playlist has invalid filters" }
+                }
+            }
+            val normalized = normalizeSmartPlaylistRules(decoded)
+            require(normalized.size == decoded.size) { "Duplicate Smart Playlist rule ids" }
+            normalized
+        }
+        if (result.isReadOnly) {
+            _isReadOnly.value = true
+            result.unreadableRaw?.let(::preserveLatestUnreadableBackup)
+        }
+        return result.value
     }
 
     private const val MAX_NAME_LENGTH = 40
@@ -302,6 +397,50 @@ internal fun applySmartPlaylistRule(
         )
     }
     return sorted.take(MAX_SMART_PLAYLIST_TRACKS)
+}
+
+/**
+ * The next instant at which a time-based Smart Playlist can change membership.
+ * Forgotten tracks enter at 30 days; a last-played window expires just after
+ * its inclusive boundary. Null means the current inputs have no future deadline.
+ */
+internal fun nextSmartPlaylistRefreshAt(
+    tracks: List<RankedSong>,
+    rules: List<SmartPlaylistRule>,
+    nowMs: Long,
+): Long? {
+    val windowsByMinimumPlays = rules
+        .filter { it.lastPlayedWithinDays != null }
+        .groupBy { it.minimumPlays }
+    var next: Long? = null
+
+    fun consider(deadline: Long) {
+        if (deadline > nowMs && (next == null || deadline < next!!)) {
+            next = deadline
+        }
+    }
+
+    tracks.forEach { track ->
+        val lastPlayed = track.lastPlayedAt
+        if (lastPlayed <= 0L) return@forEach
+
+        if (lastPlayed <= Long.MAX_VALUE - FORGOTTEN_AFTER_MS) {
+            consider(lastPlayed + FORGOTTEN_AFTER_MS)
+        }
+        val windows = windowsByMinimumPlays
+            .asSequence()
+            .filter { (minimumPlays, _) -> track.plays >= minimumPlays }
+            .flatMap { (_, matchingRules) -> matchingRules.asSequence() }
+            .mapNotNull { it.lastPlayedWithinDays }
+            .distinct()
+        windows.forEach { days ->
+            val windowMs = days.toLong() * MILLIS_PER_DAY
+            if (lastPlayed <= Long.MAX_VALUE - windowMs - 1L) {
+                consider(lastPlayed + windowMs + 1L)
+            }
+        }
+    }
+    return next
 }
 
 /** Parses m:ss, h:mm:ss, or a labelled duration; unknown text is not guessed. */

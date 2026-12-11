@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.preserveCorruptSnapshot
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
@@ -334,6 +335,9 @@ object ScrobbleRetry {
         private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         override fun read(): String? = prefs.getString(PREF_KEY, null)
+
+        override fun preserveUnreadable(raw: String): Boolean =
+            prefs.preserveCorruptSnapshot(PREF_KEY, raw)
 
         override fun write(text: String) {
             // commit(), not apply(): the caller has just accepted a listen and

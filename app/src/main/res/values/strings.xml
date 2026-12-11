@@ -243,6 +243,7 @@
     <string name="backup_preview_remote">Remote playlist mappings: %1$d</string>
     <string name="backup_preview_folders">Playlist folders: %1$d</string>
     <string name="backup_preview_smart_playlists">Custom Smart Playlist rules: %1$d</string>
+    <string name="backup_preview_spotify_corrections">Manual Spotify corrections: %1$d</string>
     <string name="backup_preview_smart_rules_legacy">This backup predates Smart Playlist rules. Existing custom rules on this device will be left unchanged.</string>
     <string name="backup_preview_legacy_warning">Settings and listening history will be replaced. This older backup does not contain playlist data, so existing playlists will be left unchanged. Downloaded audio and login credentials are not included.</string>
     <string name="restore_legacy_backup">Restore available data</string>
@@ -1442,4 +1443,9 @@
     <string name="recently_played_no_music">No music listening activity yet</string>
     <string name="recently_played_no_podcasts">No podcast episodes played yet</string>
 
+    <string name="playlist_folder_storage_read_only">Playlist folder data could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
+    <string name="playlist_folder_unavailable_count">%1$d unavailable playlist references</string>
+    <string name="playlist_folder_missing_playlist">Playlist is no longer available</string>
+    <string name="smart_playlist_storage_read_only">Smart Playlist rules could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
+    <string name="cache_cleanup_partial">Removed %1$d of %2$d cache entries. %3$d could not be removed, possibly because they are still in use.</string>
 </resources>

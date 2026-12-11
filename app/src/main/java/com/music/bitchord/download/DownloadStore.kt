@@ -169,6 +169,13 @@ object DownloadStore {
      * another worker's live pending row when two different ids share a title.
      */
     fun cleanupInterruptedPendingRows(context: Context) {
+        // App-private .part files and incomplete HLS packages are not
+        // byte-resumable. A process restart means no previous writer owns them.
+        deleteInterruptedPartFiles(File(context.filesDir, "downloads"))
+        deleteInterruptedPartFiles(runCatching { legacyDirectory() }.getOrNull())
+        deleteIncompleteOfflineHlsPackages(File(context.filesDir, "offline-hls"))
+        deleteInterruptedManifestTemps(context.cacheDir)
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val stale = mutableListOf<Uri>()
         runCatching {
@@ -342,11 +349,38 @@ object DownloadStore {
     }
 
     @Suppress("DEPRECATION")
-    private fun legacyFile(name: String) = File(
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER),
-        name,
-    )
+    private fun legacyDirectory() =
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER)
+
+    private fun legacyFile(name: String) = File(legacyDirectory(), name)
 
     private fun privateFile(context: Context, name: String) =
         File(File(context.filesDir, "downloads"), name)
+}
+
+/** Removes only unfinished transfer files; complete saved audio is never touched. */
+internal fun deleteInterruptedPartFiles(directory: File?): Int {
+    if (directory == null || !directory.isDirectory) return 0
+    return directory.listFiles()
+        .orEmpty()
+        .filter { it.isFile && it.name.endsWith(".part", ignoreCase = true) }
+        .count { file -> runCatching { file.delete() }.getOrDefault(false) }
+}
+
+/** Incomplete HLS packages have no final local playlist and cannot be played. */
+internal fun deleteIncompleteOfflineHlsPackages(directory: File?): Int {
+    if (directory == null || !directory.isDirectory) return 0
+    return directory.listFiles()
+        .orEmpty()
+        .filter { it.isDirectory && !File(it, "playlist.m3u8").isFile }
+        .count { packageDir -> runCatching { packageDir.deleteRecursively() }.getOrDefault(false) }
+}
+
+/** Manifest FLAC assembly uses unique cacheDir temp files that cannot be resumed. */
+internal fun deleteInterruptedManifestTemps(cacheDir: File?): Int {
+    if (cacheDir == null || !cacheDir.isDirectory) return 0
+    return cacheDir.listFiles()
+        .orEmpty()
+        .filter { it.isFile && it.name.startsWith("manifest-") && it.name.endsWith(".flac") }
+        .count { file -> runCatching { file.delete() }.getOrDefault(false) }
 }

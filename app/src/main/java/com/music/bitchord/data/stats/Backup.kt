@@ -13,6 +13,8 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.data.spotify.LocalPlaylistStore
+import com.music.bitchord.data.spotify.SpotifyImportCachedMatch
+import com.music.bitchord.data.spotify.SpotifyImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -23,6 +25,22 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+internal enum class BackupStoreAction { EXPORT, MERGE }
+
+internal fun backupStoreSafetyMessage(action: BackupStoreAction, unreadableStores: List<String>): String? {
+    val affected = unreadableStores.distinct()
+    if (affected.isEmpty()) return null
+    val names = affected.joinToString()
+    return when (action) {
+        BackupStoreAction.EXPORT ->
+            "Cannot export a complete backup because these stores contain unreadable data: $names. " +
+                "Restore them with a Replace backup first."
+        BackupStoreAction.MERGE ->
+            "Cannot merge while these stores contain unreadable data: $names. " +
+                "Choose Replace after confirming the backup contains the data you want to keep."
+    }
+}
 
 /**
  * A portable snapshot of user-owned MusikKu data.
@@ -51,11 +69,27 @@ object Backup {
 
     suspend fun exportTo(context: Context, target: Uri): Result<ExportSummary> = withContext(Dispatchers.IO) {
         runCatching {
+            val unreadableStores = buildList {
+                if (LocalPlaylistStore.hasUnreadablePlaylists()) add("Spotify playlists")
+                if (LocalPlaylistStore.hasUnreadableRemoteImports()) add("Spotify import mappings")
+                if (OfflinePlaylists.hasUnreadableData()) add("device playlists")
+                if (PlaylistFolders.isReadOnly.value) add("playlist folders")
+                if (SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
+                if (SpotifyImporter.hasUnreadableManualMatches()) add("Spotify manual corrections")
+            }
+            backupStoreSafetyMessage(BackupStoreAction.EXPORT, unreadableStores)?.let { error(it) }
+
             val buckets = ListeningStats.exportAll()
+            check(!ListeningStats.hasUnreadableData()) {
+                "Cannot export a complete backup because listening history contains unreadable months. Restore them with a Replace backup first."
+            }
             val spotifyPlaylists = LocalPlaylistStore.playlists.value.map { it.toBackupPlaylist() }
             val devicePlaylists = OfflinePlaylists.playlists.value.map { it.toBackupPlaylist() }
             val playlistFolders = PlaylistFolders.folders.value.map { it.toBackupFolder() }
             val smartPlaylistRules = SmartPlaylists.rules.value.map { it.toBackupSmartPlaylistRule() }
+            val manualSpotifyMatches = SpotifyImporter.manualMatchesSnapshot().map { match ->
+                BackupSpotifyManualMatch(cacheKey = match.cacheKey, song = match.song.toBackupSong())
+            }
             val file = BackupFile(
                 versionName = BuildConfig.VERSION_NAME,
                 exportedAt = Instant.now().toString(),
@@ -69,6 +103,7 @@ object Backup {
                 devicePlaylists = devicePlaylists,
                 playlistFolders = playlistFolders,
                 smartPlaylistRules = smartPlaylistRules,
+                manualSpotifyMatches = manualSpotifyMatches,
             )
             val text = json.encodeToString(BackupFile.serializer(), file)
             context.contentResolver.openOutputStream(target, "wt")
@@ -82,6 +117,7 @@ object Backup {
                 tracks = spotifyPlaylists.sumOf { it.songs.size } + devicePlaylists.sumOf { it.songs.size },
                 playlistFolders = playlistFolders.size,
                 smartPlaylistRules = smartPlaylistRules.size,
+                manualSpotifyMatches = manualSpotifyMatches.size,
             )
         }
     }
@@ -93,8 +129,8 @@ object Backup {
 
     /**
      * Restores settings, listening totals, playlist collections, folders,
-     * and (for schema v4+) custom Smart Playlist rules. Credentials and
-     * device-specific download indexes are left untouched.
+     * custom Smart Playlist rules (v4+), and explicit Spotify corrections
+     * (v6+). Credentials and device-specific download indexes remain untouched.
      */
     suspend fun importFrom(
         context: Context,
@@ -110,13 +146,34 @@ object Backup {
             val devicePlaylists = file.devicePlaylists.map { it.toOfflinePlaylist() }
             val playlistFolders = file.playlistFolders.map { it.toPlaylistFolder() }
             val smartPlaylistRules = file.smartPlaylistRules.map { it.toSmartPlaylistRule() }
+            val manualSpotifyMatches = file.manualSpotifyMatches.map { it.toCachedManualMatch() }
             val remoteImports = file.remoteSpotifyImports.mapValues { (_, ids) -> ids.toSet() }
+            // Export the existing months first so unreadable files are discovered
+            // before Merge decides whether the local history can be combined.
+            // Decode every month first so unreadable entries are marked, then
+            // capture raw files and in-memory quarantine state for exact rollback.
+            ListeningStats.exportAll()
+            val previousListeningRollback = ListeningStats.snapshotForBackupRollback()
+            // Merge must never turn an unreadable collection into an apparently
+            // valid but incomplete collection. Only stores present in this backup
+            // schema are part of the operation; Replace is the explicit recovery path.
+            if (file.version >= 2 && mergePlaylists) {
+                val unreadableStores = buildList {
+                    if (LocalPlaylistStore.hasUnreadablePlaylists()) add("Spotify playlists")
+                    if (LocalPlaylistStore.hasUnreadableRemoteImports()) add("Spotify import mappings")
+                    if (OfflinePlaylists.hasUnreadableData()) add("device playlists")
+                    if (file.version >= 3 && PlaylistFolders.isReadOnly.value) add("playlist folders")
+                    if (file.version >= 4 && SmartPlaylists.isReadOnly.value) add("Smart Playlist rules")
+                    if (file.version >= 6 && SpotifyImporter.hasUnreadableManualMatches()) add("Spotify manual corrections")
+                    if (ListeningStats.hasUnreadableData()) add("listening history")
+                }
+                backupStoreSafetyMessage(BackupStoreAction.MERGE, unreadableStores)?.let { error(it) }
+            }
 
             // Snapshot every store that this restore can replace. All file
             // parsing and validation has already completed in readBackup().
             // Keep the cross-store commit ordered and roll all stores back if
             // any later persistence step fails.
-            val previousListening = ListeningStats.exportAll()
             val previousSettings = AppSettings.exportPrefs()
             // These passwords are intentionally absent from backup files. Keep
             // an in-memory rollback copy because importing a different remote
@@ -127,15 +184,23 @@ object Backup {
             val previousSpotifyPlaylists = LocalPlaylistStore.playlists.value.toList()
             val previousRemoteImports = LocalPlaylistStore.remoteSpotifyImportsSnapshot()
             val previousDevicePlaylists = OfflinePlaylists.playlists.value.toList()
+            val previousSpotifyPlaylistsUnreadable = LocalPlaylistStore.hasUnreadablePlaylists()
+            val previousRemoteImportsUnreadable = LocalPlaylistStore.hasUnreadableRemoteImports()
+            val previousDevicePlaylistsUnreadable = OfflinePlaylists.hasUnreadableData()
             val previousPlaylistFolders = PlaylistFolders.folders.value.toList()
             val previousSmartPlaylistRules = SmartPlaylists.rules.value.toList()
+            val previousManualSpotifyMatches = SpotifyImporter.manualMatchesSnapshot()
+            val previousManualSpotifyCache = SpotifyImporter.manualMatchesPersistenceSnapshot()
+            val previousPlaylistFoldersReadOnly = PlaylistFolders.isReadOnly.value
+            val previousSmartPlaylistsReadOnly = SmartPlaylists.isReadOnly.value
 
             var listeningAttempted = false
+            var manualSpotifyMatchesAttempted = false
             var settingsAttempted = false
             var collectionsAttempted = false
             try {
-                ListeningStats.importAll(file.listening)
                 listeningAttempted = true
+                ListeningStats.importAll(file.listening)
 
                 if (file.version >= 2) {
                     collectionsAttempted = true
@@ -143,6 +208,10 @@ object Backup {
                     OfflinePlaylists.restoreFromBackup(devicePlaylists, mergePlaylists)
                     if (file.version >= 3) PlaylistFolders.restoreFromBackup(playlistFolders, mergePlaylists)
                     if (file.version >= 4) SmartPlaylists.restoreFromBackup(smartPlaylistRules, mergePlaylists)
+                    if (file.version >= 6) {
+                        manualSpotifyMatchesAttempted = true
+                        SpotifyImporter.restoreManualMatches(manualSpotifyMatches, mergePlaylists)
+                    }
                 }
 
                 settingsAttempted = true
@@ -152,25 +221,54 @@ object Backup {
                 val rollbackFailures = mutableListOf<Throwable>()
                 if (collectionsAttempted) {
                     runCatching {
-                        LocalPlaylistStore.restoreFromBackup(
-                            previousSpotifyPlaylists,
-                            previousRemoteImports,
-                            merge = false,
+                        LocalPlaylistStore.rollbackFromBackup(
+                            previousPlaylists = previousSpotifyPlaylists,
+                            previousRemoteImports = previousRemoteImports,
+                            previousPlaylistsUnreadable = previousSpotifyPlaylistsUnreadable,
+                            previousRemoteImportsUnreadable = previousRemoteImportsUnreadable,
                         )
                     }.exceptionOrNull()?.let(rollbackFailures::add)
                     runCatching {
-                        OfflinePlaylists.restoreFromBackup(previousDevicePlaylists, merge = false)
+                        OfflinePlaylists.rollbackFromBackup(
+                            previousPlaylists = previousDevicePlaylists,
+                            previousWasUnreadable = previousDevicePlaylistsUnreadable,
+                        )
                     }.exceptionOrNull()?.let(rollbackFailures::add)
+                    if (file.version >= 3) {
+                        runCatching {
+                            if (previousPlaylistFoldersReadOnly) {
+                                PlaylistFolders.restoreUnreadableBackup()
+                            } else {
+                                PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
+                            }
+                        }.exceptionOrNull()?.let(rollbackFailures::add)
+                    }
+                    if (file.version >= 4) {
+                        runCatching {
+                            if (previousSmartPlaylistsReadOnly) {
+                                SmartPlaylists.restoreUnreadableBackup()
+                            } else {
+                                SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
+                            }
+                        }.exceptionOrNull()?.let(rollbackFailures::add)
+                    }
+                }
+                if (manualSpotifyMatchesAttempted) {
                     runCatching {
-                        PlaylistFolders.restoreFromBackup(previousPlaylistFolders, merge = false)
+                        SpotifyImporter.restoreManualMatches(previousManualSpotifyMatches, merge = false)
                     }.exceptionOrNull()?.let(rollbackFailures::add)
+                    // Attempt the raw preference restore independently: a failure
+                    // to rebuild decoded rows must not skip recovery of corrupt bytes.
                     runCatching {
-                        SmartPlaylists.restoreFromBackup(previousSmartPlaylistRules, merge = false)
+                        check(SpotifyImporter.restoreManualMatchesPersistenceSnapshot(previousManualSpotifyCache)) {
+                            "Could not restore the exact previous Spotify match cache state"
+                        }
                     }.exceptionOrNull()?.let(rollbackFailures::add)
                 }
                 if (listeningAttempted) {
-                    runCatching { ListeningStats.importAll(previousListening) }
-                        .exceptionOrNull()?.let(rollbackFailures::add)
+                    runCatching {
+                        ListeningStats.restoreBackupRollbackSnapshot(previousListeningRollback)
+                    }.exceptionOrNull()?.let(rollbackFailures::add)
                 }
                 if (settingsAttempted) {
                     val settingsRollback = runCatching { AppSettings.importPrefs(previousSettings) }
@@ -193,6 +291,14 @@ object Backup {
                     ).also { error -> rollbackFailures.forEach(error::addSuppressed) }
                 }
                 throw failure
+            }
+
+            // The multi-store restore is now complete. Removing these pointer
+            // markers is cleanup only: if it fails, the stores remain safe and
+            // the next launch conservatively asks for recovery again.
+            if (file.version >= 2) {
+                runCatching { LocalPlaylistStore.finalizeBackupRestore() }
+                runCatching { OfflinePlaylists.finalizeBackupRestore() }
             }
 
             val restoredSpotifyPlaylists = if (file.version >= 2) {
@@ -218,6 +324,7 @@ object Backup {
                 playlistFolders = PlaylistFolders.folders.value.size,
                 schemaVersion = file.version,
                 smartPlaylistRules = if (file.version >= 4) SmartPlaylists.rules.value.size else 0,
+                manualSpotifyMatches = if (file.version >= 6) SpotifyImporter.manualMatchesSnapshot().size else 0,
             )
         }
     }
@@ -259,6 +366,7 @@ object Backup {
         validatePlaylists(file.devicePlaylists, "device")
         if (file.version >= 3) validatePlaylistFolders(file.playlistFolders)
         if (file.version >= 4) validateSmartPlaylistRules(file.smartPlaylistRules)
+        if (file.version >= 6) validateManualSpotifyMatches(file.manualSpotifyMatches)
         if (file.version >= 2) {
             require(file.devicePlaylists.any { it.id == OfflinePlaylists.LIKED_ID }) {
                 "Backup is missing the built-in Liked songs playlist"
@@ -273,6 +381,9 @@ object Backup {
         val trackCount = file.spotifyPlaylists.sumOf { it.songs.size } +
             file.devicePlaylists.sumOf { it.songs.size }
         require(trackCount <= MAX_TRACKS) { "Backup contains too many playlist tracks" }
+        require(file.manualSpotifyMatches.size <= MAX_MANUAL_SPOTIFY_MATCHES) {
+            "Backup contains too many manual Spotify corrections"
+        }
         require(file.remoteSpotifyImports.size <= MAX_PLAYLISTS) {
             "Backup contains too many remote playlist mappings"
         }
@@ -284,6 +395,25 @@ object Backup {
         require(file.listening.size <= MAX_LISTENING_MONTHS) { "Backup contains too much listening history" }
         validateListeningBuckets(file.listening)
         return file
+    }
+
+    private fun validateManualSpotifyMatches(matches: List<BackupSpotifyManualMatch>) {
+        val seenKeys = HashSet<String>()
+        matches.forEach { match ->
+            require(
+                match.cacheKey.isNotBlank() &&
+                    match.cacheKey == match.cacheKey.trim() &&
+                    match.cacheKey.length <= MAX_MANUAL_MATCH_KEY_LENGTH &&
+                    seenKeys.add(match.cacheKey),
+            ) { "Backup contains an invalid or duplicate Spotify correction key" }
+            require(
+                match.song.videoId.isNotBlank() &&
+                    match.song.videoId.length <= MAX_VIDEO_ID_LENGTH &&
+                    match.song.title.isNotBlank() &&
+                    match.song.title.length <= MAX_BACKUP_TEXT_LENGTH &&
+                    match.song.artist.length <= MAX_BACKUP_TEXT_LENGTH,
+            ) { "Backup contains an invalid Spotify correction" }
+        }
     }
 
     /**
@@ -473,6 +603,7 @@ object Backup {
         playlistFolders = playlistFolders.size,
         schemaVersion = version,
         smartPlaylistRules = smartPlaylistRules.size,
+        manualSpotifyMatches = if (version >= 6) manualSpotifyMatches.size else 0,
     )
 
     private fun Song.toBackupSong() = BackupSong(
@@ -497,6 +628,12 @@ object Backup {
         sourceHiRes = sourceHiRes,
         isPodcastEpisode = isPodcastEpisode,
         releaseYear = releaseYear,
+    )
+
+    private fun BackupSpotifyManualMatch.toCachedManualMatch() = SpotifyImportCachedMatch(
+        cacheKey = cacheKey,
+        song = song.toSong(),
+        manual = true,
     )
 
     private fun BackupSong.toSong() = Song(
@@ -602,6 +739,7 @@ object Backup {
         val tracks: Int,
         val playlistFolders: Int = 0,
         val smartPlaylistRules: Int = 0,
+        val manualSpotifyMatches: Int = 0,
     ) {
         val playlistCount: Int get() = spotifyPlaylists + devicePlaylists
     }
@@ -620,6 +758,7 @@ object Backup {
         val playlistFolders: Int = 0,
         val schemaVersion: Int,
         val smartPlaylistRules: Int = 0,
+        val manualSpotifyMatches: Int = 0,
     ) {
         val playlistCount: Int get() = spotifyPlaylists + devicePlaylists
         val trackCount: Int get() = spotifyTracks + deviceTracks
@@ -637,6 +776,7 @@ object Backup {
         val playlistFolders: Int = 0,
         val schemaVersion: Int,
         val smartPlaylistRules: Int = 0,
+        val manualSpotifyMatches: Int = 0,
     ) {
         val playlistCount: Int get() = spotifyPlaylists + devicePlaylists
     }
@@ -644,7 +784,7 @@ object Backup {
     // Kept stable so backups made by earlier app releases remain readable; do not rename this value.
     private const val APP_TAG = "bitchord"
     private const val MIN_SCHEMA_VERSION = 1
-    private const val SCHEMA_VERSION = 5
+    private const val SCHEMA_VERSION = 6
     private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
     private const val MAX_SETTINGS = 20_000
     private const val MAX_SETTING_STRING_LENGTH = 16_384
@@ -652,6 +792,10 @@ object Backup {
     private const val MAX_PLAYLIST_FOLDERS = 10_000
     private const val MAX_FOLDER_MEMBERSHIPS = 100_000
     private const val MAX_SMART_PLAYLIST_RULES = 20
+    private const val MAX_MANUAL_SPOTIFY_MATCHES = 512
+    private const val MAX_MANUAL_MATCH_KEY_LENGTH = 128
+    private const val MAX_VIDEO_ID_LENGTH = 256
+    private const val MAX_BACKUP_TEXT_LENGTH = 2_048
     private const val MAX_SMART_PLAYLIST_NAME_LENGTH = 40
     private const val MAX_SMART_PLAYLIST_ARTIST_LENGTH = 80
     private const val MAX_SMART_PLAYLIST_GENRE_LENGTH = 80
@@ -676,6 +820,13 @@ object Backup {
         val devicePlaylists: List<BackupPlaylist> = emptyList(),
         val playlistFolders: List<BackupPlaylistFolder> = emptyList(),
         val smartPlaylistRules: List<BackupSmartPlaylistRule> = emptyList(),
+        val manualSpotifyMatches: List<BackupSpotifyManualMatch> = emptyList(),
+    )
+
+    @Serializable
+    data class BackupSpotifyManualMatch(
+        val cacheKey: String,
+        val song: BackupSong,
     )
 
     @Serializable

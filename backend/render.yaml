@@ -35,6 +35,11 @@ services:
         value: "2"
       - key: JAM_CONNECTION_IDLE_MS
         value: "900000"
+      # Server-only Spicy Lyrics key. Set it in the Render service dashboard.
+      - key: SPICY_LYRICS_SECRET_KEY
+        sync: false
+      - key: MUSIKKU_SPICY_LYRICS_REQUESTS_PER_MINUTE
+        value: "30"
       # Render terminates TLS and supplies the real client IP in X-Forwarded-For.
       - key: JAM_TRUST_PROXY
         value: "true"

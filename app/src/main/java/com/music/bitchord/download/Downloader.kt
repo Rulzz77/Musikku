@@ -139,7 +139,10 @@ object Downloader {
                 // one stream into the middle of another produces a file that is
                 // the right length and unplayable, so a length that has moved
                 // is a failure rather than something to work around.
-                if (contentLength(url) != total) error("The stream changed mid-download — try again")
+                if (contentLength(url) != total) {
+                    if (position > 0L) throw ResumeRejectedException("The refreshed stream has a different length")
+                    error("The stream changed mid-download — try again")
+                }
                 continue
             }
 
@@ -252,6 +255,9 @@ object Downloader {
             .build()
 
         Http.client.newCall(request).execute().use { response ->
+            if (response.code == 408 || response.code == 425 || response.code == 429 || response.code >= 500) {
+                throw IOException("Temporary download server response (HTTP ${response.code})")
+            }
             if (response.code !in 200..299) error("Download failed (HTTP ${response.code})")
             val body = response.body ?: error("Download failed: empty response")
             val total = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }

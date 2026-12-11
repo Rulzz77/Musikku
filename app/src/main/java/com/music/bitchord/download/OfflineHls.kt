@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 
 /**
@@ -35,6 +36,9 @@ internal object OfflineHls {
                 headers.forEach { (name, value) -> header(name, value) }
             }.build()
             val playlist = Http.client.newCall(request(url)).execute().use { response ->
+                if (response.code == 408 || response.code == 425 || response.code == 429 || response.code >= 500) {
+                    throw IOException("Temporary HLS playlist response (HTTP ${response.code})")
+                }
                 if (!response.isSuccessful) error("HLS playlist failed (HTTP ${response.code})")
                 response.body?.string() ?: error("Empty HLS playlist")
             }
@@ -70,6 +74,9 @@ internal object OfflineHls {
                     temporary.delete()
                     try {
                         Http.client.newCall(request(target)).execute().use { response ->
+                            if (response.code == 408 || response.code == 425 || response.code == 429 || response.code >= 500) {
+                                throw IOException("Temporary HLS fragment response (HTTP ${response.code})")
+                            }
                             if (!response.isSuccessful) error("HLS fragment failed (HTTP ${response.code})")
                             val body = response.body ?: error("Empty HLS fragment")
                             val expected = body.contentLength().takeIf { it > 0L }
@@ -97,7 +104,6 @@ internal object OfflineHls {
             File(root, "playlist.m3u8").writeText(localPlaylist)
             lyrics?.let { File(root, "lyrics.lrc").writeText(it.enhanced ?: it.plain.orEmpty()) }
             artwork?.let { File(root, "cover.${if (it.mime.contains("png")) "png" else "jpg"}").writeBytes(it.bytes) }
-            File(root, ".resume-manifest").delete()
             Uri.fromFile(File(root, "playlist.m3u8"))
         } catch (e: Throwable) {
             // Keep verified complete segments. Only the in-flight segment is

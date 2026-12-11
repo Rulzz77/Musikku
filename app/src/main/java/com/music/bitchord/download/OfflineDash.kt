@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.ceil
@@ -85,6 +86,9 @@ internal object OfflineDash {
                 headers.forEach { (name, value) -> header(name, value) }
             }.build()
             val manifest = Http.client.newCall(request(url)).execute().use { response ->
+                if (response.code == 408 || response.code == 425 || response.code == 429 || response.code >= 500) {
+                    throw IOException("Temporary DASH manifest response (HTTP ${response.code})")
+                }
                 if (!response.isSuccessful) error("DASH manifest failed (HTTP ${response.code})")
                 response.body?.string() ?: error("Empty DASH manifest")
             }
@@ -112,6 +116,9 @@ internal object OfflineDash {
                     temporary.delete()
                     try {
                         Http.client.newCall(request(target)).execute().use { response ->
+                            if (response.code == 408 || response.code == 425 || response.code == 429 || response.code >= 500) {
+                                throw IOException("Temporary DASH segment response (HTTP ${response.code})")
+                            }
                             if (!response.isSuccessful) error("DASH segment failed (HTTP ${response.code})")
                             val body = response.body ?: error("Empty DASH segment")
                             val expected = body.contentLength().takeIf { it > 0L }
@@ -134,7 +141,6 @@ internal object OfflineDash {
             File(root, "playlist.m3u8").writeText(playlist(plan))
             lyrics?.let { File(root, "lyrics.lrc").writeText(it.enhanced ?: it.plain.orEmpty()) }
             artwork?.let { File(root, "cover.${if (it.mime.contains("png")) "png" else "jpg"}").writeBytes(it.bytes) }
-            File(root, ".resume-manifest").delete()
             Uri.fromFile(File(root, "playlist.m3u8"))
         } catch (e: Throwable) {
             root.listFiles().orEmpty().filter { it.name.endsWith(".part") }.forEach { it.delete() }

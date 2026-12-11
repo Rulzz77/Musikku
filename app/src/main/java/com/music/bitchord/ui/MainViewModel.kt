@@ -555,8 +555,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadCommunityLyricsFallback(videoId: String): List<LyricLine>? {
         val filesDir = getApplication<Application>().filesDir
         val cacheState = withContext(Dispatchers.IO) {
-            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId) to
-                CommunityTtmlLyricsStore.shouldRefreshSharedCache(filesDir, videoId)
+            val cached = CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+            cached to (
+                cached.isNullOrEmpty() ||
+                    CommunityTtmlLyricsStore.shouldRefreshSharedCache(filesDir, videoId)
+                )
         }
         val cached = cacheState.first
         if (!cacheState.second) return cached

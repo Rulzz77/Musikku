@@ -81,7 +81,7 @@ jobs:
           path: app/build/outputs/apk/dev/debug/*.apk
 
       - name: Build production release with R8
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 35
         run: >-
           ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace

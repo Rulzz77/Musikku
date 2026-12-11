@@ -1,6 +1,7 @@
 package com.music.bitchord.data.canvas
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -29,6 +30,13 @@ class CanvasArtworkMatchTest {
 
         assertTrue(artwork.matches("Tarian Terakhir", "Mercusuar", "Tarian Terakhir"))
         assertFalse(artwork.matches("Tarian Terakhir", "Mercusuar", "Album Lain"))
+    }
+
+    @Test
+    fun albumNormalizationIgnoresOnlyTrailingReleaseTypeSuffixes() {
+        assertEquals("iqro", "Iqro' - Single".normalizeAlbumForMatch())
+        assertEquals("tarian terakhir", "Tarian Terakhir - EP".normalizeAlbumForMatch())
+        assertEquals("album lain", "Album Lain".normalizeAlbumForMatch())
     }
 
     @Test

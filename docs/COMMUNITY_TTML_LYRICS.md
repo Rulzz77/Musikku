@@ -1,22 +1,42 @@
 # Community TTML lyrics
 
-MusikKu supports TTML imports as both a personal local override and an
-optional cross-device community contribution.
+MusikKu supports private local TTML imports and cross-device community
+contributions. A community submission is **not published automatically**:
+it enters a review queue first, and only an operator-approved version is served
+to other listeners.
 
-## Import and sharing
+## Import and submit
 
 1. Open the expanded player and open **Lyrics**.
 2. Open the lyrics source drawer.
-3. Choose **Import & share community TTML** and select a `.ttml` file.
-4. MusikKu validates the document, saves the original in app-private storage,
-   and submits a copy to the Community Lyrics service as part of this explicit
-   user action.
+3. Choose **Import & submit community TTML** and select a timed `.ttml` file.
+4. MusikKu validates the file, saves it in app-private storage, then submits a
+   copy for community review.
 
-A local import is never uploaded merely because its track is played. Imports
-created in earlier MusikKu versions remain private on the device unless the
-listener deliberately selects **Import & share community TTML** and shares
-the file. A network failure does not remove or alter the local file; retry by
-performing the explicit share action again.
+The local copy takes effect immediately for the importing listener and remains
+available offline. Network failure never removes that local copy. Older local
+imports are not uploaded automatically; the listener must explicitly submit
+them from the import action.
+
+## What other listeners receive
+
+The backend keeps one approved public version per exact track ID. New uploads
+and corrections go into a pending queue. An operator reviews each candidate
+and either approves or rejects it.
+
+- Approving a first contribution publishes it for the matching track.
+- Approving a correction replaces the current public version.
+- The previous published version is preserved in a bounded history (up to ten
+  versions per track).
+- A rejected submission never changes the version currently served.
+- Identical submissions are idempotent and do not create duplicate queue items.
+- Public lookup only returns approved documents.
+
+Android checks a saved community copy first. It refreshes that copy from the
+server every five minutes on the next community lookup. If the device is
+offline or the server is unavailable, it continues showing the last cached
+approved copy. Corrections therefore propagate to other devices without
+re-importing the file, typically on their next lookup after the cache expires.
 
 ## Lookup order
 
@@ -25,51 +45,78 @@ For a track, MusikKu keeps this order:
 1. The listener's own imported TTML.
 2. Embedded lyrics from the local audio file.
 3. The existing online lyric providers and their persistent cache.
-4. A cached Community TTML document, then the shared Community Lyrics API.
+4. A cached approved Community TTML document, then the shared Community
+   Lyrics API.
 
-Community lyrics are therefore a last-resort fallback. They do not displace a
-local import or a result found by the regular providers.
+Community lyrics remain a last-resort fallback and do not displace a local
+import or a result found by the regular providers.
 
-## Local files and shared cache
+## File and validation limits
 
 - Only valid TTML documents containing timed lyric text are accepted.
 - The maximum imported file size is 1 MiB.
-- Files are copied into app-private storage; no broad storage permission is
-  requested and the original document is not modified.
-- The local import and remote community cache use separate directories and
-  hashed filenames.
-- **Remove imported TTML** removes only the listener's local override. It
-  does not delete the separate shared cache or a server contribution.
-- A server response is cached only when no cache already exists for the track.
+- Files are copied into app-private storage; the original document is not
+  modified and no broad storage permission is requested.
+- Local imports and approved community cache entries use separate directories
+  and hashed filenames.
+- Removing an imported TTML removes only the listener's local override; it
+  does not remove a community contribution or the separate shared cache.
+- Public reads and submissions are rate-limited. The review queue is capped,
+  and the review endpoint returns at most twenty submissions per request.
 
-## Community store behaviour
+## Operator moderation
 
-The server stores the first valid contribution for an exact track ID. An
-identical retry is accepted without creating a duplicate; a different
-contribution for that track is rejected rather than silently overwriting the
-original. The API has no public delete or overwrite operation. This protects
-existing contributions from accidental replacement, but it also means a wrong
-or inappropriate submission needs operator-side moderation before the
-community service is opened broadly.
+Set `MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN` on the backend to a randomly
+generated secret of at least 32 characters. Keep it private; never place it in
+the Android app, a repository file, or a public issue.
 
-The API accepts TTML documents up to 1 MiB and validates their XML structure,
-timed paragraphs, UTF-8 content, and track ID. Upload and read requests are
-rate-limited. Server storage is disabled unless a durable data directory is
-configured.
+List the ten newest submissions:
 
-## Deployment requirement
+```sh
+curl -H "Authorization: Bearer $MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN" \
+  https://YOUR_SERVER/api/admin/community-lyrics/pending
+```
 
-The Listen Together backend can also host the optional Community Lyrics API.
-The service must have persistent storage mounted for its community directory.
-The systemd/VM deployment uses `/var/lib/bitchord-jam/community-lyrics`.
+Approve a candidate using its `trackId` and `id` from the response:
 
-The current Render Free blueprint intentionally leaves community storage
-disabled: Render Free filesystems are ephemeral and cannot provide a persistent
-disk. To enable cross-device sharing on that deployment, move the backend to a
-plan that supports a persistent disk, attach it, and set
-`MUSIKKU_COMMUNITY_LYRICS_DIR` under the disk's mount path. Until then,
-imports stay fully local and normal lyric lookup continues working.
+```sh
+curl -X POST \
+  -H "Authorization: Bearer $MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN" \
+  https://YOUR_SERVER/api/admin/community-lyrics/TRACK_ID/SUBMISSION_ID/approve
+```
 
-Spicy Lyrics' online service is not queried by MusikKu. Compatibility depends
-on the imported document using TTML elements and timing metadata supported by
-MusikKu's parser.
+Reject a candidate:
+
+```sh
+curl -X POST \
+  -H "Authorization: Bearer $MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN" \
+  https://YOUR_SERVER/api/admin/community-lyrics/TRACK_ID/SUBMISSION_ID/reject
+```
+
+A missing or shorter-than-32-character token disables moderation endpoints.
+The admin token is compared in constant time and is accepted only through the
+Authorization bearer header.
+
+## Persistent deployment requirement
+
+The server deliberately disables community storage when no data directory is
+configured. Do not point it at an ephemeral filesystem: contributions and
+moderation requests would disappear when the service restarts or redeploys.
+
+The systemd/VM deployment already configures
+`MUSIKKU_COMMUNITY_LYRICS_DIR=/var/lib/bitchord-jam/community-lyrics` and
+uses systemd's persistent state directory. For Render, the current Free
+blueprint has no persistent disk. To enable cross-device sharing there, attach
+a persistent disk to the web service (Render requires a paid web service for
+persistent disks), mount it at `/var/data`, and set
+`MUSIKKU_COMMUNITY_LYRICS_DIR=/var/data/community-lyrics` in the service
+environment. Also set the admin token in the Render dashboard. This is a
+deployment configuration step and is intentionally not enabled by a code
+change alone, to avoid silently storing user contributions on ephemeral disk.
+
+Render documentation:
+- Persistent disks: https://render.com/docs/disks
+- Service types and Postgres lifecycle: https://render.com/docs/service-types
+
+Spicy Lyrics' hosted service is not used as a community database. Imported
+TTML is parsed by MusikKu's own parser and validated before it is accepted.

@@ -53,6 +53,7 @@ internal object CommunityTtmlLyricsApi {
 
     enum class UploadResult {
         SYNCED,
+        PENDING_REVIEW,
         ALREADY_PRESENT,
         CONFLICT,
         UNAVAILABLE,
@@ -96,10 +97,15 @@ internal object CommunityTtmlLyricsApi {
         val prefs = context.getSharedPreferences("community_lyrics_sync", Context.MODE_PRIVATE)
         val contentHash = contentHash(ttml)
         val key = "contributed_" + trackKey(trackId) + "_" + contentHash
-        if (prefs.getBoolean(key, false)) return UploadResult.ALREADY_PRESENT
+        val savedStatus = runCatching { prefs.getString(key, null) }.getOrNull()
+        if (savedStatus != null) {
+            runCatching { UploadResult.valueOf(savedStatus) }.getOrNull()?.let { return it }
+        }
+        // Older builds stored this key as a Boolean after any server acknowledgement.
+        if (runCatching { prefs.getBoolean(key, false) }.getOrDefault(false)) return UploadResult.ALREADY_PRESENT
         val result = upload(trackId, title, ttml)
         if (result != UploadResult.UNAVAILABLE) {
-            prefs.edit().putBoolean(key, true).apply()
+            prefs.edit().putString(key, result.name).apply()
         }
         return result
     }
@@ -131,6 +137,7 @@ internal object CommunityTtmlLyricsApi {
                     .build()
                 client.newCall(request).execute().use { response ->
                     when (response.code) {
+                        202 -> UploadResult.PENDING_REVIEW
                         200 -> UploadResult.ALREADY_PRESENT
                         201 -> UploadResult.SYNCED
                         409 -> UploadResult.CONFLICT

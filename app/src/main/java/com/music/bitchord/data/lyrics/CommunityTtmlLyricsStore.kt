@@ -99,6 +99,51 @@ internal object CommunityTtmlLyricsStore {
             }
         }
 
+    private const val SHARED_CACHE_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+
+    /** A community cache is refreshed at least every five minutes on next lookup. */
+    fun shouldRefreshSharedCache(
+        filesDir: File,
+        trackId: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = synchronized(sharedCacheLock) {
+        val file = sharedCacheFileFor(filesDir, trackId)
+        !file.isFile || nowMs - file.lastModified() >= SHARED_CACHE_REFRESH_INTERVAL_MS
+    }
+
+    /** Replaces a stale community copy only when the approved server version changed. */
+    fun refreshSharedCacheIfChanged(filesDir: File, trackId: String, ttml: String): Boolean =
+        synchronized(sharedCacheLock) {
+            val bytes = ttml.toByteArray(Charsets.UTF_8)
+            if (bytes.isEmpty() || bytes.size > MAX_TTML_BYTES || parse(ttml) == null) return@synchronized false
+
+            val destination = sharedCacheFileFor(filesDir, trackId)
+            val parent = destination.parentFile ?: return@synchronized false
+            if (!parent.exists() && !parent.mkdirs()) return@synchronized false
+
+            if (destination.isFile) {
+                val current = runCatching { destination.readBytes() }.getOrNull()
+                if (current != null && current.contentEquals(bytes)) {
+                    destination.setLastModified(System.currentTimeMillis())
+                    return@synchronized false
+                }
+            }
+
+            val temporary = File(parent, destination.name + ".refresh.tmp")
+            try {
+                temporary.writeBytes(bytes)
+                if (!temporary.renameTo(destination)) {
+                    temporary.copyTo(destination, overwrite = true)
+                    temporary.delete()
+                }
+                destination.isFile && destination.length() == bytes.size.toLong()
+            } catch (_: Exception) {
+                false
+            } finally {
+                temporary.delete()
+            }
+        }
+
     /** Hashing the provider ID keeps arbitrary track IDs out of filesystem paths. */
     internal fun fileFor(filesDir: File, trackId: String): File {
         val digest = MessageDigest.getInstance("SHA-256")

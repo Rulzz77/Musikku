@@ -554,16 +554,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun loadCommunityLyricsFallback(videoId: String): List<LyricLine>? {
         val filesDir = getApplication<Application>().filesDir
-        val cached = withContext(Dispatchers.IO) {
-            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
+        val cacheState = withContext(Dispatchers.IO) {
+            CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId) to
+                CommunityTtmlLyricsStore.shouldRefreshSharedCache(filesDir, videoId)
         }
-        if (!cached.isNullOrEmpty()) return cached
+        val cached = cacheState.first
+        if (!cacheState.second) return cached
 
-        val ttml = CommunityTtmlLyricsApi.fetch(videoId) ?: return null
+        // When offline, keep serving the last approved copy. A successful
+        // response refreshes it, so corrections propagate on the next lookup.
+        val ttml = CommunityTtmlLyricsApi.fetch(videoId) ?: return cached
         return withContext(Dispatchers.IO) {
-            CommunityTtmlLyricsStore.saveSharedCacheIfAbsent(filesDir, videoId, ttml)
+            CommunityTtmlLyricsStore.refreshSharedCacheIfChanged(filesDir, videoId, ttml)
             CommunityTtmlLyricsStore.readSharedCache(filesDir, videoId)
                 ?: TtmlLyrics.parse(ttml).takeIf { lines -> lines.any { it.text.isNotBlank() } }
+                ?: cached
         }
     }
 

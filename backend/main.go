@@ -55,10 +55,18 @@ var (
 
 func main() {
 	var storeErr error
-	communityLyricsStore, storeErr = communitylyrics.NewStore(
-		config.CommunityLyricsDir,
-		config.CommunityLyricsMaxEntries,
-	)
+	if config.CommunityLyricsSupabaseURL != "" || config.CommunityLyricsSupabaseServiceRoleKey != "" {
+		communityLyricsStore, storeErr = communitylyrics.NewSupabaseStore(
+			config.CommunityLyricsSupabaseURL,
+			config.CommunityLyricsSupabaseServiceRoleKey,
+			config.CommunityLyricsMaxEntries,
+		)
+	} else {
+		communityLyricsStore, storeErr = communitylyrics.NewStore(
+			config.CommunityLyricsDir,
+			config.CommunityLyricsMaxEntries,
+		)
+	}
 	if storeErr != nil {
 		log.Printf("Community lyrics storage disabled: %v", storeErr)
 	} else if communityLyricsStore == nil {

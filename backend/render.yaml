@@ -44,6 +44,12 @@ services:
       # Moderation endpoints remain disabled until this secret is configured.
       - key: MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN
         sync: false
+      # Supabase project URL and server-only service_role key. Create a Free project,
+      # run backend/communitylyrics/supabase.sql, then fill these in Render Dashboard.
+      - key: MUSIKKU_COMMUNITY_LYRICS_SUPABASE_URL
+        sync: false
+      - key: MUSIKKU_COMMUNITY_LYRICS_SUPABASE_SERVICE_ROLE_KEY
+        sync: false
       # Render terminates TLS and supplies the real client IP in X-Forwarded-For.
       - key: JAM_TRUST_PROXY
         value: "true"

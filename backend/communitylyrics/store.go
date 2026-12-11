@@ -39,6 +39,7 @@ type Store struct {
 	root       string
 	maxEntries int
 	mu         sync.RWMutex
+	supabase   *supabaseClient
 }
 
 // NewStore leaves the feature disabled when root is blank. The directory must
@@ -276,6 +277,9 @@ func (s *Store) Get(trackID string) (Document, error) {
 	}
 	if !ValidateTrackID(trackID) {
 		return Document{}, errors.New("invalid track ID")
+	}
+	if s.supabase != nil {
+		return s.supabase.get(trackID)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()

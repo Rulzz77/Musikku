@@ -66,6 +66,9 @@ func (s *Store) Submit(trackID, title, ttml string) (Submission, error) {
 	if !ValidateTTML(ttml) {
 		return Submission{}, errors.New("invalid, untimed, or oversized TTML")
 	}
+	if s.supabase != nil {
+		return s.supabase.submit(trackID, title, ttml)
+	}
 
 	sum := sha256.Sum256([]byte(ttml))
 	id := hex.EncodeToString(sum[:])
@@ -147,6 +150,9 @@ func (s *Store) Pending(limit int) ([]Submission, error) {
 	if limit > maxReviewBatch {
 		limit = maxReviewBatch
 	}
+	if s.supabase != nil {
+		return s.supabase.pending(limit)
+	}
 
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -207,6 +213,9 @@ func (s *Store) Approve(trackID, submissionID string) (Document, error) {
 	}
 	if !ValidateTrackID(trackID) || !validSubmissionID(submissionID) {
 		return Document{}, errors.New("invalid track or submission ID")
+	}
+	if s.supabase != nil {
+		return s.supabase.approve(trackID, submissionID)
 	}
 
 	s.mu.Lock()
@@ -269,6 +278,9 @@ func (s *Store) Reject(trackID, submissionID string) error {
 	}
 	if !ValidateTrackID(trackID) || !validSubmissionID(submissionID) {
 		return errors.New("invalid track or submission ID")
+	}
+	if s.supabase != nil {
+		return s.supabase.reject(trackID, submissionID)
 	}
 
 	s.mu.Lock()

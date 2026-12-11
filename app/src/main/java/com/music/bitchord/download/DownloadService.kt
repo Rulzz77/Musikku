@@ -20,6 +20,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,8 +140,17 @@ class DownloadService : Service() {
             // allowing Downloads.cancel() to cancel this exact track.
             val job = scope.async { Downloads.run(this@DownloadService, song) }
             Downloads.onRunning(song.videoId, job)
-            val retry = job.await()
-            Downloads.onIdle(song.videoId)
+            val retry = try {
+                job.await()
+            } catch (cancelled: CancellationException) {
+                // A user can cancel this track while it is waiting for network
+                // or while its own Deferred is running. That must not cancel
+                // the worker which drains the rest of the queue.
+                currentCoroutineContext().ensureActive()
+                false
+            } finally {
+                Downloads.onIdle(song.videoId)
+            }
             if (retry) {
                 Downloads.requeueForRetry(song)
                 delay(retryDelayMs)

@@ -62,6 +62,13 @@ seconds, and optional `album`; it is intended only for the MusikKu player, not
 as a general-purpose lyrics API. Requests are rate-limited per IP and only the
 first exact recording match is used.
 
+The Android app derives this route from the active Listen Together backend base
+URL (the build's `LISTEN_TOGETHER_SERVER` value, or a custom server selected in
+the app). That backend must run this route and have
+`SPICY_LYRICS_SECRET_KEY` configured. The key must remain on the server; it is
+never included in Android configuration or requests from the app to the
+upstream provider.
+
 The provider's terms require in-app display only, contributor credits, and any
 stored response to be refreshed or discarded within 30 days. MusikKu currently
 avoids persistent storage entirely for this source.

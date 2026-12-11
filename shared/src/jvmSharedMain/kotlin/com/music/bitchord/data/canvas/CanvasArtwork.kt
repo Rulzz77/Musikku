@@ -93,7 +93,7 @@ fun splitArtists(raw: String): List<String> =
         .filter { it.isNotBlank() }
 
 /** Ignore catalogue-specific release type labels while retaining album identity. */
-private fun String.normalizeAlbumForMatch(): String =
+fun String.normalizeAlbumForMatch(): String =
     normalizeForMatch()
         .replace(Regex("""\s+(?:single|ep)$"""), "")
         .trim()

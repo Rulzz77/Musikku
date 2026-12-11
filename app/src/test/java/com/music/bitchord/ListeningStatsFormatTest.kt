@@ -36,9 +36,6 @@ class ListeningStatsFormatTest {
         assertNull(restored.downloadFormat)
         assertNull(restored.trackNumber)
         assertFalse(restored.isPodcastEpisode)
-
-        val oldDailyStats = json.decodeFromString<DayStats>("""{"ms": 120000, "plays": 2}""")
-        assertEquals(0L, oldDailyStats.lastPlayedAt)
     }
 
     @Test
@@ -84,77 +81,6 @@ class ListeningStatsFormatTest {
         assertFalse(days.single().hasLegacyLastPlayedEntries)
         assertEquals(2, days.single().songs.single().plays)
         assertEquals(60_000L, days.single().songs.single().ms)
-        // Old daily aggregates can use the track timestamp only when it belongs
-        // to this same date; newer per-day timestamps take precedence.
-        assertEquals(exact.last, days.single().songs.single().lastPlayedAt)
-    }
-
-
-    @Test
-    fun recentHistoryOrdersSongsByLastPlaybackWithinEachDate() {
-        val zone = ZoneId.of("UTC")
-        val date = LocalDate.of(2026, 12, 4)
-        val nextDate = date.plusDays(1)
-        val earlierOnDate = date.atTime(8, 15).atZone(zone).toInstant().toEpochMilli()
-        val laterOnDate = date.atTime(18, 45).atZone(zone).toInstant().toEpochMilli()
-        val latestOverall = nextDate.atTime(21, 0).atZone(zone).toInstant().toEpochMilli()
-
-        // This track was played again the next day. Its global "last" must not
-        // make it appear newer than the other track inside the previous date.
-        val replayedNextDay = TrackEntry(
-            id = "replayed-next-day",
-            title = "Earlier on this date",
-            artist = "Artist",
-            plays = 18,
-            last = latestOverall,
-            days = mutableMapOf(
-                date.toString() to DayStats(ms = 900_000, plays = 12, lastPlayedAt = earlierOnDate),
-                nextDate.toString() to DayStats(ms = 60_000, plays = 1, lastPlayedAt = latestOverall),
-            ),
-        )
-        val latestOnDate = TrackEntry(
-            id = "latest-on-date",
-            title = "Most recently played",
-            artist = "Artist",
-            plays = 1,
-            last = laterOnDate,
-            days = mutableMapOf(
-                date.toString() to DayStats(ms = 60_000, plays = 1, lastPlayedAt = laterOnDate),
-            ),
-        )
-
-        val day = buildRecentListeningDays(
-            tracks = listOf(replayedNextDay, latestOnDate),
-            zoneId = zone,
-        ).first { it.date == date }
-
-        assertEquals(
-            listOf("latest-on-date", "replayed-next-day"),
-            day.songs.map { it.song.videoId },
-        )
-        assertEquals(earlierOnDate, day.songs.last().lastPlayedAt)
-    }
-
-    @Test
-    fun mergingTrackDailyStatsKeepsTheLatestPlaybackTimestamp() {
-        val date = "2026-12-04"
-        val earlier = 1_796_460_000_000L
-        val later = earlier + 60_000L
-        val merged = TrackEntry(
-            id = "same-track",
-            days = mutableMapOf(date to DayStats(ms = 60_000, plays = 1, lastPlayedAt = earlier)),
-        )
-
-        merged.absorb(
-            TrackEntry(
-                id = "same-track",
-                days = mutableMapOf(date to DayStats(ms = 120_000, plays = 2, lastPlayedAt = later)),
-            ),
-        )
-
-        assertEquals(180_000L, merged.days.getValue(date).ms)
-        assertEquals(3, merged.days.getValue(date).plays)
-        assertEquals(later, merged.days.getValue(date).lastPlayedAt)
     }
 
     @Test
@@ -175,13 +101,6 @@ class ListeningStatsFormatTest {
             ms = 360_000,
             plays = 1,
             last = 1_700_000_000_000,
-            days = mutableMapOf(
-                "2023-11-14" to DayStats(
-                    ms = 360_000,
-                    plays = 1,
-                    lastPlayedAt = 1_700_000_000_000,
-                ),
-            ),
         )
 
         val encoded = json.encodeToString(TrackEntry.serializer(), original)
@@ -194,9 +113,5 @@ class ListeningStatsFormatTest {
         assertEquals(original.downloadFormat, restored.downloadFormat)
         assertEquals(original.trackNumber, restored.trackNumber)
         assertTrue(restored.isPodcastEpisode)
-        assertEquals(
-            original.days.values.single().lastPlayedAt,
-            restored.days.values.single().lastPlayedAt,
-        )
     }
 }

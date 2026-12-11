@@ -17,12 +17,6 @@ All unsettled foreground-queue rows are retained. The latest 200 settled rows ar
 
 The snapshot is updated at meaningful state transitions, not on every byte-progress tick. A short background debounce coalesces playlist/album enqueue bursts so hundreds of rows do not trigger hundreds of full-snapshot writes. The latest snapshot is synchronously committed when the Activity backgrounds or the download service stops.
 
-## Schema and downgrade safety
-
-Each snapshot schema has its own preference key (download_recovery_session_v1, download_recovery_session_v2, and so on). The v1 key remains unchanged for existing installations. If an older build encounters a payload written with an unsupported schema in the key it reads, it first preserves the exact encoded payload in the key for that schema before writing its own state. If preservation fails, recovery persistence is disabled for that process rather than overwriting the only copy. Unreadable payloads are also quarantined before the current slot is replaced.
-
-This prevents a downgraded build from destroying a newer build's recovery snapshot. When introducing a new schema, the new build must also provide any required migration from the previous schema's key; schema-specific keys intentionally do not silently reinterpret older data.
-
 ## Restart behaviour
 
 1. `Downloads.init` restores the snapshot before the Activity starts.

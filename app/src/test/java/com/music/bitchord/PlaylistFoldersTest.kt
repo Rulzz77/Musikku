@@ -4,7 +4,6 @@ import com.music.bitchord.data.PlaylistFolder
 import com.music.bitchord.data.assignPlaylistToFolder
 import com.music.bitchord.data.mergePlaylistFolders
 import com.music.bitchord.data.normalizePlaylistFolders
-import com.music.bitchord.data.removePlaylistReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -94,23 +93,5 @@ class PlaylistFoldersTest {
 
         assertEquals(listOf(PlaylistFolder("two", "Two", listOf("playlist:b"))), afterDelete)
         assertEquals("playlist:a", folders.first().playlistBrowseIds.single())
-    }
-
-    @Test
-    fun `removing an unavailable reference leaves its folder and other memberships intact`() {
-        val folders = listOf(
-            PlaylistFolder("one", "One", listOf("playlist:available", "playlist:missing")),
-            PlaylistFolder("two", "Two", listOf("playlist:other")),
-        )
-
-        val updated = removePlaylistReference(folders, "one", "playlist:missing")
-
-        assertEquals(
-            listOf(
-                PlaylistFolder("one", "One", listOf("playlist:available")),
-                PlaylistFolder("two", "Two", listOf("playlist:other")),
-            ),
-            updated,
-        )
     }
 }

@@ -110,17 +110,3 @@ var (
 	PresencePingsPerMinute  = getInt("JAM_PRESENCE_PINGS_PER_MINUTE", 20)
 	PresenceRateLimitMaxIPs = getInt("JAM_PRESENCE_RATE_LIMIT_MAX_IPS", 100000)
 )
-
-
-// Community lyrics are deliberately disabled until a persistent directory is
-// configured. Render Free has an ephemeral filesystem; enabling a file store
-// there would silently lose community contributions whenever the service
-// sleeps or redeploys.
-var (
-	CommunityLyricsDir = strings.TrimSpace(os.Getenv("MUSIKKU_COMMUNITY_LYRICS_DIR"))
-	CommunityLyricsMaxEntries = getInt("MUSIKKU_COMMUNITY_LYRICS_MAX_ENTRIES", 5000)
-	CommunityLyricsUploadRatePerMinute = getInt("MUSIKKU_COMMUNITY_LYRICS_UPLOADS_PER_MINUTE", 6)
-	CommunityLyricsReadRatePerMinute = getInt("MUSIKKU_COMMUNITY_LYRICS_READS_PER_MINUTE", 120)
-	SpicyLyricsSecretKey = strings.TrimSpace(os.Getenv("SPICY_LYRICS_SECRET_KEY"))
-	SpicyLyricsRequestsPerMinute = getInt("MUSIKKU_SPICY_LYRICS_REQUESTS_PER_MINUTE", 30)
-)

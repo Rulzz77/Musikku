@@ -77,7 +77,6 @@ import com.music.bitchord.data.stats.SmartPlaylistRule
 import com.music.bitchord.data.stats.SmartPlaylistSort
 import com.music.bitchord.data.stats.SmartPlaylists
 import com.music.bitchord.data.stats.buildSmartPlaylistItems
-import com.music.bitchord.data.stats.nextSmartPlaylistRefreshAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -95,11 +94,9 @@ fun SmartPlaylistsSection(
     modifier: Modifier = Modifier,
 ) {
     val rules by SmartPlaylists.rules.collectAsStateWithLifecycle()
-    val storageReadOnly by SmartPlaylists.isReadOnly.collectAsStateWithLifecycle()
     val revision by ListeningStats.revision.collectAsStateWithLifecycle()
     val artistRevision by ArtistFacts.revision.collectAsStateWithLifecycle()
     var summary by remember { mutableStateOf<com.music.bitchord.data.stats.ReplaySummary?>(null) }
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var playlistItems by remember { mutableStateOf<List<SmartPlaylistItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var editorOpen by remember { mutableStateOf(false) }
@@ -117,23 +114,12 @@ fun SmartPlaylistsSection(
         loading = false
     }
 
-    LaunchedEffect(summary, rules) {
-        // Refresh only at an actual time-based membership boundary, rather
-        // than polling every minute while nothing can change.
-        while (true) {
-            val before = System.currentTimeMillis()
-            val next = nextSmartPlaylistRefreshAt(summary?.songs.orEmpty(), rules, before) ?: break
-            delay((next - before).coerceAtLeast(1L))
-            nowMs = System.currentTimeMillis()
-        }
-    }
-
-    LaunchedEffect(summary, rules, artistRevision, nowMs) {
+    LaunchedEffect(summary, rules, artistRevision) {
         playlistItems = withContext(Dispatchers.Default) {
             buildSmartPlaylistItems(
                 tracks = summary?.songs.orEmpty(),
                 rules = rules,
-                nowMs = nowMs,
+                nowMs = System.currentTimeMillis(),
             )
         }
     }
@@ -175,7 +161,6 @@ fun SmartPlaylistsSection(
                     ) {
                         FilledTonalButton(
                             onClick = createPlaylist,
-                            enabled = !storageReadOnly,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -189,7 +174,6 @@ fun SmartPlaylistsSection(
                     Box(Modifier.weight(1f)) { sectionHeading() }
                     FilledTonalButton(
                         onClick = createPlaylist,
-                        enabled = !storageReadOnly,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -200,14 +184,6 @@ fun SmartPlaylistsSection(
             }
         }
         Spacer(Modifier.height(10.dp))
-        if (storageReadOnly) {
-            Text(
-                text = stringResource(R.string.smart_playlist_storage_read_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
-        }
         when {
             loading && summary == null -> {
                 Text(
@@ -246,7 +222,6 @@ fun SmartPlaylistsSection(
                                 editingRule = item.rule
                                 editorOpen = true
                             },
-                            editable = !storageReadOnly,
                         )
                     }
                 }
@@ -470,7 +445,7 @@ fun SmartPlaylistsSection(
             },
             confirmButton = {
                 TextButton(
-                    enabled = name.isNotBlank() && !storageReadOnly,
+                    enabled = name.isNotBlank(),
                     onClick = {
                         val yearFromValue = yearFrom.toIntOrNull()
                         val yearToValue = yearTo.toIntOrNull()
@@ -506,7 +481,6 @@ fun SmartPlaylistsSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (current != null) {
                         TextButton(
-                            enabled = !storageReadOnly,
                             onClick = {
                                 SmartPlaylists.delete(current.id)
                                 editorOpen = false
@@ -530,7 +504,6 @@ private fun SmartPlaylistCard(
     title: String,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
-    editable: Boolean,
 ) {
     val artShape = RoundedCornerShape(20.dp)
     Card(
@@ -650,7 +623,6 @@ private fun SmartPlaylistCard(
                     item.rule?.let {
                         TextButton(
                             onClick = onEdit,
-                            enabled = editable,
                             contentPadding = PaddingValues(0.dp),
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(14.dp))

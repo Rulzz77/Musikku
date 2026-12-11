@@ -58,12 +58,8 @@ data class CanvasArtwork(
             (titleArtists.isNotEmpty() && ourArtists.isNotEmpty() &&
                 titleArtists.all { want -> ourArtists.any { it == want } })
 
-        // Catalogue providers attach release-type suffixes (for example,
-        // Apple's "Iqro' - Single") that YouTube Music often omits ("iqro'").
-        // Ignore only those terminal format labels; the album identity still
-        // has to match, so a different release or compilation remains rejected.
         val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
-            album.normalizeAlbumForMatch() == wantAlbum.normalizeAlbumForMatch()
+            album.normalizeForMatch() == wantAlbum.normalizeForMatch()
 
         return titleOk && artistOk && albumOk
     }
@@ -91,12 +87,6 @@ fun splitArtists(raw: String): List<String> =
     raw.split(ARTIST_SEPARATORS)
         .map { it.normalizeForMatch() }
         .filter { it.isNotBlank() }
-
-/** Ignore catalogue-specific release type labels while retaining album identity. */
-fun String.normalizeAlbumForMatch(): String =
-    normalizeForMatch()
-        .replace(Regex("""\s+(?:single|ep)$"""), "")
-        .trim()
 
 private val ARTIST_SEPARATORS = Regex(
     "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",

@@ -179,7 +179,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.LyricsAttribution
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.LyricsBackgroundMode
@@ -335,6 +334,14 @@ private val PortraitClipScrim = Brush.verticalGradient(
     1f to Color.Black.copy(alpha = 0.70f),
 )
 
+/**
+ * A living colour field for fullscreen lyrics. The cover or latest Canvas
+ * frame is reduced to an abstract mesh before it reaches the screen: no
+ * recognisable cover/video frame is ever stretched behind the lyrics.
+ *
+ * Canvas samples only update the palette. A slow drift keeps those colours
+ * moving between samples without a second full-screen blur or live video layer.
+ */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
 /** Let each colour-mesh transition finish before the next Canvas sample arrives. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
@@ -1287,7 +1294,6 @@ fun NowPlayingScreen(
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
     lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
-    lyricsAttribution: LyricsAttribution? = null,
     onSelectLyricsProvider: (LyricsSource) -> Unit,
     onReloadLyrics: () -> Unit = {},
     lyricsUnavailable: Boolean,
@@ -1680,7 +1686,7 @@ fun NowPlayingScreen(
                 showLyricsProviders || showLyricsBackground || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
-    val lyricsShareEnabled = lyricsShareAvailable && lyricsSource != LyricsSource.SPICY_LYRICS
+    val lyricsShareEnabled = lyricsShareAvailable
     val lyricPicker = rememberLyricsPicker(
         song = song,
         lines = lyrics,
@@ -1689,12 +1695,6 @@ fun NowPlayingScreen(
         haptics = haptics,
         onCard = { lyricsShare = it },
     )
-    LaunchedEffect(lyricsSource) {
-        if (lyricsSource == LyricsSource.SPICY_LYRICS) {
-            lyricPicker.cancel()
-            lyricsShare = null
-        }
-    }
     // Nothing here resets [lyricsOpen] on a track change, deliberately. The
     // panel is a place, not a property of the track: someone reading along who
     // skips — or who simply lets the queue run on — means to carry on reading,
@@ -2857,7 +2857,6 @@ fun NowPlayingScreen(
                         LyricsPanel(
                             lines = lyrics.orEmpty(),
                             subLines = lyricsTranslation.subLines,
-                            lyricsAttribution = lyricsAttribution,
                             trackKey = song.videoId,
                             playhead = lyricsPlayhead,
                             looking = !lyricsUnavailable,
@@ -3543,7 +3542,6 @@ fun NowPlayingScreen(
                                 LyricsPanel(
                                     lines = lyrics.orEmpty(),
                                     subLines = lyricsTranslation.subLines,
-                                    lyricsAttribution = lyricsAttribution,
                                     trackKey = song.videoId,
                                     playhead = lyricsPlayhead,
                                     looking = !lyricsUnavailable,
@@ -5165,7 +5163,6 @@ fun NowPlayingScreen(
                                     LyricsPanel(
                                         lines = lyrics.orEmpty(),
                                         subLines = lyricsTranslation.subLines,
-                                        lyricsAttribution = lyricsAttribution,
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,
                                         looking = !lyricsUnavailable,

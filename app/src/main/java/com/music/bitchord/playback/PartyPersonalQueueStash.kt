@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.media3.common.Player
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.preserveCorruptSnapshot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -25,20 +24,14 @@ object PartyPersonalQueueStash {
     )
 
     private lateinit var prefs: SharedPreferences
-    @Volatile private var persistenceBlocked = false
-    @Volatile private var recoveryChecked = false
     private val json = Json { ignoreUnknownKeys = true }
 
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        persistenceBlocked = false
-        recoveryChecked = false
     }
 
     fun initForTesting(testPrefs: SharedPreferences) {
         prefs = testPrefs
-        persistenceBlocked = false
-        recoveryChecked = false
     }
 
     /** Stash directly from a live player without replacing an earlier personal snapshot. */
@@ -87,17 +80,13 @@ object PartyPersonalQueueStash {
      * position zero while Media3 is still preparing the restored timeline).
      */
     fun stashIfAbsent(songs: List<Song>, index: Int, positionMs: Long, wasPlaying: Boolean): Boolean {
-        if (!::prefs.isInitialized || songs.isEmpty()) return false
-        ensureRecoveryChecked()
-        if (hasStash()) return false
+        if (!::prefs.isInitialized || songs.isEmpty() || hasStash()) return false
         stash(songs, index, positionMs, wasPlaying)
         return hasStash()
     }
 
     fun stash(songs: List<Song>, index: Int, positionMs: Long, wasPlaying: Boolean) {
-        if (!::prefs.isInitialized) return
-        ensureRecoveryChecked()
-        if (persistenceBlocked || songs.isEmpty()) return
+        if (!::prefs.isInitialized || songs.isEmpty()) return
         val safeIndex = index.coerceIn(songs.indices)
         val stored = StoredQueue(
             tracks = songs.map { StoredTrack.from(it) },
@@ -118,22 +107,10 @@ object PartyPersonalQueueStash {
 
     fun load(): Snapshot? {
         if (!::prefs.isInitialized) return null
-        recoveryChecked = true
-        val raw = try {
-            prefs.getString(KEY_STASH, null)
-        } catch (_: Exception) {
-            persistenceBlocked = true
-            return null
-        } ?: return null
-        val stored = runCatching { json.decodeFromString<StoredQueue>(raw) }.getOrElse {
-            preserveUnreadableStash(raw)
-            return null
-        }
-        if (stored.tracks.isEmpty()) {
-            preserveUnreadableStash(raw)
-            return null
-        }
-        persistenceBlocked = false
+        val raw = prefs.getString(KEY_STASH, null) ?: return null
+        val stored = runCatching { json.decodeFromString<StoredQueue>(raw) }.getOrNull()
+            ?: return null
+        if (stored.tracks.isEmpty()) return null
         val songs = stored.tracks.map(StoredTrack::toSong)
         return Snapshot(
             songs = songs,
@@ -150,24 +127,12 @@ object PartyPersonalQueueStash {
      */
     fun loadForServiceStart(isInParty: Boolean): Snapshot? {
         val snapshot = load()
-        // A malformed snapshot must remain available in its recovery slot and
-        // must not be mistaken for an already-consumed personal queue.
-        if (!persistenceBlocked && (!isInParty || snapshot == null)) clear()
+        if (!isInParty || snapshot == null) clear()
         return snapshot
-    }
-
-    private fun ensureRecoveryChecked() {
-        if (!recoveryChecked) load()
-    }
-
-    private fun preserveUnreadableStash(raw: String) {
-        persistenceBlocked = !prefs.preserveCorruptSnapshot(KEY_STASH, raw)
     }
 
     fun clear() {
         if (!::prefs.isInitialized) return
-        persistenceBlocked = false
-        recoveryChecked = true
         prefs.edit().remove(KEY_STASH).commit()
     }
 

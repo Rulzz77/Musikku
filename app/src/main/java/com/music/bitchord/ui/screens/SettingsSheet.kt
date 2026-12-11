@@ -1752,19 +1752,13 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.clear_canvas_cache_subtitle),
                     onClick = {
                         backupScope.launch {
-                            val result = CanvasCache.clearWithResult()
+                            CanvasCache.clear()
                             storageRefreshSignal++
-                            val message = if (result.isComplete) {
-                                context.getString(R.string.canvas_cache_cleared)
-                            } else {
-                                context.getString(
-                                    R.string.cache_cleanup_partial,
-                                    result.removedEntries,
-                                    result.totalEntries,
-                                    result.failedEntries,
-                                )
-                            }
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.canvas_cache_cleared),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         }
                     },
                 )
@@ -2179,19 +2173,9 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearSongCache = false
-                    AudioCache.clearWithResult { result ->
+                    AudioCache.clear {
                         storageRefreshSignal++
-                        val message = if (result.isComplete) {
-                            context.getString(R.string.song_cache_cleared)
-                        } else {
-                            context.getString(
-                                R.string.cache_cleanup_partial,
-                                result.removedEntries,
-                                result.totalEntries,
-                                result.failedEntries,
-                            )
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.song_cache_cleared), Toast.LENGTH_SHORT).show()
                     }
                 }) {
                     Text(stringResource(R.string.clear))
@@ -2250,7 +2234,6 @@ fun SettingsScreen(
                         appendLine(context.getString(R.string.backup_preview_remote, preview.remotePlaylistMappings))
                         appendLine(context.getString(R.string.backup_preview_folders, preview.playlistFolders))
                         appendLine(context.getString(R.string.backup_preview_smart_playlists, preview.smartPlaylistRules))
-                        appendLine(context.getString(R.string.backup_preview_spotify_corrections, preview.manualSpotifyMatches))
                         appendLine()
                         append(
                             context.getString(

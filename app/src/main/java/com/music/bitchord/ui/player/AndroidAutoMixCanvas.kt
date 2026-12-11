@@ -3,6 +3,7 @@ package com.music.bitchord.ui.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.playback.AutoMixVisualFeed
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.first
 
 /** The attached Now Playing slots share these two leases. Main only. */
 internal object NowPlayingCanvasDecoders {
+    private const val TAG = "NowPlayingCanvasDecoders"
     private const val MAX_DECODERS = 2
     /** See CanvasArtworkPlayer's DEFERRED_RELEASE_MS: release() blocks main for 40-50ms. */
     private const val DEFERRED_RELEASE_MS = 1_000L
@@ -21,10 +23,22 @@ internal object NowPlayingCanvasDecoders {
     }
 
     fun open(context: Context): Lease? {
-        if (inUse.value >= MAX_DECODERS) return null
-        val player = runCatching { newCanvasDecoder(context) }.getOrNull() ?: return null
+        if (inUse.value >= MAX_DECODERS) {
+            Log.d(TAG, "Decoder pool full (${inUse.value}/$MAX_DECODERS); waiting for a released slot")
+            return null
+        }
+        val player = try {
+            newCanvasDecoder(context)
+        } catch (error: Exception) {
+            Log.e(TAG, "Failed to create a Now Playing Canvas decoder", error)
+            return null
+        }
         inUse.value++
-        return Lease(player) { inUse.value-- }
+        Log.d(TAG, "Decoder lease acquired (${inUse.value}/$MAX_DECODERS)")
+        return Lease(player) {
+            inUse.value--
+            Log.d(TAG, "Decoder lease returned (${inUse.value}/$MAX_DECODERS)")
+        }
     }
 
     class Lease(val player: ExoPlayer, private val returnSlot: () -> Unit) {

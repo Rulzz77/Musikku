@@ -724,9 +724,19 @@ internal class LyricPlayhead(
 }
 
 @Composable
-internal fun rememberLyricPlayhead(position: PlaybackPosition): LyricPlayhead {
-    val offset = PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+internal fun rememberLyricPlayhead(position: PlaybackPosition, videoId: String): LyricPlayhead {
+    val offset = rememberLyricsOffsetMs(videoId)
     return remember(position, offset) { LyricPlayhead(position, offset) }
+}
+
+/** The offset for [videoId]: global device delay plus any correction for this song. */
+@Composable
+internal fun rememberLyricsOffsetMs(videoId: String): State<Int> {
+    val global = PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val songs = PlayerSettings.songLyricsOffsets.collectAsStateWithLifecycle()
+    return remember(videoId, global, songs) {
+        derivedStateOf { global.value + (songs.value[videoId] ?: 0) }
+    }
 }
 
 private fun nanosToMs(nanos: Long): Double = nanos / 1_000_000.0

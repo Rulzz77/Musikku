@@ -295,4 +295,20 @@
     <string name="home_greeting_evening">Selamat sore</string>
     <string name="home_greeting_night">Selamat malam</string>
     <string name="home_greeting_headline">Nikmati musik favoritmu</string>
+
+    <!-- Complete bilingual player diagnostics and audio output statuses. -->
+    <string name="player_lyrics_background_title">Latar belakang lirik</string>
+    <string name="player_lyrics_background_description">Pilih tampilan latar untuk lirik layar penuh.</string>
+    <string name="player_lyrics_background_dynamic_title">Dinamis (Kawarp)</string>
+    <string name="player_lyrics_background_dynamic_description">Gradasi warna animasi yang bergerak perlahan.</string>
+    <string name="player_lyrics_background_artist_image_title">Gambar artis</string>
+    <string name="player_lyrics_background_artist_image_description">Foto artis ditampilkan di belakang lirik.</string>
+    <string name="player_lyrics_background_cover_art_title">Sampul album</string>
+    <string name="player_lyrics_background_cover_art_description">Gunakan sampul album yang sedang diputar.</string>
+    <string name="player_lyrics_background_cover_colors_title">Warna sampul</string>
+    <string name="player_lyrics_background_cover_colors_description">Padukan warna yang diambil dari sampul album.</string>
+    <string name="player_lyrics_background_image_blur">Buramkan gambar</string>
+    <string name="player_lyrics_background_blur_enabled_description">Efek buram hanya berlaku untuk Gambar artis dan Sampul album.</string>
+    <string name="player_lyrics_background_blur_choose_mode_description">Pilih Gambar artis atau Sampul album untuk mengatur efek buram.</string>
+    <string name="close">Tutup</string>
 </resources>

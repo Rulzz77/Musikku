@@ -255,7 +255,7 @@ private fun MusicVideoQualityUi.selected(): Int? =
 private fun VideoQualityBox(onClick: () -> Unit) {
     val quality by PlayerPlatform.host.musicVideoQuality.collectAsStateWithLifecycle()
     if (quality.heights.size < 2) return
-    val label = quality.selected()?.let(::videoQualityLabel) ?: "Auto"
+    val label = quality.selected()?.let(::videoQualityLabel) ?: stringResource(Res.string.video_quality_auto)
     Box(
         modifier = Modifier
             .height(30.dp)

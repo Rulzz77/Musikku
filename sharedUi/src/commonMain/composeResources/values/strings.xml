@@ -295,4 +295,20 @@
     <string name="home_greeting_evening">Good evening</string>
     <string name="home_greeting_night">Good evening</string>
     <string name="home_greeting_headline">Enjoy your favourite music</string>
+
+    <!-- Complete bilingual player diagnostics and audio output statuses. -->
+    <string name="player_lyrics_background_title">Lyrics background</string>
+    <string name="player_lyrics_background_description">Choose how the fullscreen lyrics are backed.</string>
+    <string name="player_lyrics_background_dynamic_title">Dynamic (Kawarp)</string>
+    <string name="player_lyrics_background_dynamic_description">Animated colour mesh that slowly drifts.</string>
+    <string name="player_lyrics_background_artist_image_title">Artist image</string>
+    <string name="player_lyrics_background_artist_image_description">Artist photography behind the lyrics.</string>
+    <string name="player_lyrics_background_cover_art_title">Cover art</string>
+    <string name="player_lyrics_background_cover_art_description">Use the current album cover.</string>
+    <string name="player_lyrics_background_cover_colors_title">Cover colors</string>
+    <string name="player_lyrics_background_cover_colors_description">Blend colors sampled from the cover.</string>
+    <string name="player_lyrics_background_image_blur">Image blur</string>
+    <string name="player_lyrics_background_blur_enabled_description">Blur is applied to Artist Image and Cover Art only.</string>
+    <string name="player_lyrics_background_blur_choose_mode_description">Choose Artist Image or Cover Art to adjust blur.</string>
+    <string name="close">Close</string>
 </resources>

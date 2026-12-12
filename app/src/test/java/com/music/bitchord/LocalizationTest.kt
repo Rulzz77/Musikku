@@ -3,6 +3,7 @@ package com.music.bitchord
 import com.music.bitchord.ui.components.SUPPORTED_LANGUAGES
 import com.music.bitchord.ui.components.languageDisplayNameRes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,6 +95,12 @@ class LocalizationTest {
             "switch_to_grid_view" to "Beralih ke tampilan kisi",
             "listen_together_server_online" to "Daring · %1\$d ms",
             "queue_like_sign_in" to "Masuk untuk menyukai lagu daring",
+            "audio_pipeline_verdict_dsd_pcm" to "Tidak — DSD dikonversi ke PCM",
+            "audio_pipeline_route" to "Rute",
+            "audio_pipeline_usb_capability" to "Kemampuan perangkat USB",
+            "audio_pipeline_fallback" to "Penyesuaian keluaran",
+            "audio_pipeline_verdict_converted_downstream" to "dikonversi pada tahap berikutnya",
+            "audio_pipeline_bluetooth_hearing_aid" to "Alat bantu dengar",
         )
         appExpected.forEach { (key, expected) ->
             assertEquals("Incorrect Indonesian Android string: $key", expected, value(appStrings, key))
@@ -103,9 +110,64 @@ class LocalizationTest {
             "audio_output" to "Keluaran audio",
             "lyrics_offset_description" to "Nilai positif membuat lirik muncul lebih lambat",
             "personal_phone" to "Ponsel milik %1\$s",
+            "player_lyrics_background_title" to "Latar belakang lirik",
+            "player_lyrics_background_description" to "Pilih tampilan latar untuk lirik layar penuh.",
+            "player_lyrics_background_dynamic_title" to "Dinamis (Kawarp)",
+            "player_lyrics_background_artist_image_title" to "Gambar artis",
+            "player_lyrics_background_cover_art_title" to "Sampul album",
+            "player_lyrics_background_cover_colors_title" to "Warna sampul",
+            "player_lyrics_background_image_blur" to "Buramkan gambar",
+            "close" to "Tutup",
         )
         sharedExpected.forEach { (key, expected) ->
             assertEquals("Incorrect Indonesian shared player string: $key", expected, value(sharedStrings, key))
+        }
+    }
+
+    @Test
+    fun previouslyMissedUiSurfacesDoNotHardcodeEnglishLabels() {
+        val workingDirectory = File(".").canonicalFile
+        val projectRoot = if (File(workingDirectory, "sharedUi").isDirectory) {
+            workingDirectory
+        } else {
+            workingDirectory.parentFile ?: workingDirectory
+        }
+        val sourceChecks = mapOf(
+            "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsBackgroundSheet.kt" to listOf(
+                "title = \"Lyrics background\"",
+                "text = \"Choose how the fullscreen lyrics are backed\"",
+                "Animated colour mesh that slowly drifts",
+                "Artist photography behind the lyrics",
+                "text = \"Image blur\"",
+                "contentDescription = \"Selected\"",
+            ),
+            "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt" to
+                listOf("contentDescription = \"Close\""),
+            "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MusicVideoLayout.kt" to
+                listOf("?: \"Auto\""),
+            "app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt" to
+                listOf("contentDescription = \"Close\""),
+            "app/src/main/java/com/music/bitchord/ui/components/AudioPipelineDialog.kt" to listOf(
+                "\"System Managed\"",
+                "\"USB Device Capability\"",
+                "PipelineRow(\"Route\"",
+                "PipelineRow(\"Fallback\"",
+                "\"No — loudness normalization\"",
+                "\"No — equalizer\"",
+                "\"No — spatial audio\"",
+            ),
+        )
+
+        sourceChecks.forEach { (relativePath, forbiddenLiterals) ->
+            val file = File(projectRoot, relativePath)
+            assertTrue("Source file must exist: $relativePath", file.exists())
+            val source = file.readText()
+            forbiddenLiterals.forEach { literal ->
+                assertFalse(
+                    "$relativePath still hardcodes user-visible English text: $literal",
+                    source.contains(literal),
+                )
+            }
         }
     }
 

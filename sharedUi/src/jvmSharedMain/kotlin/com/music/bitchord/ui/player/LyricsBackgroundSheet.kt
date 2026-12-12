@@ -29,8 +29,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.LyricsBackgroundMode
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.player_lyrics_background_title
+import com.music.bitchord.sharedui.resources.player_lyrics_background_description
+import com.music.bitchord.sharedui.resources.player_lyrics_background_dynamic_title
+import com.music.bitchord.sharedui.resources.player_lyrics_background_dynamic_description
+import com.music.bitchord.sharedui.resources.player_lyrics_background_artist_image_title
+import com.music.bitchord.sharedui.resources.player_lyrics_background_artist_image_description
+import com.music.bitchord.sharedui.resources.player_lyrics_background_cover_art_title
+import com.music.bitchord.sharedui.resources.player_lyrics_background_cover_art_description
+import com.music.bitchord.sharedui.resources.player_lyrics_background_cover_colors_title
+import com.music.bitchord.sharedui.resources.player_lyrics_background_cover_colors_description
+import com.music.bitchord.sharedui.resources.player_lyrics_background_image_blur
+import com.music.bitchord.sharedui.resources.player_lyrics_background_blur_enabled_description
+import com.music.bitchord.sharedui.resources.player_lyrics_background_blur_choose_mode_description
+import com.music.bitchord.sharedui.resources.selected
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
 
 /** Background controls that stay beside the fullscreen lyrics reader. */
 @Composable
@@ -45,7 +61,7 @@ internal fun LyricsBackgroundSheet(
 
     PlayerDrawer(
         hazeState = hazeState,
-        title = "Lyrics background",
+        title = stringResource(Res.string.player_lyrics_background_title),
         onDismiss = onDismiss,
         alignment = Alignment.CenterEnd,
         panelMaxWidth = FULLSCREEN_PLAYER_PANEL_MAX_WIDTH,
@@ -58,7 +74,7 @@ internal fun LyricsBackgroundSheet(
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Text(
-                text = "Choose how the fullscreen lyrics are backed",
+                text = stringResource(Res.string.player_lyrics_background_description),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.62f),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -66,15 +82,17 @@ internal fun LyricsBackgroundSheet(
 
             LyricsBackgroundMode.entries.forEach { option ->
                 val selected = option == mode
+                val title = when (option) {
+                    LyricsBackgroundMode.DYNAMIC_KAWARP -> stringResource(Res.string.player_lyrics_background_dynamic_title)
+                    LyricsBackgroundMode.ARTIST_IMAGE -> stringResource(Res.string.player_lyrics_background_artist_image_title)
+                    LyricsBackgroundMode.COVER_ART -> stringResource(Res.string.player_lyrics_background_cover_art_title)
+                    LyricsBackgroundMode.COVER_COLORS -> stringResource(Res.string.player_lyrics_background_cover_colors_title)
+                }
                 val description = when (option) {
-                    LyricsBackgroundMode.DYNAMIC_KAWARP ->
-                        "Animated colour mesh that slowly drifts"
-                    LyricsBackgroundMode.ARTIST_IMAGE ->
-                        "Artist photography behind the lyrics"
-                    LyricsBackgroundMode.COVER_ART ->
-                        "Use the current album cover"
-                    LyricsBackgroundMode.COVER_COLORS ->
-                        "Blend colours sampled from the cover"
+                    LyricsBackgroundMode.DYNAMIC_KAWARP -> stringResource(Res.string.player_lyrics_background_dynamic_description)
+                    LyricsBackgroundMode.ARTIST_IMAGE -> stringResource(Res.string.player_lyrics_background_artist_image_description)
+                    LyricsBackgroundMode.COVER_ART -> stringResource(Res.string.player_lyrics_background_cover_art_description)
+                    LyricsBackgroundMode.COVER_COLORS -> stringResource(Res.string.player_lyrics_background_cover_colors_description)
                 }
                 Row(
                     modifier = Modifier
@@ -90,7 +108,7 @@ internal fun LyricsBackgroundSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = option.label,
+                            text = title,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             ),
@@ -105,7 +123,7 @@ internal fun LyricsBackgroundSheet(
                     if (selected) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "Selected",
+                            contentDescription = stringResource(Res.string.selected),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -119,7 +137,7 @@ internal fun LyricsBackgroundSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Image blur",
+                    text = stringResource(Res.string.player_lyrics_background_image_blur),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White.copy(alpha = if (blurEnabled) 1f else 0.38f),
                     modifier = Modifier.weight(1f),
@@ -138,11 +156,13 @@ internal fun LyricsBackgroundSheet(
                 enabled = blurEnabled,
             )
             Text(
-                text = if (blurEnabled) {
-                    "Blur is applied to Artist Image and Cover Art only."
-                } else {
-                    "Choose Artist Image or Cover Art to adjust blur."
-                },
+                text = stringResource(
+                    if (blurEnabled) {
+                        Res.string.player_lyrics_background_blur_enabled_description
+                    } else {
+                        Res.string.player_lyrics_background_blur_choose_mode_description
+                    },
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.52f),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),

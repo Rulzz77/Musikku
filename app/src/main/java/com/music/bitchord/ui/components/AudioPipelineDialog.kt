@@ -120,11 +120,13 @@ private fun bitExactVerdict(
         R.string.audio_pipeline_verdict_dac_limited,
         bitPerfect.sourceBits,
         rateText(bitPerfect.sourceRateHz),
-        bitPerfect.deviceName,
+        bitPerfect.deviceName?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.audio_pipeline_device_default),
     )
     bitPerfect.active && bitPerfect.exact -> stringResource(
         R.string.audio_pipeline_verdict_bitperfect,
-        bitPerfect.deviceName,
+        bitPerfect.deviceName?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.audio_pipeline_device_default),
     )
     bitPerfect.active -> stringResource(R.string.audio_pipeline_verdict_source_not_lossless)
     loudnessActive -> stringResource(R.string.audio_pipeline_verdict_loudness)
@@ -186,12 +188,12 @@ private fun localizedFallbackReason(reason: FallbackReason): String = stringReso
 )
 
 @Composable
-@Composable
 private fun localizedFallbackDetail(detail: String, currentRoute: AudioRouting.Kind): String {
     val routeName = Regex("^([A-Z_]+) route").find(detail)?.groupValues?.getOrNull(1)
-    val route = routeName?.let { name ->
-        AudioRouting.Kind.entries.firstOrNull { it.name == name }?.let(::localizedAudioRoute)
-    } ?: localizedAudioRoute(currentRoute)
+    val routeKind = routeName?.let { name ->
+        AudioRouting.Kind.entries.firstOrNull { it.name == name }
+    }
+    val route = if (routeKind != null) localizedAudioRoute(routeKind) else localizedAudioRoute(currentRoute)
     val bluetoothName = Regex("""Bluetooth route(?: \((.*?)\))?""")
         .find(detail)?.groupValues?.getOrNull(1)
         ?.takeIf { it.isNotBlank() }
@@ -228,9 +230,10 @@ private fun localizedFallbackDetail(detail: String, currentRoute: AudioRouting.K
             stringResource(R.string.audio_pipeline_fallback_route_highres, route)
         detail.startsWith("Direct playback unavailable for active") -> {
             val activeName = Regex("active ([A-Z_]+) device").find(detail)?.groupValues?.getOrNull(1)
-            val activeRoute = activeName?.let { name ->
-                AudioRouting.Kind.entries.firstOrNull { it.name == name }?.let(::localizedAudioRoute)
-            } ?: route
+            val activeRouteKind = activeName?.let { name ->
+                AudioRouting.Kind.entries.firstOrNull { it.name == name }
+            }
+            val activeRoute = if (activeRouteKind != null) localizedAudioRoute(activeRouteKind) else route
             stringResource(R.string.audio_pipeline_fallback_direct_unavailable, activeRoute)
         }
         else -> detail
@@ -590,7 +593,7 @@ fun AudioPipelineDialog(
                 PipelineRow(stringResource(R.string.pipeline_device_name), deviceName)
                 PipelineRow(stringResource(R.string.audio_pipeline_route), localizedAudioRoute(outputStatus.routeKind))
                 val transportText = if (bitPerfect.active) {
-                    bitPerfect.driver
+                    bitPerfect.driver ?: stringResource(R.string.audio_pipeline_transport_direct)
                 } else {
                     when (outputStatus.transportType) {
                         TransportType.AUDIO_TRACK -> "AudioTrack"
@@ -601,7 +604,10 @@ fun AudioPipelineDialog(
 
                 val directStatusText = when {
                     bitPerfect.active ->
-                        stringResource(R.string.audio_pipeline_direct_active, bitPerfect.driver)
+                        stringResource(
+                            R.string.audio_pipeline_direct_active,
+                            bitPerfect.driver ?: stringResource(R.string.audio_pipeline_transport_direct),
+                        )
                     outputStatus.directPlaybackActual ->
                         stringResource(R.string.audio_pipeline_direct_active_audiotrack)
                     outputStatus.directPlaybackRejected ->
@@ -624,7 +630,7 @@ fun AudioPipelineDialog(
                         stringResource(R.string.audio_pipeline_mixer_direct_unverified)
                     outputStatus.systemMixerRateHz != null -> {
                         val hal = outputStatus.halFormat
-                        val mixerRate = outputStatus.systemMixerRateHz?.let(::rateText)
+                        val mixerRate = outputStatus.systemMixerRateHz?.let(::rateText) ?: "—"
                         if (hal != null) {
                             stringResource(R.string.audio_pipeline_mixer_audioflinger_hal, mixerRate, hal)
                         } else {

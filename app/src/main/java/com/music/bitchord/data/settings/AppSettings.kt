@@ -19,6 +19,12 @@ import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 
 /**
@@ -603,6 +609,12 @@ object AppSettings {
     /** Positive values delay synced lyrics; negative values bring them forward. */
     val lyricsOffsetMs = MutableStateFlow(0)
 
+    /** A song's own offset, added to [lyricsOffsetMs], keyed by its stable track id. */
+    val songLyricsOffsets = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** The provider manually selected for a song; retried on the next play. */
+    val songLyricsProviders = MutableStateFlow<Map<String, LyricsSource>>(emptyMap())
+
     /**
      * Which language the lyrics translate button translates *into*.
      *
@@ -1186,6 +1198,10 @@ object AppSettings {
         ).coerceIn(0, 40)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+        songLyricsOffsets.value = readSongMap(KEY_SONG_LYRICS_OFFSETS, Int.serializer())
+        songLyricsProviders.value = readSongMap(KEY_SONG_LYRICS_PROVIDERS, String.serializer())
+            .mapNotNull { (id, name) -> LyricsSource.entries.firstOrNull { it.name == name }?.let { id to it } }
+            .toMap()
         val storedTranslationLanguage = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
         translationLanguage.value = normalizeTranslationLanguage(storedTranslationLanguage)
         if (translationLanguage.value != storedTranslationLanguage) {
@@ -1775,6 +1791,29 @@ object AppSettings {
         if (lyricsOffsetMs.value == normalized) return
         lyricsOffsetMs.value = normalized
         prefs.edit().putInt(KEY_LYRICS_OFFSET_MS, normalized).apply()
+    }
+
+    fun setSongLyricsOffsetMs(videoId: String, value: Int) {
+        if (videoId.isBlank()) return
+        val normalized = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+        if ((songLyricsOffsets.value[videoId] ?: 0) == normalized) return
+        songLyricsOffsets.value = songLyricsOffsets.value.withSongEntry(videoId, normalized.takeIf { it != 0 })
+        writeSongMap(KEY_SONG_LYRICS_OFFSETS, Int.serializer(), songLyricsOffsets.value)
+    }
+
+    fun setSongLyricsProvider(videoId: String, source: LyricsSource) {
+        if (videoId.isBlank()) return
+        songLyricsProviders.value = songLyricsProviders.value.withSongEntry(videoId, source)
+        writeSongMap(KEY_SONG_LYRICS_PROVIDERS, String.serializer(), songLyricsProviders.value.mapValues { it.value.name })
+    }
+
+    // JSON rather than a delimiter format: local track ids can contain URI separators.
+    private fun <V> readSongMap(key: String, values: KSerializer<V>): Map<String, V> = runCatching {
+        Json.decodeFromString(MapSerializer(String.serializer(), values), prefs.getString(key, null) ?: "{}")
+    }.getOrDefault(emptyMap())
+
+    private fun <V> writeSongMap(key: String, values: KSerializer<V>, map: Map<String, V>) {
+        prefs.edit().putString(key, Json.encodeToString(MapSerializer(String.serializer(), values), map)).apply()
     }
 
     /** Blank restores "follow the app language"; see [translationLanguage]. */
@@ -2636,6 +2675,8 @@ object AppSettings {
     private const val DEFAULT_LYRICS_BACKGROUND_BLUR_PX = 16
     private const val REMOVED_LYRICS_BACKGROUND_TRANSPARENT = "TRANSPARENT"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
+    private const val KEY_SONG_LYRICS_OFFSETS = "song_lyrics_offsets"
+    private const val KEY_SONG_LYRICS_PROVIDERS = "song_lyrics_providers"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
@@ -2708,5 +2749,17 @@ object AppSettings {
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
 }
 
+/** How many songs retain per-song lyric preferences; the least recently changed fall off first. */
+internal const val MAX_SONG_LYRICS_ENTRIES = 500
 
-
+/** Returns a copy with [id] at the newest end, or removes it when [value] is null. */
+internal fun <V : Any> Map<String, V>.withSongEntry(
+    id: String,
+    value: V?,
+    max: Int = MAX_SONG_LYRICS_ENTRIES,
+): Map<String, V> {
+    val next = LinkedHashMap(this)
+    next.remove(id)
+    if (value != null) next[id] = value
+    return next.entries.drop((next.size - max).coerceAtLeast(0)).associate { it.key to it.value }
+}

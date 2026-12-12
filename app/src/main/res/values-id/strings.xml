@@ -1533,15 +1533,15 @@
     <string name="automix_art_transition_subtitle">Memadukan sampul secara halus saat berpindah lagu selama AutoMix.</string>
     <string name="automix_mini_art_transition">Transisi sampul pemutar mini</string>
     <string name="automix_mini_art_transition_subtitle">Menampilkan transisi sampul di pemutar mini selama AutoMix.</string>
-    <string name="auto_backup_title" translatable="false">Cadangan otomatis Google Drive</string>
-    <string name="auto_backup_setup_subtitle" translatable="false">Pilih folder Google Drive untuk menyimpan cadangan baru setiap hari</string>
-    <string name="auto_backup_enabled_subtitle" translatable="false">Cadangan otomatis aktif. Ketuk untuk mengganti folder</string>
-    <string name="auto_backup_disabled_subtitle" translatable="false">Cadangan otomatis nonaktif. Aktifkan untuk memilih folder Drive</string>
-    <string name="auto_backup_now" translatable="false">Cadangkan sekarang</string>
-    <string name="auto_backup_now_subtitle" translatable="false">Buat cadangan baru di folder Google Drive yang dipilih</string>
-    <string name="auto_backup_no_folder" translatable="false">Pilih folder Google Drive terlebih dahulu</string>
-    <string name="auto_backup_failed" translatable="false">Cadangan terakhir gagal. Periksa akses Drive dan koneksi internet</string>
-    <string name="auto_backup_last_success" translatable="false">Cadangan terakhir: %1$s</string>
+    <string name="auto_backup_title">Cadangan otomatis Google Drive</string>
+    <string name="auto_backup_setup_subtitle">Pilih folder Google Drive untuk menyimpan cadangan baru setiap hari</string>
+    <string name="auto_backup_enabled_subtitle">Cadangan otomatis aktif. Ketuk untuk mengganti folder</string>
+    <string name="auto_backup_disabled_subtitle">Cadangan otomatis nonaktif. Aktifkan untuk memilih folder Drive</string>
+    <string name="auto_backup_now">Cadangkan sekarang</string>
+    <string name="auto_backup_now_subtitle">Buat cadangan baru di folder Google Drive yang dipilih</string>
+    <string name="auto_backup_no_folder">Pilih folder Google Drive terlebih dahulu</string>
+    <string name="auto_backup_failed">Cadangan terakhir gagal. Periksa akses Drive dan koneksi internet</string>
+    <string name="auto_backup_last_success">Cadangan terakhir: %1$s</string>
     <string name="listen_together_invalid_qr">Kode QR ini bukan undangan Dengerin Bareng yang valid.</string>
     <string name="player_more_playback_lyrics">Pemutaran &amp; lirik</string>
     <string name="player_more_queue_actions">Aksi antrean</string>
@@ -1571,4 +1571,74 @@
     <string name="smart_playlist_storage_read_only">Aturan Smart Playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
     <string name="cache_cleanup_partial">%1$d dari %2$d item cache berhasil dihapus. %3$d item tidak bisa dihapus, kemungkinan masih sedang digunakan.</string>
     <string name="some_songs_already_in_playlist">Beberapa lagu pilihan sudah ada di playlist ini</string>
+
+    <!-- Bilingual UI copy: playback, lyrics, account channels, and quality details. -->
+    <string name="tester_code_title">Kode penguji</string>
+    <string name="tester_code_message">Untuk penguji MusikKu. Kode ini memungkinkan verifikasi add-on di ponsel dengan bootloader terbuka.</string>
+    <string name="tester_code_message_saved">Kode penguji tersimpan di ponsel ini. Masukkan kode baru untuk menggantinya, atau hapus kode tersebut.</string>
+    <string name="tester_code_placeholder">XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</string>
+    <string name="tester_code_saved">Kode penguji berhasil disimpan</string>
+    <string name="tester_code_removed">Kode penguji dihapus</string>
+    <string name="pipeline_pcm_data_rate">Laju data PCM</string>
+    <string name="spotify_import_language_preference">Preferensi bahasa</string>
+    <string name="spotify_import_language_hint">misalnya Punjabi, Marathi, Korea…</string>
+    <string name="smart_playlist_genre_filter">Genre mengandung (opsional)</string>
+    <string name="smart_playlist_year_from">Tahun rilis mulai</string>
+    <string name="smart_playlist_year_to">Tahun rilis sampai</string>
+    <string name="smart_playlist_min_duration">Durasi minimum (menit)</string>
+    <string name="smart_playlist_max_duration">Durasi maksimum (menit)</string>
+    <string name="smart_playlist_last_played_days">Terakhir diputar dalam (hari)</string>
+    <string name="smart_playlist_match_mode">Gabungkan filter opsional</string>
+    <string name="smart_playlist_match_all">Cocokkan semua (AND)</string>
+    <string name="smart_playlist_match_any">Cocokkan salah satu (OR)</string>
+    <string name="smart_playlist_invalid_filter">Periksa rentang tahun, durasi, dan terakhir diputar.</string>
+    <string name="account_channel_listen_as">Dengarkan sebagai</string>
+    <string name="account_channel_loading">Mencari channel Anda…</string>
+    <string name="account_channel_unavailable">Channel akun ini tidak dapat ditampilkan. Anda tetap bisa memilihnya langsung di YouTube Music.</string>
+    <string name="account_channel_description">Perpustakaan, lagu yang disukai, dan riwayat Anda mengikuti channel yang dipilih di sini.</string>
+    <string name="account_channel_choose_in_youtube_music">Pilih di YouTube Music</string>
+    <string name="account_channel_brand">Channel merek</string>
+    <string name="account_channel_yours">Channel Anda</string>
+    <string name="account_channel_default">utama</string>
+    <string name="spotify_import_retry_missing_tracks">Coba cari ulang lagu yang belum ditemukan</string>
+    <string name="spotify_import_import_matched_tracks">Impor lagu yang sudah ditemukan</string>
+    <string name="lyrics_view_background_section">Latar belakang tampilan lirik</string>
+    <string name="lyrics_background">Latar belakang</string>
+    <string name="lyrics_view">Tampilan lirik</string>
+    <string name="lyrics_image_blur">Blur gambar</string>
+    <string name="lyrics_image_blur_description">Memperhalus latar gambar artis dan sampul album. Hanya berlaku saat salah satu mode tersebut dipilih.</string>
+    <string name="lyrics_background_dynamic">Dinamis (Kawarp)</string>
+    <string name="lyrics_background_artist_image">Gambar artis</string>
+    <string name="lyrics_background_cover_art">Sampul album</string>
+    <string name="lyrics_background_cover_colors">Warna sampul</string>
+    <string name="audio_quality_detail_low">Sekitar 64 kbps · ukuran unduhan paling kecil</string>
+    <string name="audio_quality_detail_medium">Kualitas terbaik yang tersedia · sekitar 171 kbps Opus</string>
+    <string name="audio_quality_detail_high">JioSaavn hingga 320 kbps, YouTube sebagai cadangan</string>
+    <string name="audio_quality_detail_lossless">Add-on dan JioSaavn, bit-perfect jika tersedia</string>
+    <string name="download_quality_detail_standard">Sekitar 128 kbps Opus · lebih hemat ruang di perangkat</string>
+    <string name="download_quality_detail_high">Kualitas audio terbaik yang tersedia, dengan mengutamakan kualitas sumber</string>
+    <string name="download_quality_detail_lossless">Bit-perfect jika sumber mendukungnya; jika tidak, gunakan Opus terbaik yang tersedia</string>
+    <string name="ttml_import_title">Impor &amp; kirim TTML ke komunitas</string>
+    <string name="ttml_import_description">Kirim lirik .ttml bertimestamp; pembaruan komunitas tersedia setelah ditinjau.</string>
+    <string name="ttml_remove_imported">Hapus TTML yang diimpor</string>
+    <string name="ttml_imported_synced">TTML berhasil diimpor. Versi ini sudah tersedia di komunitas MusikKu.</string>
+    <string name="ttml_imported_pending_review">TTML berhasil diimpor. Lirik sedang menunggu peninjauan komunitas dan akan tersedia bagi pengguna lain setelah disetujui.</string>
+    <string name="ttml_saved_local_conflict">TTML disimpan di perangkat. Server komunitas menolak unggahan dengan format lama; coba lagi setelah server diperbarui.</string>
+    <string name="ttml_saved_local_unavailable">TTML disimpan di perangkat ini. Sinkronisasi komunitas sedang tidak tersedia.</string>
+    <string name="ttml_invalid_file">File tersebut bukan lirik TTML yang valid atau ukurannya melebihi 1 MB.</string>
+    <string name="ttml_removed">TTML yang diimpor untuk %1$s telah dihapus.</string>
+    <string name="ttml_remove_failed">Tidak dapat menghapus file TTML yang diimpor.</string>
+    <string name="custom_lyrics_imported">Lirik khusus untuk %1$s berhasil diimpor.</string>
+    <string name="custom_lyrics_invalid_file">File tersebut tidak berisi lirik LRC atau teks yang dapat dibaca, atau ukurannya melebihi 512 KB.</string>
+    <string name="custom_lyrics_import_title">Impor lirik khusus</string>
+    <string name="custom_lyrics_import_description">Gunakan file Enhanced LRC, LRC, atau teks biasa.</string>
+    <string name="custom_lyrics_write">Tulis lirik khusus</string>
+    <string name="custom_lyrics_edit">Ubah lirik khusus</string>
+    <string name="custom_lyrics_remove">Hapus lirik khusus</string>
+    <string name="custom_lyrics_edit_title">Ubah lirik khusus</string>
+    <string name="custom_lyrics_placeholder">Tempel lirik teks biasa, LRC [mm:ss.xx], atau Enhanced LRC.</string>
+    <string name="custom_lyrics_removed">Lirik khusus untuk %1$s berhasil dihapus.</string>
+    <string name="custom_lyrics_remove_failed">Tidak dapat menghapus lirik khusus.</string>
+    <string name="custom_lyrics_saved">Lirik khusus untuk %1$s berhasil disimpan.</string>
+    <string name="custom_lyrics_invalid_text">Lirik kosong, tidak valid, atau ukurannya melebihi 512 KB.</string>
 </resources>

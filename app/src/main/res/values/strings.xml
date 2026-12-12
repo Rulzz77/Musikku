@@ -1453,7 +1453,7 @@
     <!-- Bilingual UI copy: playback, lyrics, account channels, and quality details. -->
     <string name="account_channel_listen_as">Listen as</string>
     <string name="account_channel_loading">Looking up your channels…</string>
-    <string name="account_channel_unavailable">Couldn't list this account's channels. You can still choose one in YouTube Music.</string>
+    <string name="account_channel_unavailable">Unable to list channels for this account. You can still choose one in YouTube Music.</string>
     <string name="account_channel_description">Your library, liked songs, and history come from the channel you choose here.</string>
     <string name="account_channel_choose_in_youtube_music">Choose in YouTube Music</string>
     <string name="account_channel_brand">Brand channel</string>

@@ -50,6 +50,22 @@ class LocaleStringsTest(private val tag: String) {
             return keys
         }
 
+
+        /** Keys explicitly exempt from translation should be product names only. */
+        private fun nonTranslatableKeys(doc: Document): Set<String> {
+            val keys = mutableSetOf<String>()
+            for (tagName in listOf("string", "plurals", "string-array")) {
+                val nodes = doc.getElementsByTagName(tagName)
+                for (i in 0 until nodes.length) {
+                    val element = nodes.item(i) as Element
+                    if (element.getAttribute("translatable") != "false") continue
+                    val name = element.getAttribute("name")
+                    if (name.isNotEmpty()) keys.add(name)
+                }
+            }
+            return keys
+        }
+
         private val baseKeys: Set<String> by lazy {
             translatableKeys(parse(File(resDir, "values/strings.xml")))
         }
@@ -70,6 +86,33 @@ class LocaleStringsTest(private val tag: String) {
     @Test
     fun onlyEnglishAndIndonesianAreOffered() {
         assertEquals(listOf("en", "id"), SUPPORTED_LANGUAGES.map { it.tag })
+    }
+
+
+    @Test
+    fun onlyBrandNamesAreExemptFromTranslation() {
+        val base = parse(File(resDir, "values/strings.xml"))
+        assertEquals(setOf("search_source_youtube"), nonTranslatableKeys(base))
+    }
+
+
+    @Test
+    fun sharedUiStrings_haveMatchingEnglishAndIndonesianKeys() {
+        val projectRoot = resDir.parentFile.parentFile.parentFile.parentFile
+        val sharedResources = File(projectRoot, "sharedUi/src/commonMain/composeResources")
+        val englishFile = File(sharedResources, "values/strings.xml")
+        val indonesianFile = File(sharedResources, "values-id/strings.xml")
+
+        assertTrue("Shared English Compose strings must exist", englishFile.exists())
+        assertTrue("Shared Indonesian Compose strings must exist", indonesianFile.exists())
+
+        val englishKeys = translatableKeys(parse(englishFile))
+        val indonesianKeys = translatableKeys(parse(indonesianFile))
+        val missing = englishKeys - indonesianKeys
+        val extra = indonesianKeys - englishKeys
+
+        assertTrue("Indonesian Compose resources are missing: $missing", missing.isEmpty())
+        assertTrue("Indonesian Compose resources contain unexpected keys: $extra", extra.isEmpty())
     }
 
     @Test

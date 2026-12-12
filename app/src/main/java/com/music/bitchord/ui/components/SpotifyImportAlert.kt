@@ -564,14 +564,14 @@ fun SpotifyImportAlert(
             )
         } else if (unmatched != null) {
             AlertAction(
-                label = "Retry missing tracks",
+                label = stringResource(R.string.spotify_import_retry_missing_tracks),
                 emphasised = false,
                 onClick = ::retryMissing,
                 enabled = !working && unmatched.orEmpty().isNotEmpty(),
             )
             AlertRule()
             AlertAction(
-                label = "Import matched tracks",
+                label = stringResource(R.string.spotify_import_import_matched_tracks),
                 emphasised = true,
                 onClick = ::finishImport,
                 enabled = !working && resolvedSongs.isNotEmpty(),

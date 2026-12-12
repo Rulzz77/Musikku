@@ -1474,7 +1474,7 @@ fun SettingsScreen(
                     )
                 }
                 row(
-                    "Lyrics View Background",
+                    stringResource(R.string.lyrics_view_background_section),
                     "lyrics", "background", "artist image", "cover art", "cover colors",
                     "kawarp", "transparent",
                 ) {
@@ -1484,9 +1484,9 @@ fun SettingsScreen(
                         Box {
                             SettingsRow(
                                 icon = SfIcons.Gradient,
-                                title = "Background",
-                                subtitle = "Lyrics View",
-                                value = lyricsBackgroundMode.label,
+                                title = stringResource(R.string.lyrics_background),
+                                subtitle = stringResource(R.string.lyrics_view),
+                                value = lyricsBackgroundMode.localizedLabel(),
                                 onClick = { lyricsBackgroundMenuOpen = true },
                             )
                             DropdownMenu(
@@ -1495,7 +1495,7 @@ fun SettingsScreen(
                             ) {
                                 LyricsBackgroundMode.entries.forEach { mode ->
                                     DropdownMenuItem(
-                                        text = { Text(mode.label) },
+                                        text = { Text(mode.localizedLabel()) },
                                         trailingIcon = {
                                             if (mode == lyricsBackgroundMode) {
                                                 Icon(Icons.Rounded.Check, contentDescription = null)
@@ -1511,13 +1511,13 @@ fun SettingsScreen(
                         }
                         SliderRow(
                             icon = SfIcons.BlurOn,
-                            title = "Image Blur",
+                            title = stringResource(R.string.lyrics_image_blur),
                             value = "$lyricsBackgroundBlurPx px",
                             sliderValue = lyricsBackgroundBlurPx.toFloat(),
                             onSliderValue = { AppSettings.setLyricsBackgroundBlurPx(it.roundToInt()) },
                             valueRange = 0f..40f,
                             steps = 39,
-                            subtitle = "Softens the Artist Image and Cover Art backgrounds. Only applies to Artist Image and Cover Art.",
+                            subtitle = stringResource(R.string.lyrics_image_blur_description),
                             enabled = blurApplies,
                         )
                     }
@@ -2479,6 +2479,36 @@ private fun AudioQuality.localizedLabel(): String = stringResource(
     },
 )
 
+
+@Composable
+private fun LyricsBackgroundMode.localizedLabel(): String = stringResource(
+    when (this) {
+        LyricsBackgroundMode.DYNAMIC_KAWARP -> R.string.lyrics_background_dynamic
+        LyricsBackgroundMode.ARTIST_IMAGE -> R.string.lyrics_background_artist_image
+        LyricsBackgroundMode.COVER_ART -> R.string.lyrics_background_cover_art
+        LyricsBackgroundMode.COVER_COLORS -> R.string.lyrics_background_cover_colors
+    },
+)
+
+@Composable
+private fun AudioQuality.localizedDetail(): String = stringResource(
+    when (this) {
+        AudioQuality.LOW -> R.string.audio_quality_detail_low
+        AudioQuality.MEDIUM -> R.string.audio_quality_detail_medium
+        AudioQuality.HIGH -> R.string.audio_quality_detail_high
+        AudioQuality.LOSSLESS -> R.string.audio_quality_detail_lossless
+    },
+)
+
+@Composable
+private fun DownloadQuality.localizedDetail(): String = stringResource(
+    when (this) {
+        DownloadQuality.STANDARD -> R.string.download_quality_detail_standard
+        DownloadQuality.HIGH -> R.string.download_quality_detail_high
+        DownloadQuality.LOSSLESS -> R.string.download_quality_detail_lossless
+    },
+)
+
 @Composable
 private fun DownloadQuality.localizedLabel(): String = stringResource(
     when (this) {
@@ -3306,7 +3336,7 @@ fun SettingsChoicePage(
                     options = AudioQuality.entries.reversed(),
                     selected = if (wifi) wifiQuality else cellularQuality,
                     label = { it.localizedLabel() },
-                    detail = { stringResource(R.string.quality_hourly, it.detail, it.hourly) },
+                    detail = { stringResource(R.string.quality_hourly, it.localizedDetail(), it.hourly) },
                     footer = stringResource(
                         R.string.audio_quality_connection,
                         stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
@@ -3329,7 +3359,7 @@ fun SettingsChoicePage(
                     options = DownloadQuality.entries.reversed(),
                     selected = selected,
                     label = { it.localizedLabel() },
-                    detail = { stringResource(R.string.quality_per_track, it.detail, it.perTrack) },
+                    detail = { stringResource(R.string.quality_per_track, it.localizedDetail(), it.perTrack) },
                     footer = stringResource(R.string.download_quality_dialog_subtitle),
                 ) { quality ->
                     AppSettings.setDownloadQuality(quality)

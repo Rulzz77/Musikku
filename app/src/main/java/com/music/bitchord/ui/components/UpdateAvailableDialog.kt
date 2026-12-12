@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ fun UpdateAvailableDialog(
     version: String,
     notes: String?,
     downloadAvailable: Boolean,
+    mandatory: Boolean = false,
     hazeState: HazeState,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
@@ -94,6 +96,7 @@ fun UpdateAvailableDialog(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val state by AppUpdateChecker.download.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(ALERT_CORNER)
+    BackHandler(enabled = mandatory) { /* Mandatory updates cannot be dismissed. */ }
 
     Box(
         modifier = modifier
@@ -106,7 +109,7 @@ fun UpdateAvailableDialog(
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss,
+                onClick = { if (!mandatory) onDismiss() },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -245,13 +248,17 @@ fun UpdateAvailableDialog(
                 }
                 is AppUpdateChecker.DownloadState.Ready -> {
                     AlertAction(label = stringResource(R.string.install_now), emphasised = true, onClick = onInstall)
-                    AlertRule()
-                    AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
+                    if (!mandatory) {
+                        AlertRule()
+                        AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
+                    }
                 }
                 is AppUpdateChecker.DownloadState.Failed -> {
                     AlertAction(label = stringResource(R.string.try_again), emphasised = true, onClick = onDownload)
-                    AlertRule()
-                    AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
+                    if (!mandatory) {
+                        AlertRule()
+                        AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
+                    }
                 }
                 else -> {
                     if (downloadAvailable) {
@@ -265,8 +272,10 @@ fun UpdateAvailableDialog(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    AlertRule()
-                    AlertAction(label = stringResource(R.string.remind_me_later), emphasised = false, onClick = onDismiss)
+                    if (!mandatory) {
+                        AlertRule()
+                        AlertAction(label = stringResource(R.string.remind_me_later), emphasised = false, onClick = onDismiss)
+                    }
                 }
             }
         }

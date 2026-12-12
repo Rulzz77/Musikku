@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
@@ -166,9 +167,18 @@ data class RemoteFeatureFlags(
     val playlistSearch: Boolean = true,
 )
 
+enum class RemoteUpdateMode { OPTIONAL, MANDATORY }
+
+data class RemoteUpdatePolicy(
+    val mode: RemoteUpdateMode = RemoteUpdateMode.OPTIONAL,
+    val minimumSupportedVersion: String = "0.0.0",
+    val message: String = "",
+)
+
 data class RemoteConfigSnapshot(
     val revision: Int = 0,
     val features: RemoteFeatureFlags = RemoteFeatureFlags(),
+    val update: RemoteUpdatePolicy = RemoteUpdatePolicy(),
     val loadedFromServer: Boolean = false,
     val fetchedAtMs: Long = 0L,
 )
@@ -185,9 +195,20 @@ internal fun parseRemoteConfig(raw: String): RemoteConfigSnapshot? {
         val revision = root["revision"]?.jsonPrimitive?.intOrNull ?: return null
         if (revision < 1) return null
         val features = root["features"] as? JsonObject ?: return null
+        val update = root["update"] as? JsonObject
 
         fun flag(name: String, default: Boolean): Boolean =
             features[name]?.jsonPrimitive?.booleanOrNull ?: default
+
+        val mode = when (update?.get("mode")?.jsonPrimitive?.contentOrNull?.lowercase()) {
+            "mandatory" -> RemoteUpdateMode.MANDATORY
+            else -> RemoteUpdateMode.OPTIONAL
+        }
+        val minimumVersion = update?.get("minimumSupportedVersion")
+            ?.jsonPrimitive?.contentOrNull
+            ?.takeIf(::isCompactAppVersion)
+            ?: "0.0.0"
+        val message = update?.get("message")?.jsonPrimitive?.contentOrNull.orEmpty().take(240)
 
         RemoteConfigSnapshot(
             revision = revision,
@@ -195,8 +216,28 @@ internal fun parseRemoteConfig(raw: String): RemoteConfigSnapshot? {
                 globalSearch = flag("globalSearch", true),
                 playlistSearch = flag("playlistSearch", true),
             ),
+            update = RemoteUpdatePolicy(
+                mode = mode,
+                minimumSupportedVersion = minimumVersion,
+                message = message,
+            ),
         )
     } catch (_: Exception) {
         null
     }
+}
+
+
+/** Accept only the public three-part version format: X.Y.Z, each part 0..9. */
+internal fun isCompactAppVersion(value: String): Boolean =
+    Regex("^[0-9]\\.[0-9]\\.[0-9]$").matches(value)
+
+/** True when the installed version is below the configured minimum. */
+internal fun isBelowMinimumVersion(current: String, minimum: String): Boolean {
+    if (!isCompactAppVersion(current) || !isCompactAppVersion(minimum)) return false
+    val currentParts = current.split('.').map(String::toInt)
+    val minimumParts = minimum.split('.').map(String::toInt)
+    return currentParts.zip(minimumParts).firstNotNullOfOrNull { (a, b) ->
+        (a.compareTo(b)).takeIf { it != 0 }
+    }?.let { it < 0 } ?: false
 }

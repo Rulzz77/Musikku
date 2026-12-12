@@ -64,8 +64,8 @@ jobs:
             exit 1
           fi
 
-          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-            echo "::error::Invalid version format: $VERSION"
+          if ! [[ "$VERSION" =~ ^[0-9]\.[0-9]\.[0-9]$ ]]; then
+            echo "::error::Invalid version format: $VERSION. Expected X.Y.Z with each digit from 0 to 9."
             exit 1
           fi
 

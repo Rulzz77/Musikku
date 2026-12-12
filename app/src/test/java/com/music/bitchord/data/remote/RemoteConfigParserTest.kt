@@ -48,6 +48,54 @@ class RemoteConfigParserTest {
     }
 
     @Test
+    fun mandatoryUpdatePolicyIsParsedAndComparedNumerically() {
+        val parsed = parseRemoteConfig(
+            """
+            {
+              "schemaVersion": 1,
+              "revision": 5,
+              "features": {},
+              "update": {
+                "mode": "mandatory",
+                "minimumSupportedVersion": "1.1.0",
+                "message": "Update wajib"
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertNotNull(parsed)
+        assertEquals(RemoteUpdateMode.MANDATORY, parsed?.update?.mode)
+        assertEquals("1.1.0", parsed?.update?.minimumSupportedVersion)
+        assertEquals("Update wajib", parsed?.update?.message)
+        assertTrue(isBelowMinimumVersion("1.0.9", "1.1.0"))
+        assertFalse(isBelowMinimumVersion("1.1.0", "1.1.0"))
+        assertFalse(isBelowMinimumVersion("1.2.0", "1.1.0"))
+    }
+
+    @Test
+    fun invalidMinimumVersionFallsBackToNonBlockingDefault() {
+        val parsed = parseRemoteConfig(
+            """
+            {
+              "schemaVersion": 1,
+              "revision": 6,
+              "features": {},
+              "update": {
+                "mode": "mandatory",
+                "minimumSupportedVersion": "1.10.0"
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertNotNull(parsed)
+        assertEquals("0.0.0", parsed?.update?.minimumSupportedVersion)
+        assertFalse(isBelowMinimumVersion("1.0.0", "1.10.0"))
+        assertFalse(isCompactAppVersion("1.10.0"))
+    }
+
+    @Test
     fun unknownSchemaVersionIsRejected() {
         val parsed = parseRemoteConfig(
             """

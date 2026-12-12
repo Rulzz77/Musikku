@@ -1,8 +1,13 @@
 {
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
   "features": {
     "globalSearch": true,
     "playlistSearch": true
+  },
+  "update": {
+    "mode": "optional",
+    "minimumSupportedVersion": "0.0.0",
+    "message": ""
   }
 }

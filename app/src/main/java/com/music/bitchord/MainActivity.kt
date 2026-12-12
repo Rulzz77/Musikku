@@ -74,6 +74,8 @@ import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
 import com.music.bitchord.data.listentogether.ServerConnectionState
 import com.music.bitchord.data.remote.RemoteConfig
+import com.music.bitchord.data.remote.RemoteUpdateMode
+import com.music.bitchord.data.remote.isBelowMinimumVersion
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -933,21 +935,28 @@ private fun BitChordApp(
     var updateDialogShown by rememberSaveable { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     val updateAvailable by viewModel.updateAvailable.collectAsStateWithLifecycle()
+    val remoteConfig by RemoteConfig.snapshot.collectAsStateWithLifecycle()
 
     /**
-     * The single gate both surfaces read, so the icon can't announce the update
-     * a beat before the popup does — they're one piece of news, and staggering
-     * them made the top bar look like it had caught something the app hadn't.
+     * The single gate both surfaces read. Mandatory mode is fail-open when
+     * GitHub cannot provide a verified release APK: the app must not strand a
+     * user offline without a way to recover.
      */
     val updateNotice = updateAvailable
+    val mandatoryUpdate = updateNotice?.apkUrl != null &&
+        updateNotice.apkSha256 != null &&
+        remoteConfig.update.mode == RemoteUpdateMode.MANDATORY &&
+        isBelowMinimumVersion(
+            BuildConfig.VERSION_NAME.substringBefore('-'),
+            remoteConfig.update.minimumSupportedVersion,
+        )
 
-    LaunchedEffect(updateNotice) {
-        if (updateNotice != null && !updateDialogShown) {
+    LaunchedEffect(updateNotice, mandatoryUpdate) {
+        if (updateNotice != null && (!updateDialogShown || mandatoryUpdate)) {
             updateDialogShown = true
             showUpdateDialog = true
         }
     }
-    val remoteConfig by RemoteConfig.snapshot.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
@@ -5985,17 +5994,19 @@ private fun BitChordApp(
         }
 
         // ---- Update available (once per launch; held until the welcome and Diwali greeting are done) ----
-        if (showUpdateDialog && onboardingComplete && !showDiwali) {
+        BackHandler(enabled = mandatoryUpdate) { /* Keep the entire app locked until installation. */ }
+        if (mandatoryUpdate || (showUpdateDialog && onboardingComplete && !showDiwali)) {
             updateNotice?.let { update ->
                 UpdateAvailableDialog(
                     version = update.version,
-                    notes = update.notes,
+                    notes = update.notes ?: remoteConfig.update.message.takeIf { it.isNotBlank() },
                     downloadAvailable = update.apkUrl != null,
+                    mandatory = mandatoryUpdate,
                     hazeState = hazeState,
                     // A download in progress keeps running behind the closed
                     // sheet — only the sheet itself goes away. The top bar's
                     // update icon reopens it onto whatever state it reached.
-                    onDismiss = { showUpdateDialog = false },
+                    onDismiss = { if (!mandatoryUpdate) showUpdateDialog = false },
                     onDownload = {
                         if (update.apkUrl != null) {
                             scope.launch { AppUpdateChecker.downloadApk(context) }

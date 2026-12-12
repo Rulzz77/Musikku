@@ -42,9 +42,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.R
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -322,16 +324,16 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                         when (CommunityTtmlLyricsApi.uploadIfNeeded(context, trackId, trackTitle, importedTtml!!)) {
                             CommunityTtmlLyricsApi.UploadResult.SYNCED,
                             CommunityTtmlLyricsApi.UploadResult.ALREADY_PRESENT ->
-                                showMessage("TTML imported. This version is already available in the MusikKu community.")
+                                showMessage(context.getString(R.string.ttml_imported_synced))
                             CommunityTtmlLyricsApi.UploadResult.PENDING_REVIEW ->
-                                showMessage("TTML imported. Community review is pending; other users will receive it after approval.")
+                                showMessage(context.getString(R.string.ttml_imported_pending_review))
                             CommunityTtmlLyricsApi.UploadResult.CONFLICT ->
-                                showMessage("TTML saved locally. The community server rejected the old-format upload; retry after the server update.")
+                                showMessage(context.getString(R.string.ttml_saved_local_conflict))
                             CommunityTtmlLyricsApi.UploadResult.UNAVAILABLE ->
-                                showMessage("TTML saved on this device. Community sync is currently unavailable.")
+                                showMessage(context.getString(R.string.ttml_saved_local_unavailable))
                         }
                     } else {
-                        showMessage("That file is not valid TTML lyrics or exceeds 1 MB.")
+                        showMessage(context.getString(R.string.ttml_invalid_file))
                     }
                 }
             }
@@ -373,12 +375,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Import & submit community TTML",
+                        text = stringResource(R.string.ttml_import_title),
                         color = Color.White,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
-                        text = "Submit timed .ttml lyrics; community updates appear after review",
+                        text = stringResource(R.string.ttml_import_description),
                         color = Color.White.copy(alpha = 0.58f),
                         style = MaterialTheme.typography.labelMedium,
                     )
@@ -398,10 +400,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                                 }
                                 if (removed) {
                                     hasImported = false
-                                    showMessage("Imported TTML removed for $trackTitle")
+                                    showMessage(context.getString(R.string.ttml_removed, trackTitle))
                                     onImported()
                                 } else {
-                                    showMessage("Could not remove the imported TTML file.")
+                                    showMessage(context.getString(R.string.ttml_remove_failed))
                                 }
                             }
                         }
@@ -409,7 +411,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Remove imported TTML",
+                        text = stringResource(R.string.ttml_remove_imported),
                         color = Color(0xFFFFB4AB),
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -450,9 +452,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                         raw = imported
                         draft = imported
                         onImported()
-                        showMessage("Custom lyrics imported for $trackTitle.")
+                        showMessage(context.getString(R.string.custom_lyrics_imported, trackTitle))
                     } else {
-                        showMessage("That file does not contain readable LRC or text lyrics, or exceeds 512 KB.")
+                        showMessage(context.getString(R.string.custom_lyrics_invalid_file))
                     }
                 }
             }
@@ -492,12 +494,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Import custom lyrics",
+                        text = stringResource(R.string.custom_lyrics_import_title),
                         color = Color.White,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
-                        text = "Use Enhanced LRC, LRC, or a plain text file",
+                        text = stringResource(R.string.custom_lyrics_import_description),
                         color = Color.White.copy(alpha = 0.58f),
                         style = MaterialTheme.typography.labelMedium,
                     )
@@ -517,7 +519,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (raw.isBlank()) "Write custom lyrics" else "Edit custom lyrics",
+                    text = stringResource(if (raw.isBlank()) R.string.custom_lyrics_write else R.string.custom_lyrics_edit),
                     color = Color.White.copy(alpha = 0.88f),
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -538,9 +540,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                                     raw = ""
                                     draft = ""
                                     onImported()
-                                    showMessage("Custom lyrics removed for $trackTitle.")
+                                    showMessage(context.getString(R.string.custom_lyrics_removed, trackTitle))
                                 } else {
-                                    showMessage("Could not remove custom lyrics.")
+                                    showMessage(context.getString(R.string.custom_lyrics_remove_failed))
                                 }
                             }
                         }
@@ -548,7 +550,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Remove custom lyrics",
+                        text = stringResource(R.string.custom_lyrics_remove),
                         color = Color(0xFFFFB4AB),
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -559,7 +561,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         if (editing) {
             AlertDialog(
                 onDismissRequest = { editing = false },
-                title = { Text("Edit custom lyrics") },
+                title = { Text(stringResource(R.string.custom_lyrics_edit_title)) },
                 text = {
                     OutlinedTextField(
                         value = draft,
@@ -569,7 +571,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                             .heightIn(min = 180.dp, max = 360.dp),
                         minLines = 8,
                         maxLines = 14,
-                        placeholder = { Text("Paste plain lyrics, [mm:ss.xx] LRC, or Enhanced LRC") },
+                        placeholder = { Text(stringResource(R.string.custom_lyrics_placeholder)) },
                     )
                 },
                 confirmButton = {
@@ -586,16 +588,16 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
                                     raw = draft
                                     editing = false
                                     onImported()
-                                    showMessage("Custom lyrics saved for $trackTitle.")
+                                    showMessage(context.getString(R.string.custom_lyrics_saved, trackTitle))
                                 } else {
-                                    showMessage("Lyrics are empty, invalid, or exceed 512 KB.")
+                                    showMessage(context.getString(R.string.custom_lyrics_invalid_text))
                                 }
                             }
                         },
-                    ) { Text("Save") }
+                    ) { Text(stringResource(R.string.save)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editing = false }) { Text("Cancel") }
+                    TextButton(onClick = { editing = false }) { Text(stringResource(R.string.cancel)) }
                 },
             )
         }

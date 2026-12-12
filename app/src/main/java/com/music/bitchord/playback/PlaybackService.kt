@@ -661,6 +661,9 @@ class PlaybackService : MediaLibraryService() {
     /** When the current track was chosen, for the time-to-first-audio log. */
     private var trackSelectedAt: Long? = null
 
+    /** Cancels the stalled-buffer monitor when playback resumes, pauses, or changes tracks. */
+    private var bufferingWatchdogJob: Job? = null
+
     /**
      * The last track that actually made a sound, which is how [recoverFrom]
      * tells "this never started" from "this died in the middle".
@@ -1031,6 +1034,12 @@ class PlaybackService : MediaLibraryService() {
             // already sends a listener's play to the receiver. The phone goes
             // quiet again and the receiver is asked instead.
             if (playWhenReady) player?.let(speakers::onLocalStartedPlaying)
+            if (playWhenReady && active?.playbackState == Player.STATE_BUFFERING) {
+                active?.let(::startBufferingWatchdog)
+            } else if (!playWhenReady) {
+                bufferingWatchdogJob?.cancel()
+                bufferingWatchdogJob = null
+            }
             publishWidgetState(playing = playWhenReady)
             // The only place the *reason* can be read. A party has to tell a
             // pause the listener asked for from one another app imposed, and
@@ -1142,6 +1151,12 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            if (state == Player.STATE_BUFFERING && exoPlayer.playWhenReady) {
+                startBufferingWatchdog(exoPlayer)
+            } else {
+                bufferingWatchdogJob?.cancel()
+                bufferingWatchdogJob = null
+            }
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
                 // The queue ran dry, so no transition will ever close the last
@@ -4550,6 +4565,52 @@ class PlaybackService : MediaLibraryService() {
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
             AudioCache.isOffline()
 
+    /**
+     * Recovers a player that remains in BUFFERING after the listener asked it
+     * to play. Some network/cache stalls do not surface as a Media3 load error,
+     * so onPlayerError() never runs and the normal bounded recovery path is
+     * never entered. This watchdog deliberately ignores paused players and
+     * stops as soon as the player becomes ready, changes track, or is replaced.
+     */
+    private fun startBufferingWatchdog(target: ExoPlayer) {
+        val mediaId = target.currentMediaItem?.mediaId ?: return
+        if (bufferingWatchdogJob?.isActive == true) return
+        bufferingWatchdogJob = scope.launch(TrackLog.about(mediaId)) {
+            val startedAt = SystemClock.elapsedRealtime()
+            while (isActive) {
+                delay(BUFFERING_WATCHDOG_POLL_MS)
+                val live = this@PlaybackService.player ?: return@launch
+                if (live !== target ||
+                    live.currentMediaItem?.mediaId != mediaId ||
+                    !live.playWhenReady ||
+                    live.playbackState != Player.STATE_BUFFERING
+                ) {
+                    return@launch
+                }
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                if (elapsed >= BUFFERING_WATCHDOG_TIMEOUT_MS) {
+                    TrackLog.w(
+                        "MusikKu",
+                        "playback stuck buffering for " + elapsed + "ms; invoking bounded recovery " +
+                            "(position=" + live.currentPosition + "ms buffered=" + live.bufferedPosition + "ms loading=" + live.isLoading + ")",
+                        about = mediaId,
+                    )
+                    // Use the same bounded recovery as real stream errors so
+                    // cache invalidation, re-resolution, and queue safeguards
+                    // remain consistent.
+                    recoverFrom(
+                        PlaybackException(
+                            "Playback remained buffering for " + elapsed + "ms",
+                            null,
+                            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                        ),
+                        live,
+                    )
+                    return@launch
+                }
+            }
+        }
+    }
     /**
      * Puts a track that died mid-read back on its feet.
      *
@@ -10500,6 +10561,12 @@ class PlaybackService : MediaLibraryService() {
          * before the same track is asked for again.
          */
         const val RECOVERY_DELAY_MS = 350L
+
+        /** Ignore ordinary slow starts; recover only after a sustained, unpaused stall. */
+        const val BUFFERING_WATCHDOG_TIMEOUT_MS = 45_000L
+
+        /** Poll often enough to stop promptly when playback becomes ready or paused. */
+        const val BUFFERING_WATCHDOG_POLL_MS = 5_000L
 
         /** Avoid hammering the radio endpoint while an empty AutoPlay queue heals. */
         const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L

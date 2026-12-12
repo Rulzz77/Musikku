@@ -261,12 +261,12 @@
     <string name="app_language">App language</string>
     <string name="app_language_description">Choose English or Indonesian for MusikKu.</string>
     <!-- Hidden tester-code field: tap the App language title 10 times. Not translated: testers only. -->
-    <string name="tester_code_title" translatable="false">Tester code</string>
-    <string name="tester_code_message" translatable="false">For MusikKu testers. Lets addon verification work on this phone with an unlocked bootloader.</string>
-    <string name="tester_code_message_saved" translatable="false">A tester code is saved on this phone. Enter a new one to replace it, or remove it.</string>
-    <string name="tester_code_placeholder" translatable="false">XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</string>
-    <string name="tester_code_saved" translatable="false">Tester code saved</string>
-    <string name="tester_code_removed" translatable="false">Tester code removed</string>
+    <string name="tester_code_title">Tester code</string>
+    <string name="tester_code_message">For MusikKu testers. Lets addon verification work on this phone with an unlocked bootloader.</string>
+    <string name="tester_code_message_saved">A tester code is saved on this phone. Enter a new one to replace it, or remove it.</string>
+    <string name="tester_code_placeholder">XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</string>
+    <string name="tester_code_saved">Tester code saved</string>
+    <string name="tester_code_removed">Tester code removed</string>
     <string name="english">English</string>
     <string name="spanish">Spanish</string>
     <string name="french">French</string>
@@ -562,7 +562,7 @@
     <string name="pipeline_bit_depth">Bit Depth</string>
     <string name="pipeline_sample_rate">Sample Rate</string>
     <string name="pipeline_bitrate">Bitrate</string>
-    <string name="pipeline_pcm_data_rate" translatable="false">PCM Data Rate</string>
+    <string name="pipeline_pcm_data_rate">PCM Data Rate</string>
     <string name="pipeline_channels">Channels</string>
     <string name="pipeline_decoder_name">Decoder Name</string>
     <string name="pipeline_io_rate">I/O Rate</string>
@@ -1318,8 +1318,8 @@
     <string name="offline_liked_empty">Songs you like on this device show up here</string>
     <string name="saved_on_this_device">Saved on this device</string>
     <string name="spotify_import_empty_playlist">No songs in this playlist</string>
-    <string name="spotify_import_language_preference" translatable="false">Language preference</string>
-    <string name="spotify_import_language_hint" translatable="false">e.g. Punjabi, Marathi, Korean…</string>
+    <string name="spotify_import_language_preference">Language preference</string>
+    <string name="spotify_import_language_hint">e.g. Punjabi, Marathi, Korean…</string>
     <string name="spotify_library_subtitle">Your Spotify playlists</string>
     <string name="onboarding_title">Millions of songs, stream on MusikKu</string>
     <string name="onboarding_name_prompt">What should we call you?</string>
@@ -1389,16 +1389,16 @@
     <string name="smart_playlist_loading">Loading your listening history…</string>
     <string name="smart_playlist_name">Playlist name</string>
     <string name="smart_playlist_artist_filter">Artist contains (optional)</string>
-    <string name="smart_playlist_genre_filter" translatable="false">Genre contains (optional)</string>
-    <string name="smart_playlist_year_from" translatable="false">Release year from</string>
-    <string name="smart_playlist_year_to" translatable="false">Release year to</string>
-    <string name="smart_playlist_min_duration" translatable="false">Minimum duration (minutes)</string>
-    <string name="smart_playlist_max_duration" translatable="false">Maximum duration (minutes)</string>
-    <string name="smart_playlist_last_played_days" translatable="false">Last played within (days)</string>
-    <string name="smart_playlist_match_mode" translatable="false">Combine optional filters</string>
-    <string name="smart_playlist_match_all" translatable="false">Match all (AND)</string>
-    <string name="smart_playlist_match_any" translatable="false">Match any (OR)</string>
-    <string name="smart_playlist_invalid_filter" translatable="false">Check the year, duration, and last-played ranges.</string>
+    <string name="smart_playlist_genre_filter">Genre contains (optional)</string>
+    <string name="smart_playlist_year_from">Release year from</string>
+    <string name="smart_playlist_year_to">Release year to</string>
+    <string name="smart_playlist_min_duration">Minimum duration (minutes)</string>
+    <string name="smart_playlist_max_duration">Maximum duration (minutes)</string>
+    <string name="smart_playlist_last_played_days">Last played within (days)</string>
+    <string name="smart_playlist_match_mode">Combine optional filters</string>
+    <string name="smart_playlist_match_all">Match all (AND)</string>
+    <string name="smart_playlist_match_any">Match any (OR)</string>
+    <string name="smart_playlist_invalid_filter">Check the year, duration, and last-played ranges.</string>
     <string name="smart_playlist_minimum_plays_value">At least %1$d plays</string>
     <string name="smart_playlist_sort">Order tracks by</string>
     <string name="smart_playlist_sort_played">Play count</string>
@@ -1415,15 +1415,15 @@
     <string name="queue_playlist_added">Added %1$d of %2$d songs</string>
     <string name="queue_playlist_partial">%1$s (%2$d incompatible, %3$d already present, %4$d failed)</string>
     <string name="queue_like_sign_in">Sign in to like online songs</string>
-    <string name="auto_backup_title" translatable="false">Automatic Google Drive backup</string>
-    <string name="auto_backup_setup_subtitle" translatable="false">Choose a Google Drive folder to save a new backup each day</string>
-    <string name="auto_backup_enabled_subtitle" translatable="false">Automatic backups are on. Tap to change the folder</string>
-    <string name="auto_backup_disabled_subtitle" translatable="false">Automatic backups are off. Turn on to choose a Drive folder</string>
-    <string name="auto_backup_now" translatable="false">Back up now</string>
-    <string name="auto_backup_now_subtitle" translatable="false">Create a new backup in the selected Google Drive folder</string>
-    <string name="auto_backup_no_folder" translatable="false">Choose a Google Drive folder first</string>
-    <string name="auto_backup_failed" translatable="false">The last backup failed. Check Drive access and your internet connection</string>
-    <string name="auto_backup_last_success" translatable="false">Last backup: %1$s</string>
+    <string name="auto_backup_title">Automatic Google Drive backup</string>
+    <string name="auto_backup_setup_subtitle">Choose a Google Drive folder to save a new backup each day</string>
+    <string name="auto_backup_enabled_subtitle">Automatic backups are on. Tap to change the folder</string>
+    <string name="auto_backup_disabled_subtitle">Automatic backups are off. Turn on to choose a Drive folder</string>
+    <string name="auto_backup_now">Back up now</string>
+    <string name="auto_backup_now_subtitle">Create a new backup in the selected Google Drive folder</string>
+    <string name="auto_backup_no_folder">Choose a Google Drive folder first</string>
+    <string name="auto_backup_failed">The last backup failed. Check Drive access and your internet connection</string>
+    <string name="auto_backup_last_success">Last backup: %1$s</string>
     <string name="listen_together_invalid_qr">This is not a valid party invite QR code.</string>
 
     <string name="recently_played_title">Recently Played</string>
@@ -1449,4 +1449,55 @@
     <string name="smart_playlist_storage_read_only">Smart Playlist rules could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
     <string name="cache_cleanup_partial">Removed %1$d of %2$d cache entries. %3$d could not be removed, possibly because they are still in use.</string>
     <string name="some_songs_already_in_playlist">Some selected songs are already in this playlist</string>
+
+    <!-- Bilingual UI copy: playback, lyrics, account channels, and quality details. -->
+    <string name="account_channel_listen_as">Listen as</string>
+    <string name="account_channel_loading">Looking up your channels…</string>
+    <string name="account_channel_unavailable">Couldn't list this account's channels. You can still choose one in YouTube Music.</string>
+    <string name="account_channel_description">Your library, liked songs, and history come from the channel you choose here.</string>
+    <string name="account_channel_choose_in_youtube_music">Choose in YouTube Music</string>
+    <string name="account_channel_brand">Brand channel</string>
+    <string name="account_channel_yours">Your channel</string>
+    <string name="account_channel_default">default</string>
+    <string name="spotify_import_retry_missing_tracks">Retry missing tracks</string>
+    <string name="spotify_import_import_matched_tracks">Import matched tracks</string>
+    <string name="lyrics_view_background_section">Lyrics view background</string>
+    <string name="lyrics_background">Background</string>
+    <string name="lyrics_view">Lyrics view</string>
+    <string name="lyrics_image_blur">Image blur</string>
+    <string name="lyrics_image_blur_description">Softens the artist image and cover art backgrounds. Only applies when either is selected.</string>
+    <string name="lyrics_background_dynamic">Dynamic (Kawarp)</string>
+    <string name="lyrics_background_artist_image">Artist image</string>
+    <string name="lyrics_background_cover_art">Cover art</string>
+    <string name="lyrics_background_cover_colors">Cover colors</string>
+    <string name="audio_quality_detail_low">About 64 kbps · smallest download</string>
+    <string name="audio_quality_detail_medium">Best available · about 171 kbps Opus</string>
+    <string name="audio_quality_detail_high">JioSaavn up to 320 kbps, YouTube fallback</string>
+    <string name="audio_quality_detail_lossless">Your add-ons and JioSaavn, bit-perfect where available</string>
+    <string name="download_quality_detail_standard">About 128 kbps Opus · fits more on the device</string>
+    <string name="download_quality_detail_high">Best audio available, prioritising source quality</string>
+    <string name="download_quality_detail_lossless">Bit-perfect when the source supports it; otherwise best available Opus</string>
+    <string name="ttml_import_title">Import &amp; submit community TTML</string>
+    <string name="ttml_import_description">Submit timed .ttml lyrics; community updates appear after review.</string>
+    <string name="ttml_remove_imported">Remove imported TTML</string>
+    <string name="ttml_imported_synced">TTML imported. This version is already available in the MusikKu community.</string>
+    <string name="ttml_imported_pending_review">TTML imported. Community review is pending; other users will receive it after approval.</string>
+    <string name="ttml_saved_local_conflict">TTML saved locally. The community server rejected the old-format upload; retry after the server update.</string>
+    <string name="ttml_saved_local_unavailable">TTML saved on this device. Community sync is currently unavailable.</string>
+    <string name="ttml_invalid_file">That file is not valid TTML lyrics or exceeds 1 MB.</string>
+    <string name="ttml_removed">Imported TTML removed for %1$s.</string>
+    <string name="ttml_remove_failed">Could not remove the imported TTML file.</string>
+    <string name="custom_lyrics_imported">Custom lyrics imported for %1$s.</string>
+    <string name="custom_lyrics_invalid_file">That file does not contain readable LRC or text lyrics, or exceeds 512 KB.</string>
+    <string name="custom_lyrics_import_title">Import custom lyrics</string>
+    <string name="custom_lyrics_import_description">Use Enhanced LRC, LRC, or a plain text file.</string>
+    <string name="custom_lyrics_write">Write custom lyrics</string>
+    <string name="custom_lyrics_edit">Edit custom lyrics</string>
+    <string name="custom_lyrics_remove">Remove custom lyrics</string>
+    <string name="custom_lyrics_edit_title">Edit custom lyrics</string>
+    <string name="custom_lyrics_placeholder">Paste plain lyrics, [mm:ss.xx] LRC, or Enhanced LRC.</string>
+    <string name="custom_lyrics_removed">Custom lyrics removed for %1$s.</string>
+    <string name="custom_lyrics_remove_failed">Could not remove custom lyrics.</string>
+    <string name="custom_lyrics_saved">Custom lyrics saved for %1$s.</string>
+    <string name="custom_lyrics_invalid_text">Lyrics are empty, invalid, or exceed 512 KB.</string>
 </resources>

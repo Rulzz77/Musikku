@@ -65,6 +65,9 @@ import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.playback.AudioRouting
+import com.music.bitchord.playback.audio.FallbackReason
+import com.music.bitchord.playback.audio.TransportType
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.dsd.DsdFilter
 import com.music.bitchord.playback.dsd.DsdFormat
@@ -102,6 +105,7 @@ private val PIPELINE_ICON_TINT = Color.White.copy(alpha = 0.6f)
  * output) is the one path where it reaches the DAC unchanged, and every DSP
  * stage is bypassed there, so only the source itself can make it inexact.
  */
+@Composable
 private fun bitExactVerdict(
     dsd: Boolean,
     bitPerfect: BitPerfectOutput.Status,
@@ -111,22 +115,126 @@ private fun bitExactVerdict(
     eqActive: Boolean,
     spatialActive: Boolean,
 ): String = when {
-    // Not a fault to fix: there is no DSD output path (native DSD or DoP)
-    // here, so the PCM conversion is a deviation every DSD track carries,
-    // whatever the stages after it do.
-    dsd -> "No — DSD converted to PCM"
-    bitPerfect.active && bitPerfect.dacLimited ->
-        "No — ${bitPerfect.sourceBits}-bit / ${rateText(bitPerfect.sourceRateHz)} converted to " +
-            "${bitPerfect.deviceName}'s max"
-    // Every DSP stage is bypassed on the exclusive output, so the only
-    // question left is whether the source itself was integer PCM.
-    bitPerfect.active && bitPerfect.exact -> "Yes — bit-perfect to ${bitPerfect.deviceName}"
-    bitPerfect.active -> "No — source isn't lossless PCM"
-    loudnessActive -> "No — loudness normalization"
-    eqActive -> "No — equalizer"
-    spatialActive -> "No — spatial audio"
-    outputExact -> "Yes${outputExactDetail?.let { " ($it)" }.orEmpty()}"
-    else -> "No — ${outputExactDetail ?: "converted downstream"}"
+    dsd -> stringResource(R.string.audio_pipeline_verdict_dsd_pcm)
+    bitPerfect.active && bitPerfect.dacLimited -> stringResource(
+        R.string.audio_pipeline_verdict_dac_limited,
+        bitPerfect.sourceBits,
+        rateText(bitPerfect.sourceRateHz),
+        bitPerfect.deviceName,
+    )
+    bitPerfect.active && bitPerfect.exact -> stringResource(
+        R.string.audio_pipeline_verdict_bitperfect,
+        bitPerfect.deviceName,
+    )
+    bitPerfect.active -> stringResource(R.string.audio_pipeline_verdict_source_not_lossless)
+    loudnessActive -> stringResource(R.string.audio_pipeline_verdict_loudness)
+    eqActive -> stringResource(R.string.audio_pipeline_verdict_equalizer)
+    spatialActive -> stringResource(R.string.audio_pipeline_verdict_spatial)
+    outputExact && !outputExactDetail.isNullOrBlank() -> stringResource(
+        R.string.audio_pipeline_verdict_yes_detail,
+        localizeOutputExactDetail(outputExactDetail),
+    )
+    outputExact -> stringResource(R.string.audio_pipeline_verdict_yes)
+    !outputExactDetail.isNullOrBlank() -> stringResource(
+        R.string.audio_pipeline_verdict_no_detail,
+        localizeOutputExactDetail(outputExactDetail),
+    )
+    else -> stringResource(
+        R.string.audio_pipeline_verdict_no_detail,
+        stringResource(R.string.audio_pipeline_verdict_converted_downstream),
+    )
+}
+
+@Composable
+private fun localizeOutputExactDetail(detail: String): String = when {
+    detail.startsWith("32-bit PCM exceeds what AudioTrack can carry") ->
+        stringResource(R.string.audio_pipeline_output_exact_32bit)
+    detail.endsWith("this route cannot open a float track") -> {
+        val sourceFormat = detail.substringBefore(" → 16-bit").trim()
+        stringResource(R.string.audio_pipeline_output_exact_route_limit, sourceFormat)
+    }
+    else -> detail
+}
+
+@Composable
+private fun localizedAudioRoute(kind: AudioRouting.Kind): String = stringResource(
+    when (kind) {
+        AudioRouting.Kind.PHONE -> R.string.audio_pipeline_route_phone
+        AudioRouting.Kind.WIRED -> R.string.audio_pipeline_route_wired
+        AudioRouting.Kind.USB -> R.string.audio_pipeline_route_usb
+        AudioRouting.Kind.BLUETOOTH -> R.string.audio_pipeline_route_bluetooth
+        AudioRouting.Kind.HDMI -> R.string.audio_pipeline_route_hdmi
+        AudioRouting.Kind.OTHER -> R.string.audio_pipeline_route_other
+    },
+)
+
+@Composable
+private fun localizedBluetoothProfile(profile: String): String = when (profile) {
+    "Hearing Aid" -> stringResource(R.string.audio_pipeline_bluetooth_hearing_aid)
+    else -> profile
+}
+
+@Composable
+private fun localizedFallbackReason(reason: FallbackReason): String = stringResource(
+    when (reason) {
+        FallbackReason.NONE -> R.string.audio_pipeline_verdict_yes
+        FallbackReason.UNSUPPORTED_FORMAT -> R.string.audio_pipeline_fallback_reason_unsupported
+        FallbackReason.ROUTE_LIMITATION -> R.string.audio_pipeline_fallback_reason_route
+        FallbackReason.OS_LIMITATION -> R.string.audio_pipeline_fallback_reason_os
+        FallbackReason.DECODER_LIMITATION -> R.string.audio_pipeline_fallback_reason_decoder
+    },
+)
+
+@Composable
+@Composable
+private fun localizedFallbackDetail(detail: String, currentRoute: AudioRouting.Kind): String {
+    val routeName = Regex("^([A-Z_]+) route").find(detail)?.groupValues?.getOrNull(1)
+    val route = routeName?.let { name ->
+        AudioRouting.Kind.entries.firstOrNull { it.name == name }?.let(::localizedAudioRoute)
+    } ?: localizedAudioRoute(currentRoute)
+    val bluetoothName = Regex("""Bluetooth route(?: \((.*?)\))?""")
+        .find(detail)?.groupValues?.getOrNull(1)
+        ?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.audio_pipeline_route_bluetooth)
+
+    return when {
+        detail.startsWith("Speaker output capped") ->
+            stringResource(R.string.audio_pipeline_fallback_speaker_capped)
+        detail.startsWith("USB route does not advertise Float32") ->
+            stringResource(R.string.audio_pipeline_fallback_usb_float32)
+        detail.startsWith("Bluetooth route") && detail.contains("does not advertise Float32") ->
+            stringResource(R.string.audio_pipeline_fallback_bluetooth_float32, bluetoothName)
+        detail.endsWith("route does not advertise Float32") ->
+            stringResource(R.string.audio_pipeline_fallback_route_float32, route)
+        detail.startsWith("Route exposes direct 24-bit PCM") ->
+            stringResource(R.string.audio_pipeline_fallback_route_exposes_24bit, localizedAudioRoute(currentRoute))
+        detail.startsWith("Route does not expose direct Float32 or 24-bit PCM") ->
+            stringResource(R.string.audio_pipeline_fallback_route_direct_float_or_24bit)
+        detail.startsWith("Route does not expose direct 24-bit PCM") ->
+            stringResource(R.string.audio_pipeline_fallback_route_direct_24bit_only)
+        detail.startsWith("USB device advertises 16-bit PCM only") ->
+            stringResource(R.string.audio_pipeline_fallback_usb_16bit)
+        detail.startsWith("Bluetooth route") && detail.contains(" runs at ") -> {
+            val depth = Regex("""runs at (\d+)-bit""").find(detail)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 16
+            stringResource(R.string.audio_pipeline_fallback_bluetooth_depth, bluetoothName, depth)
+        }
+        detail.startsWith("Bluetooth route") && detail.contains("advertises 16-bit PCM only") ->
+            stringResource(R.string.audio_pipeline_fallback_bluetooth_16bit, bluetoothName)
+        detail.contains(" route advertises 24-bit PCM") ->
+            stringResource(R.string.audio_pipeline_fallback_route_exposes_24bit, route)
+        detail.contains(" route advertises 16-bit PCM only") ->
+            stringResource(R.string.audio_pipeline_fallback_route_16bit, route)
+        detail.contains(" route does not expose high-res output") ->
+            stringResource(R.string.audio_pipeline_fallback_route_highres, route)
+        detail.startsWith("Direct playback unavailable for active") -> {
+            val activeName = Regex("active ([A-Z_]+) device").find(detail)?.groupValues?.getOrNull(1)
+            val activeRoute = activeName?.let { name ->
+                AudioRouting.Kind.entries.firstOrNull { it.name == name }?.let(::localizedAudioRoute)
+            } ?: route
+            stringResource(R.string.audio_pipeline_fallback_direct_unavailable, activeRoute)
+        }
+        else -> detail
+    }
 }
 
 /**
@@ -274,7 +382,7 @@ fun AudioPipelineDialog(
                 1 -> stringResource(R.string.mono)
                 2 -> stringResource(R.string.stereo)
                 null -> "—"
-                else -> "${nerdStats?.channels} (Surround)"
+                else -> stringResource(R.string.audio_pipeline_channels_surround, nerdStats?.channels ?: 0)
             }
 
             PipelineRule()
@@ -297,7 +405,7 @@ fun AudioPipelineDialog(
 
             // 2. Decoder Stage
             val decoderName = if (dsdRateHz != null) {
-                "DSD to PCM (native FIR decimator)"
+                stringResource(R.string.audio_pipeline_decoder_dsd_native)
             } else {
                 outputStatus.decoderName ?: "—"
             }
@@ -340,25 +448,28 @@ fun AudioPipelineDialog(
                 "—"
             }
             val resamplerType = when {
-                dsdRateHz != null ->
-                    "FIR decimation ×${dsdRateHz / DsdFormat.PCM_RATE}, ${DsdFormat.tapsFor(dsdRateHz)} taps"
+                dsdRateHz != null -> stringResource(
+                    R.string.audio_pipeline_resampler_fir_decimation,
+                    dsdRateHz / DsdFormat.PCM_RATE,
+                    DsdFormat.tapsFor(dsdRateHz),
+                )
                 inRate == null || outRate == null -> "—"
-                isPassthrough -> "None"
-                else -> "Resampler"
+                isPassthrough -> stringResource(R.string.audio_pipeline_resampler_none)
+                else -> stringResource(R.string.pipeline_resampler)
             }
             val cutoffText = if (dsdRateHz != null) rateText(DsdFilter.CUTOFF_HZ) else "—"
             val qualityText = when {
-                dsdRateHz != null -> "DSD to PCM, full band below the cutoff"
+                dsdRateHz != null -> stringResource(R.string.audio_pipeline_resampler_quality_dsd)
                 inRate == null || outRate == null -> "—"
-                isPassthrough -> "Passthrough"
-                else -> "Resampled"
+                isPassthrough -> stringResource(R.string.audio_pipeline_resampler_passthrough)
+                else -> stringResource(R.string.audio_pipeline_resampler_resampled)
             }
 
             PipelineRule()
             PipelineSection(
                 stageIndex = 2,
                 icon = Icons.Rounded.Tune,
-                title = if (dsdRateHz != null) "DSD to PCM" else stringResource(R.string.pipeline_resampler),
+                title = if (dsdRateHz != null) stringResource(R.string.audio_pipeline_decoder_dsd_native) else stringResource(R.string.pipeline_resampler),
                 columnCoordinates = columnCoordinates,
                 stageActivationProvider = stageActivation,
                 onStageIconPositioned = onStageIconPositioned,
@@ -376,7 +487,7 @@ fun AudioPipelineDialog(
             val eqPresetText = if (eqEnabled) {
                 eqPreset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
             } else {
-                "Flat"
+                stringResource(R.string.audio_pipeline_eq_flat)
             }
             val stereoExpandText = if (spatialAudio) "250%" else "100%"
             val buffersText = outputStatus.bufferSize?.let { size ->
@@ -449,7 +560,8 @@ fun AudioPipelineDialog(
             }
 
             // 5. Output Device Stage
-            val deviceName = outputStatus.deviceName.ifBlank { "System default" }
+            val deviceName = outputStatus.deviceName.takeUnless { it.isBlank() || it == "System default" }
+                ?: stringResource(R.string.audio_pipeline_device_default)
             val audioTrackEncoding = when (outputStatus.actualEncoding) {
                 AudioFormat.ENCODING_PCM_FLOAT -> "Float32"
                 AudioFormat.ENCODING_PCM_24BIT_PACKED -> "PCM24"
@@ -476,69 +588,81 @@ fun AudioPipelineDialog(
                 onStageIconPositioned = onStageIconPositioned,
             ) {
                 PipelineRow(stringResource(R.string.pipeline_device_name), deviceName)
-                PipelineRow("Route", outputStatus.routeKind.name)
-                PipelineRow("Transport", bitPerfect.driver.takeIf { bitPerfect.active } ?: outputStatus.transportType.label)
+                PipelineRow(stringResource(R.string.audio_pipeline_route), localizedAudioRoute(outputStatus.routeKind))
+                val transportText = if (bitPerfect.active) {
+                    bitPerfect.driver
+                } else {
+                    when (outputStatus.transportType) {
+                        TransportType.AUDIO_TRACK -> "AudioTrack"
+                        TransportType.AUDIO_TRACK_DIRECT -> stringResource(R.string.audio_pipeline_transport_direct)
+                    }
+                }
+                PipelineRow(stringResource(R.string.audio_pipeline_transport), transportText)
 
                 val directStatusText = when {
                     bitPerfect.active ->
-                        "Active (${bitPerfect.driver}, bypasses mixer)"
+                        stringResource(R.string.audio_pipeline_direct_active, bitPerfect.driver)
                     outputStatus.directPlaybackActual ->
-                        "Active (Direct AudioTrack, Bypasses Mixer)"
+                        stringResource(R.string.audio_pipeline_direct_active_audiotrack)
                     outputStatus.directPlaybackRejected ->
-                        "Rejected"
+                        stringResource(R.string.audio_pipeline_direct_rejected)
                     outputStatus.directPlaybackSupported ->
-                        "Supported (Framework Mixed)"
+                        stringResource(R.string.audio_pipeline_direct_supported_mixed)
                     else ->
-                        "Not Supported (Mixed Path)"
+                        stringResource(R.string.audio_pipeline_direct_not_supported_mixed)
                 }
-                PipelineRow("Direct", directStatusText)
+                PipelineRow(stringResource(R.string.audio_pipeline_direct), directStatusText)
                 PipelineRow(
-                    if (bitPerfect.active) "Output" else "AudioTrack",
+                    if (bitPerfect.active) stringResource(R.string.audio_pipeline_output) else "AudioTrack",
                     if (bitPerfect.active) "PCM${bitPerfect.outputBits} / ${rateText(bitPerfect.sampleRateHz)}" else audioTrackText,
                 )
 
                 val mixerText = when {
                     bitPerfect.active ->
-                        if (bitPerfect.dacLimited) "Bypassed (DAC max)" else "Bypassed (bit-perfect)"
+                        if (bitPerfect.dacLimited) stringResource(R.string.audio_pipeline_mixer_bypassed_dac) else stringResource(R.string.audio_pipeline_mixer_bypassed_bitperfect)
                     outputStatus.directPlaybackActual ->
-                        "Direct path active; endpoint format not independently verified"
+                        stringResource(R.string.audio_pipeline_mixer_direct_unverified)
                     outputStatus.systemMixerRateHz != null -> {
                         val hal = outputStatus.halFormat
                         val mixerRate = outputStatus.systemMixerRateHz?.let(::rateText)
                         if (hal != null) {
-                            "AudioFlinger Mixer $mixerRate, HAL $hal"
+                            stringResource(R.string.audio_pipeline_mixer_audioflinger_hal, mixerRate, hal)
                         } else {
-                            "AudioFlinger Mixer $mixerRate"
+                            stringResource(R.string.audio_pipeline_mixer_audioflinger, mixerRate)
                         }
                     }
                     else -> null
                 }
                 mixerText?.let {
-                    PipelineRow("System", it)
+                    PipelineRow(stringResource(R.string.audio_pipeline_system), it)
                 }
 
                 outputStatus.usbEndpointFormat?.let {
-                    PipelineRow("USB Device Capability", formatUsbCapability(it))
-                    PipelineNote("Reported by Android for the connected USB device. This describes device capabilities and may differ from the active playback format.")
+                    PipelineRow(stringResource(R.string.audio_pipeline_usb_capability), formatUsbCapability(it))
+                    PipelineNote(stringResource(R.string.audio_pipeline_usb_capability_note))
                 }
 
                 if (outputStatus.routeKind == com.music.bitchord.playback.AudioRouting.Kind.BLUETOOTH) {
                     val bt = outputStatus.bluetoothTelemetry
-                    outputStatus.bluetoothProfile?.let { PipelineRow("Bluetooth", it) }
+                    outputStatus.bluetoothProfile?.let {
+                        PipelineRow(stringResource(R.string.audio_pipeline_route_bluetooth), localizedBluetoothProfile(it))
+                    }
                     if (bt != null && bt.isConnected) {
-                        PipelineRow("Codec", if (bt.hasNamedCodec) bt.codecName else "System Managed")
-                        bt.bitDepth?.let { PipelineRow("Codec Bits", "$it-bit") }
-                        bt.sampleRateHz?.let { PipelineRow("Codec Sample Rate", rateText(it)) }
-                        PipelineRow("Codec Bitrate", bt.bitrateLabel)
-                        bt.mode?.let { PipelineRow("Codec Mode", it) }
+                        PipelineRow(stringResource(R.string.audio_pipeline_codec), if (bt.hasNamedCodec) bt.codecName else stringResource(R.string.audio_pipeline_codec_system_managed))
+                        bt.bitDepth?.let { PipelineRow(stringResource(R.string.audio_pipeline_codec_bits), "$it-bit") }
+                        bt.sampleRateHz?.let { PipelineRow(stringResource(R.string.audio_pipeline_codec_sample_rate), rateText(it)) }
+                        PipelineRow(stringResource(R.string.audio_pipeline_codec_bitrate), bt.bitrateLabel)
+                        bt.mode?.let { PipelineRow(stringResource(R.string.audio_pipeline_codec_mode), it) }
                     } else {
-                        PipelineRow("Codec", "System Managed")
+                        PipelineRow(stringResource(R.string.audio_pipeline_codec), stringResource(R.string.audio_pipeline_codec_system_managed))
                     }
                 }
 
                 if (outputStatus.fallbackReason != com.music.bitchord.playback.audio.FallbackReason.NONE) {
-                    val fallbackText = outputStatus.fallbackDetail ?: outputStatus.fallbackReason.label
-                    PipelineRow("Fallback", fallbackText)
+                    val fallbackText = outputStatus.fallbackDetail?.let {
+                        localizedFallbackDetail(it, outputStatus.routeKind)
+                    } ?: localizedFallbackReason(outputStatus.fallbackReason)
+                    PipelineRow(stringResource(R.string.audio_pipeline_fallback), fallbackText)
                 }
             }
         }

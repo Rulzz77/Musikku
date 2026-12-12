@@ -470,6 +470,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
             }
+            // A manually selected provider is remembered for this recording. Try
+            // it first even when it is disabled in the automatic provider list;
+            // if it no longer has lyrics, continue with the normal fallback chain.
+            val rememberedProvider = AppSettings.songLyricsProviders.value[videoId]
+            if (rememberedProvider != null && durationMs > 0L) {
+                selectedLyricsSource = rememberedProvider
+                val remembered = LyricsRepository.lyrics(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist,
+                    durationMs = durationMs,
+                    album = album,
+                    sources = setOf(rememberedProvider),
+                    order = listOf(rememberedProvider),
+                    prioritizeSyllableSync = false,
+                    spicyLyricsEndpoint = spicyLyricsEndpoint,
+                    onSourceStarted = { source -> providerStarted(generation, source) },
+                    onSourceResult = { source, result -> providerFinished(generation, source, result) },
+                    onSourceCancelled = { source -> providerCancelled(generation, source) },
+                    allowManualOnlySources = true,
+                )
+                if (generation != lyricsGeneration) return@launch
+                if (remembered != null && remembered.lines.isNotEmpty()) {
+                    _lyrics.value = remembered.lines
+                    _lyricsSource.value = remembered.source
+                    _lyricsAttribution.value = remembered.attribution
+                    _lyricsChecked.value = true
+                    return@launch
+                }
+                selectedLyricsSource = null
+            }
+
             if (sources.isEmpty()) {
                 val sharedLines = loadCommunityLyricsFallback(videoId)
                 if (generation != lyricsGeneration) return@launch
@@ -608,8 +640,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 selectedLyricsSource = source
                 fetchLyricsProvider(request, lyricsGeneration, source)
             }
-            LyricsProviderState.NOT_FOUND -> Unit
+            LyricsProviderState.NOT_FOUND -> return
         }
+        AppSettings.setSongLyricsProvider(request.videoId, source)
     }
 
     private fun fetchLyricsProvider(

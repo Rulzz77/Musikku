@@ -128,6 +128,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val lyricsBackgroundMode get() = AppSettings.lyricsBackgroundMode
         override val lyricsBackgroundBlurPx get() = AppSettings.lyricsBackgroundBlurPx
         override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
+        override val songLyricsOffsets get() = AppSettings.songLyricsOffsets
         override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
         override val meteredConnection get() = AppSettings.meteredConnection
         override val preferUsbDac get() = AppSettings.preferUsbDac
@@ -154,6 +155,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
+        override fun setSongLyricsOffsetMs(videoId: String, value: Int) =
+            AppSettings.setSongLyricsOffsetMs(videoId, value)
         override fun setLyricsBackgroundMode(value: LyricsBackgroundMode) = AppSettings.setLyricsBackgroundMode(value)
         override fun setLyricsBackgroundBlurPx(value: Int) = AppSettings.setLyricsBackgroundBlurPx(value)
         override fun setMixViewOpen(open: Boolean) {

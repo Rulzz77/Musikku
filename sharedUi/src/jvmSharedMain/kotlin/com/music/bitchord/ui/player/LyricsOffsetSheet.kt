@@ -2,6 +2,7 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +38,8 @@ import com.music.bitchord.sharedui.resources.increase_lyrics_offset
 import com.music.bitchord.sharedui.resources.lyrics_offset
 import com.music.bitchord.sharedui.resources.lyrics_offset_description
 import com.music.bitchord.sharedui.resources.lyrics_offset_reset
+import com.music.bitchord.sharedui.resources.lyrics_offset_this_song
+import com.music.bitchord.sharedui.resources.lyrics_offset_all_songs
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.stringResource
 import java.util.Locale
@@ -44,12 +51,19 @@ private const val StepMs = 100
 /** A shared player drawer for shifting synced lyrics against the playback clock. */
 @Composable
 internal fun LyricsOffsetSheet(
+    videoId: String,
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     fullscreen: Boolean = false,
 ) {
-    val offsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    var thisSong by remember(videoId) { mutableStateOf(true) }
+    val globalMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val songOffsets by PlayerSettings.songLyricsOffsets.collectAsStateWithLifecycle()
+    val offsetMs = if (thisSong) songOffsets[videoId] ?: 0 else globalMs
+    val setOffsetMs: (Int) -> Unit = {
+        if (thisSong) PlayerSettings.setSongLyricsOffsetMs(videoId, it) else PlayerSettings.setLyricsOffsetMs(it)
+    }
     val haptics = rememberHaptics()
 
     PlayerDrawer(
@@ -71,6 +85,22 @@ internal fun LyricsOffsetSheet(
                 .fillMaxWidth()
                 .padding(start = 4.dp, top = 3.dp, bottom = 14.dp),
         )
+        Row(
+            modifier = Modifier
+                .padding(bottom = 12.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.05f))
+                .padding(3.dp),
+        ) {
+            ScopePill(stringResource(Res.string.lyrics_offset_this_song), selected = thisSong) {
+                haptics.play(Haptic.Select)
+                thisSong = true
+            }
+            ScopePill(stringResource(Res.string.lyrics_offset_all_songs), selected = !thisSong) {
+                haptics.play(Haptic.Select)
+                thisSong = false
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -99,11 +129,11 @@ internal fun LyricsOffsetSheet(
                     enabled = offsetMs > MIN_LYRICS_OFFSET_MS,
                 ) {
                     haptics.play(Haptic.Select)
-                    PlayerSettings.setLyricsOffsetMs(offsetMs - StepMs)
+                    setOffsetMs(offsetMs - StepMs)
                 }
                 ThinSlider(
                     value = offsetToFraction(offsetMs),
-                    onValueChange = { PlayerSettings.setLyricsOffsetMs(fractionToOffset(it)) },
+                    onValueChange = { setOffsetMs(fractionToOffset(it)) },
                     idleHeight = 6.dp,
                     activeHeight = 10.dp,
                     modifier = Modifier.weight(1f),
@@ -114,7 +144,7 @@ internal fun LyricsOffsetSheet(
                     enabled = offsetMs < MAX_LYRICS_OFFSET_MS,
                 ) {
                     haptics.play(Haptic.Select)
-                    PlayerSettings.setLyricsOffsetMs(offsetMs + StepMs)
+                    setOffsetMs(offsetMs + StepMs)
                 }
             }
         }
@@ -128,11 +158,25 @@ internal fun LyricsOffsetSheet(
                 .clip(CircleShape)
                 .clickable(enabled = offsetMs != 0) {
                     haptics.play(Haptic.Tap)
-                    PlayerSettings.setLyricsOffsetMs(0)
+                    setOffsetMs(0)
                 }
                 .padding(horizontal = 18.dp, vertical = 9.dp),
         )
     }
+}
+
+@Composable
+private fun ScopePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = Color.White.copy(alpha = if (selected) 0.95f else 0.55f),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (selected) 0.14f else 0f))
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 @Composable

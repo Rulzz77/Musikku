@@ -274,6 +274,8 @@ interface PlayerSettingsSource {
     val lyricsBackgroundMode: StateFlow<LyricsBackgroundMode>
     val lyricsBackgroundBlurPx: StateFlow<Int>
     val lyricsOffsetMs: StateFlow<Int>
+    /** Per-song offsets added to [lyricsOffsetMs]. */
+    val songLyricsOffsets: StateFlow<Map<String, Int>>
     val lyricsSourceOrder: StateFlow<List<LyricsSource>>
     val meteredConnection: StateFlow<Boolean?>
     val preferUsbDac: StateFlow<Boolean>
@@ -315,6 +317,7 @@ interface PlayerSettingsSource {
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+    fun setSongLyricsOffsetMs(videoId: String, value: Int)
     /** Persist the appearance used by the dedicated fullscreen lyrics reader. */
     fun setLyricsBackgroundMode(value: LyricsBackgroundMode) = Unit
     fun setLyricsBackgroundBlurPx(value: Int) = Unit

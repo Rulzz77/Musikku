@@ -1670,6 +1670,38 @@ object InnertubeParser {
     private val OWNER_ICONS = setOf("DELETE", "EDIT")
 
     /**
+     * What YouTube says about a set of tracks in one playlist.
+     * ALL and SOME are kept separate so a bulk picker never implies every
+     * selected song is already present when only part of the selection is.
+     */
+    enum class PlaylistContainsState { ALL, SOME, NONE, UNKNOWN }
+
+    data class AddToPlaylistMembership(
+        val states: Map<String, PlaylistContainsState>,
+        val hasContainsState: Boolean,
+    )
+
+    fun parseAddToPlaylistMembership(response: JsonObject): AddToPlaylistMembership {
+        val renderers = collectRenderers(response, "playlistAddToOptionRenderer")
+        var sawState = false
+        val states = LinkedHashMap<String, PlaylistContainsState>()
+        for (renderer in renderers) {
+            val id = renderer.s("playlistId")?.removePrefix("VL")?.takeIf { it.isNotBlank() }
+                ?: continue
+            val raw = renderer.s("containsSelectedVideos")
+            if (raw != null) sawState = true
+            val state = when (raw?.uppercase()) {
+                "ALL", "TRUE" -> PlaylistContainsState.ALL
+                "SOME" -> PlaylistContainsState.SOME
+                "NONE", "FALSE" -> PlaylistContainsState.NONE
+                else -> PlaylistContainsState.UNKNOWN
+            }
+            states[id] = state
+        }
+        return AddToPlaylistMembership(states, sawState)
+    }
+
+    /**
      * The playlists the account can be asked to add a track to.
      *
      * `FEmusic_liked_playlists` also carries the "New playlist" tile (no

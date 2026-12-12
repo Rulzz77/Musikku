@@ -1570,4 +1570,5 @@
     <string name="playlist_folder_missing_playlist">Playlist sudah tidak tersedia</string>
     <string name="smart_playlist_storage_read_only">Aturan Smart Playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
     <string name="cache_cleanup_partial">%1$d dari %2$d item cache berhasil dihapus. %3$d item tidak bisa dihapus, kemungkinan masih sedang digunakan.</string>
+    <string name="some_songs_already_in_playlist">Beberapa lagu pilihan sudah ada di playlist ini</string>
 </resources>

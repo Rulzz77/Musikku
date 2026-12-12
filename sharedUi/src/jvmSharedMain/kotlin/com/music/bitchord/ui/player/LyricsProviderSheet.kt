@@ -93,6 +93,14 @@ internal fun LyricsProviderSheet(
                     onDismiss()
                 },
             )
+            PlayerPlatform.host.LyricsCustomImportAction(
+                trackId = trackId,
+                trackTitle = trackTitle,
+                onImported = {
+                    onImportedTtml()
+                    onDismiss()
+                },
+            )
             sources.forEach { source ->
                 LyricsProviderRow(
                     source = source,

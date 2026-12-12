@@ -103,6 +103,8 @@ import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.lyrics.CustomLyricsStore
+import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -8676,9 +8678,11 @@ class PlaybackService : MediaLibraryService() {
 
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
+            var lines: List<LyricLine>? =
+                CommunityTtmlLyricsStore.read(filesDir, currentSong.videoId)
+                    ?: CustomLyricsStore.read(filesDir, currentSong.videoId)
             val localUri = currentSong.localUri
-            var lines: List<LyricLine>? = null
-            if (localUri != null) {
+            if (lines == null && localUri != null) {
                 lines = EmbeddedLyrics.forUri(this@PlaybackService, localUri)
             }
             if (lines == null) {

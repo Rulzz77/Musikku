@@ -36,6 +36,7 @@ import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsApi
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
+import com.music.bitchord.data.lyrics.CustomLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsAttribution
@@ -455,6 +456,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // the explicit "Import & share community TTML" user action.
                 _lyrics.value = communityLyrics
                 _lyricsSource.value = LyricsSource.COMMUNITY_TTML
+                _lyricsChecked.value = true
+                return@launch
+            }
+
+            // Private custom lyrics are the listener's own override, kept
+            // separately from community TTML and never uploaded automatically.
+            val customLyrics = withContext(Dispatchers.IO) {
+                CustomLyricsStore.read(getApplication<Application>().filesDir, videoId)
+            }
+            if (generation != lyricsGeneration) return@launch
+            if (!customLyrics.isNullOrEmpty()) {
+                _lyrics.value = customLyrics
+                _lyricsSource.value = null
                 _lyricsChecked.value = true
                 return@launch
             }

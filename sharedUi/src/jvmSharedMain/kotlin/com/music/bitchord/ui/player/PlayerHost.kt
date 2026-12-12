@@ -178,6 +178,17 @@ interface PlayerHost {
     ) = Unit
 
     /**
+     * Private per-track lyrics import/editor. This is separate from Community
+     * TTML: it never uploads a listener's personal lyrics to the shared service.
+     */
+    @Composable
+    fun LyricsCustomImportAction(
+        trackId: String,
+        trackTitle: String,
+        onImported: () -> Unit,
+    ) = Unit
+
+    /**
      * Whether lines can be put on a share card here. False hides the pick mode
      * altogether rather than offering a mode with nowhere to put its result.
      */

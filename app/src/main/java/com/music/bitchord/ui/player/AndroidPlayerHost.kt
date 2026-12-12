@@ -18,12 +18,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +50,8 @@ import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsApi
 import com.music.bitchord.data.lyrics.CommunityTtmlLyricsStore
+import com.music.bitchord.data.lyrics.CustomLyrics
+import com.music.bitchord.data.lyrics.CustomLyricsStore
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.model.Song
@@ -413,6 +419,189 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     }
 
     @Composable
+    override fun LyricsCustomImportAction(
+        trackId: String,
+        trackTitle: String,
+        onImported: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val pickerScope = rememberCoroutineScope()
+        var raw by remember(trackId) {
+            mutableStateOf(CustomLyricsStore.readRaw(app.filesDir, trackId).orEmpty())
+        }
+        var draft by remember(trackId) { mutableStateOf(raw) }
+        var importing by remember(trackId) { mutableStateOf(false) }
+        var editing by remember(trackId) { mutableStateOf(false) }
+
+        val documentPicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                pickerScope.launch {
+                    importing = true
+                    val imported = withContext(Dispatchers.IO) {
+                        readCustomLyricsDocument(context, uri)
+                    }
+                    val saved = imported != null && withContext(Dispatchers.IO) {
+                        CustomLyricsStore.save(app.filesDir, trackId, imported)
+                    }
+                    importing = false
+                    if (saved && imported != null) {
+                        raw = imported
+                        draft = imported
+                        onImported()
+                        showMessage("Custom lyrics imported for $trackTitle.")
+                    } else {
+                        showMessage("That file does not contain readable LRC or text lyrics, or exceeds 512 KB.")
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.075f))
+                    .clickable(enabled = !importing) { documentPicker.launch(arrayOf("*/*")) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (importing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(
+                            text = "LRC",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Import custom lyrics",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        text = "Use Enhanced LRC, LRC, or a plain text file",
+                        color = Color.White.copy(alpha = 0.58f),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .clickable(enabled = !importing) {
+                        draft = raw
+                        editing = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (raw.isBlank()) "Write custom lyrics" else "Edit custom lyrics",
+                    color = Color.White.copy(alpha = 0.88f),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+
+            if (raw.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.035f))
+                        .clickable(enabled = !importing) {
+                            pickerScope.launch {
+                                val removed = withContext(Dispatchers.IO) {
+                                    CustomLyricsStore.remove(app.filesDir, trackId)
+                                }
+                                if (removed) {
+                                    raw = ""
+                                    draft = ""
+                                    onImported()
+                                    showMessage("Custom lyrics removed for $trackTitle.")
+                                } else {
+                                    showMessage("Could not remove custom lyrics.")
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Remove custom lyrics",
+                        color = Color(0xFFFFB4AB),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+
+        if (editing) {
+            AlertDialog(
+                onDismissRequest = { editing = false },
+                title = { Text("Edit custom lyrics") },
+                text = {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp, max = 360.dp),
+                        minLines = 8,
+                        maxLines = 14,
+                        placeholder = { Text("Paste plain lyrics, [mm:ss.xx] LRC, or Enhanced LRC") },
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !importing,
+                        onClick = {
+                            pickerScope.launch {
+                                importing = true
+                                val saved = withContext(Dispatchers.IO) {
+                                    CustomLyricsStore.save(app.filesDir, trackId, draft)
+                                }
+                                importing = false
+                                if (saved) {
+                                    raw = draft
+                                    editing = false
+                                    onImported()
+                                    showMessage("Custom lyrics saved for $trackTitle.")
+                                } else {
+                                    showMessage("Lyrics are empty, invalid, or exceed 512 KB.")
+                                }
+                            }
+                        },
+                    ) { Text("Save") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editing = false }) { Text("Cancel") }
+                },
+            )
+        }
+    }
+
+    @Composable
     override fun CastDialog(hazeState: HazeState, onDismiss: () -> Unit, fullscreen: Boolean) =
         com.music.bitchord.ui.components.CastDialog(hazeState = hazeState, onDismiss = onDismiss, fullscreen = fullscreen)
 
@@ -557,6 +746,24 @@ private class BackdropPlayerFrost(private val backdrop: SnapshotBackdrop) : Play
     override fun release() = backdrop.release()
 
     override fun Modifier.frostPanel(shape: Shape, fill: Color): Modifier = menuBackdropFrost(backdrop, shape, fill)
+}
+
+private fun readCustomLyricsDocument(context: Context, uri: Uri): String? {
+    val input = context.contentResolver.openInputStream(uri) ?: return null
+    input.use { stream ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > CustomLyrics.MAX_BYTES) return null
+            output.write(buffer, 0, count)
+        }
+        val text = output.toString(Charsets.UTF_8.name())
+        return text.takeIf { CustomLyrics.parse(it) != null }
+    }
 }
 
 private fun readCommunityTtml(context: Context, uri: Uri): String? {

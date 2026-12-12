@@ -95,6 +95,26 @@ class LocaleStringsTest(private val tag: String) {
         assertEquals(setOf("search_source_youtube"), nonTranslatableKeys(base))
     }
 
+
+    @Test
+    fun sharedUiStrings_haveMatchingEnglishAndIndonesianKeys() {
+        val projectRoot = resDir.parentFile.parentFile.parentFile.parentFile
+        val sharedResources = File(projectRoot, "sharedUi/src/commonMain/composeResources")
+        val englishFile = File(sharedResources, "values/strings.xml")
+        val indonesianFile = File(sharedResources, "values-id/strings.xml")
+
+        assertTrue("Shared English Compose strings must exist", englishFile.exists())
+        assertTrue("Shared Indonesian Compose strings must exist", indonesianFile.exists())
+
+        val englishKeys = translatableKeys(parse(englishFile))
+        val indonesianKeys = translatableKeys(parse(indonesianFile))
+        val missing = englishKeys - indonesianKeys
+        val extra = indonesianKeys - englishKeys
+
+        assertTrue("Indonesian Compose resources are missing: $missing", missing.isEmpty())
+        assertTrue("Indonesian Compose resources contain unexpected keys: $extra", extra.isEmpty())
+    }
+
     @Test
     fun strings_containsAllBaseKeys() {
         val qualifier = tagToQualifier(tag)

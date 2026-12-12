@@ -120,6 +120,10 @@ fun PlaylistPickerSheet(
     onRemove: (List<UserPlaylist>) -> Unit = {},
     /** Frozen bulk selection; its handling is supplied by the queue picker host. */
     songs: List<Song> = emptyList(),
+    /** Account playlists already containing every selected queue track. */
+    alreadyInPlaylistIds: Set<String> = emptySet(),
+    /** Account playlists containing only part of a selected queue batch. */
+    partiallyInPlaylistIds: Set<String> = emptySet(),
 ) {
     var creating by remember { mutableStateOf(startCreating) }
     // By id rather than by value: the list is re-fetched under an open sheet,
@@ -128,6 +132,11 @@ fun PlaylistPickerSheet(
     // Existing rows are checked too. Clearing one schedules a real removal,
     // rather than silently ignoring the tap as the old picker did.
     var removing by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(alreadyInPlaylistIds) {
+        if (alreadyInPlaylistIds.isNotEmpty() && selected.isNotEmpty()) {
+            selected = selected - alreadyInPlaylistIds
+        }
+    }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -245,28 +254,35 @@ fun PlaylistPickerSheet(
                             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                         ) {
                             items(playlists, key = { it.playlistId }) { playlist ->
-                                val alreadyAdded = song != null && isSongInPlaylist(playlist)
+                                val existingSingleSong = song != null && isSongInPlaylist(playlist)
+                                val alreadyAdded = existingSingleSong || playlist.playlistId in alreadyInPlaylistIds
+                                val partiallyAdded = !alreadyAdded && playlist.playlistId in partiallyInPlaylistIds
                                 val ticked = playlist.playlistId in selected
                                 val markedForRemoval = playlist.playlistId in removing
                                 PlaylistRow(
                                     playlist = playlist,
                                     selected = (ticked || alreadyAdded) && !markedForRemoval,
                                     alreadyAdded = alreadyAdded,
+                                    partiallyAdded = partiallyAdded,
                                     removing = markedForRemoval,
                                     onClick = {
-                                        if (alreadyAdded) {
-                                            // A refreshed row must not remain in both the add and remove batches.
-                                            selected = selected - playlist.playlistId
-                                            removing = if (markedForRemoval) {
-                                                removing - playlist.playlistId
-                                            } else {
-                                                removing + playlist.playlistId
+                                        when {
+                                            existingSingleSong -> {
+                                                // A refreshed row must not remain in both the add and remove batches.
+                                                selected = selected - playlist.playlistId
+                                                removing = if (markedForRemoval) {
+                                                    removing - playlist.playlistId
+                                                } else {
+                                                    removing + playlist.playlistId
+                                                }
                                             }
-                                        } else {
-                                            selected = if (ticked) {
-                                                selected - playlist.playlistId
-                                            } else {
-                                                selected + playlist.playlistId
+                                            alreadyAdded -> Unit
+                                            else -> {
+                                                selected = if (ticked) {
+                                                    selected - playlist.playlistId
+                                                } else {
+                                                    selected + playlist.playlistId
+                                                }
                                             }
                                         }
                                     },
@@ -328,6 +344,7 @@ private fun PlaylistRow(
     playlist: UserPlaylist,
     selected: Boolean,
     alreadyAdded: Boolean = false,
+    partiallyAdded: Boolean = false,
     removing: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -387,6 +404,14 @@ private fun PlaylistRow(
                     text = stringResource(R.string.song_already_in_playlist),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (partiallyAdded) {
+                Text(
+                    text = stringResource(R.string.some_songs_already_in_playlist),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

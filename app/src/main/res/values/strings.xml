@@ -1448,4 +1448,5 @@
     <string name="playlist_folder_missing_playlist">Playlist is no longer available</string>
     <string name="smart_playlist_storage_read_only">Smart Playlist rules could not be read. The original data is preserved; editing is disabled to avoid overwriting it.</string>
     <string name="cache_cleanup_partial">Removed %1$d of %2$d cache entries. %3$d could not be removed, possibly because they are still in use.</string>
+    <string name="some_songs_already_in_playlist">Some selected songs are already in this playlist</string>
 </resources>

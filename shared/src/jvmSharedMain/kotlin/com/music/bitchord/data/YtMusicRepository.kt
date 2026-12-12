@@ -1045,6 +1045,41 @@ object YtMusicRepository {
     /** Saved and own playlists; also what the "add to playlist" picker lists. */
     private const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
 
+    data class PlaylistMembershipLookup(
+        val states: Map<String, String>,
+        val hasContainsState: Boolean,
+    )
+
+    /**
+     * Checks membership for one or more selected tracks in a single request.
+     * The WEB client is preferred because WEB_REMIX may omit
+     * containsSelectedVideos; the music client is the compatibility fallback.
+     */
+    suspend fun playlistsContaining(videoIds: List<String>): Result<PlaylistMembershipLookup> {
+        val cleanIds = videoIds.filter { it.isNotBlank() && !it.startsWith("content://") && !it.startsWith("file://") }.distinct()
+        if (cleanIds.isEmpty()) return Result.success(PlaylistMembershipLookup(emptyMap(), false))
+        return call("playlist:contains:${cleanIds.sorted().joinToString(",")}") {
+            val web = runCatching { Innertube.getWebAddToPlaylist(cleanIds) }.getOrNull()
+            val webState = web?.let(InnertubeParser::parseAddToPlaylistMembership)
+            val parsed = if (webState?.hasContainsState == true) {
+                webState
+            } else {
+                InnertubeParser.parseAddToPlaylistMembership(Innertube.getAddToPlaylist(cleanIds))
+            }
+            PlaylistMembershipLookup(
+                states = parsed.states.mapNotNull { (id, state) ->
+                    when (state) {
+                        InnertubeParser.PlaylistContainsState.ALL -> id to "ALL"
+                        InnertubeParser.PlaylistContainsState.SOME -> id to "SOME"
+                        InnertubeParser.PlaylistContainsState.NONE -> id to "NONE"
+                        InnertubeParser.PlaylistContainsState.UNKNOWN -> null
+                    }
+                }.toMap(),
+                hasContainsState = parsed.hasContainsState,
+            )
+        }
+    }
+
     /**
      * What the playlists shelf is called in a [LibraryPage].
      *

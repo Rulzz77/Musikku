@@ -55,16 +55,22 @@ fun QueuePlaylistPicker(
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (selected.isEmpty()) cancel() else if (!device) viewModel.loadPlaylists()
+    val offlineList by OfflinePlaylists.playlists.collectAsState()
+    val compatibleIds = remember(compatible) { compatible.map { it.videoId }.filter(String::isNotBlank).distinct() }
+    LaunchedEffect(compatibleIds, device) {
+        if (selected.isEmpty()) {
+            cancel()
+        } else if (!device) {
+            viewModel.loadPlaylists()
+            viewModel.loadQueuePlaylistMembership(compatibleIds)
+        }
     }
     // Keep the transaction composed even though the picker is no longer drawn.
     if (submitted || finished || selected.isEmpty()) return
 
     val choices = if (device) {
-        val playlists by OfflinePlaylists.playlists.collectAsState()
-        remember(playlists, context) {
-            playlists.map { playlist ->
+        remember(offlineList, context) {
+            offlineList.map { playlist ->
                 UserPlaylist(
                     playlistId = playlist.id,
                     title = playlist.title,
@@ -80,12 +86,29 @@ fun QueuePlaylistPicker(
         viewModel.playlists.collectAsState().value
     }
     val loading = if (device) false else viewModel.playlistsLoading.collectAsState().value
+    val membership by viewModel.queuePlaylistMembership.collectAsState()
+    val alreadyInPlaylistIds = if (device) {
+        val uris = compatible.mapNotNull { it.localUri }.distinct()
+        if (uris.isEmpty()) emptySet() else offlineList.filter { playlist ->
+            val held = playlist.songs.mapNotNullTo(HashSet()) { it.localUri }
+            uris.all { it in held }
+        }.mapTo(HashSet()) { it.id }
+    } else {
+        membership.filterValues { it == "ALL" }.keys
+    }
+    val partiallyInPlaylistIds = if (device) {
+        emptySet()
+    } else {
+        membership.filterValues { it == "SOME" }.keys
+    }
 
     PlaylistPickerSheet(
         playlists = choices,
         loading = loading,
         songs = selected,
         offline = device,
+        alreadyInPlaylistIds = alreadyInPlaylistIds,
+        partiallyInPlaylistIds = partiallyInPlaylistIds,
         onDismiss = cancel,
         onAdd = { picked ->
             if (!submitted && !finished) {

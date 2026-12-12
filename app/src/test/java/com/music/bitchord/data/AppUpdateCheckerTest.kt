@@ -50,6 +50,41 @@ class AppUpdateCheckerTest {
     }
 
     @Test
+    fun `selects APK assets for the installed app variant only`() {
+        val productionHash = "1".repeat(64)
+        val developmentHash = "2".repeat(64)
+        val release = releaseJson(
+            asset("MusikKu-arm64-v8a.apk", productionHash),
+            asset("MusikKu-dev-arm64-v8a.apk", developmentHash),
+        )
+
+        val production = AppUpdateChecker.selectApkAsset(
+            release = release,
+            supportedAbis = listOf("arm64-v8a"),
+            apkPrefix = AppUpdateChecker.apkAssetPrefix("id.musikku.player"),
+        )
+        val development = AppUpdateChecker.selectApkAsset(
+            release = release,
+            supportedAbis = listOf("arm64-v8a"),
+            apkPrefix = AppUpdateChecker.apkAssetPrefix("id.musikku.dev"),
+        )
+
+        assertEquals("arm64-v8a", production?.variant)
+        assertEquals(productionHash, production?.sha256)
+        assertTrue(production?.url?.endsWith("MusikKu-arm64-v8a.apk") == true)
+
+        assertEquals("arm64-v8a", development?.variant)
+        assertEquals(developmentHash, development?.sha256)
+        assertTrue(development?.url?.endsWith("MusikKu-dev-arm64-v8a.apk") == true)
+    }
+
+    @Test
+    fun `uses separate release asset prefixes for Dev and production packages`() {
+        assertEquals("MusikKu-", AppUpdateChecker.apkAssetPrefix("id.musikku.player"))
+        assertEquals("MusikKu-dev-", AppUpdateChecker.apkAssetPrefix("id.musikku.dev"))
+    }
+
+    @Test
     fun `ignores assets without a valid uploaded SHA-256 digest`() {
         val release = releaseJson(
             asset("MusikKu-arm64-v8a.apk", digest = null),

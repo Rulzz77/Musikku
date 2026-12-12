@@ -34,8 +34,10 @@ object AppUpdateChecker {
     // Use the active Android variant's version for both local installs and CI releases.
     private val APP_VERSION = BuildConfig.VERSION_NAME
 
-    // Harus sesuai dengan nama APK pada GitHub Releases.
-    private const val APK_PREFIX = "MusikKu-"
+    // GitHub Releases carries separate assets for production and the stable local Dev key.
+    private const val PRODUCTION_APK_PREFIX = "MusikKu-"
+    private const val DEVELOPMENT_APK_PREFIX = "MusikKu-dev-"
+    private val APK_PREFIX = apkAssetPrefix(BuildConfig.APPLICATION_ID)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -127,10 +129,16 @@ object AppUpdateChecker {
                 release["body"]?.jsonPrimitive?.contentOrNull,
             )
 
-            val apkAsset = selectApkAsset(release, Build.SUPPORTED_ABIS.toList())
+            val apkAsset = selectApkAsset(
+                release = release,
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                apkPrefix = APK_PREFIX,
+            )
 
+            // Do not offer a release unless it contains a verified APK for this
+            // exact application variant and one of the device's supported ABIs.
             _available.value = if (
-                isNewer(latestVersion, APP_VERSION)
+                isNewer(latestVersion, APP_VERSION) && apkAsset != null
             ) {
                 UpdateInfo(
                     version = latestVersion,
@@ -199,9 +207,13 @@ object AppUpdateChecker {
         val sha256: String,
     )
 
+    internal fun apkAssetPrefix(applicationId: String): String =
+        if (applicationId == "id.musikku.dev") DEVELOPMENT_APK_PREFIX else PRODUCTION_APK_PREFIX
+
     internal fun selectApkAsset(
         release: JsonObject,
         supportedAbis: List<String>,
+        apkPrefix: String = PRODUCTION_APK_PREFIX,
     ): VerifiedApkAsset? {
         val assets = release["assets"]
             ?.jsonArray
@@ -220,7 +232,7 @@ object AppUpdateChecker {
 
                 if (
                     !uploaded ||
-                    !name.startsWith(APK_PREFIX, ignoreCase = true) ||
+                    !name.startsWith(apkPrefix, ignoreCase = true) ||
                     !name.endsWith(".apk", ignoreCase = true) ||
                     !url.startsWith("https://github.com/", ignoreCase = true)
                 ) {
@@ -228,7 +240,7 @@ object AppUpdateChecker {
                 }
 
                 VerifiedApkAsset(
-                    variant = name.substring(APK_PREFIX.length).substringBeforeLast("."),
+                    variant = name.substring(apkPrefix.length).substringBeforeLast("."),
                     url = url,
                     sha256 = sha256.lowercase(),
                 )

@@ -255,17 +255,64 @@ jobs:
       # ==========================================
       # 8. PREPARE RELEASE ASSETS
       # ==========================================
+      # Dev uses a different applicationId and signing identity from production.
+      # Publish a Dev OTA asset only when the same stable local debug key is available.
+      - name: Restore stable Dev signing key
+        id: dev-signing
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${DEBUG_KEYSTORE_BASE64:-}" ]]; then
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not configured; Dev OTA assets will be skipped."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          mkdir -p "$HOME/.android"
+          if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" |
+            tr -d '[:space:]' |
+            base64 --decode > "$HOME/.android/debug.keystore"; then
+            echo "::warning::DEBUG_KEYSTORE_BASE64 could not be decoded; Dev OTA assets will be skipped."
+            rm -f "$HOME/.android/debug.keystore"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ ! -s "$HOME/.android/debug.keystore" ]] ||
+            ! keytool -list -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "::warning::The configured Dev debug keystore is not usable; Dev OTA assets will be skipped."
+            rm -f "$HOME/.android/debug.keystore"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build stable Dev phone APKs
+        if: steps.dev-signing.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --max-workers=2 :app:assembleDevDebug
+
       - name: Prepare APK release assets
+        env:
+          DEV_OTA_AVAILABLE: ${{ steps.dev-signing.outputs.available }}
         shell: bash
         run: |
           set -euo pipefail
 
           SOURCE="app/build/outputs/apk/prod/release"
+          DEV_SOURCE="app/build/outputs/apk/dev/debug"
           DEST="release-assets"
 
           mkdir -p "$DEST"
 
-          echo "Phone APK output:"
+          echo "Production phone APK output:"
           ls -lh "$SOURCE" || true
 
           copy_apk() {
@@ -282,51 +329,72 @@ jobs:
             echo "$found -> $DEST/$3"
           }
 
-          # Nama tujuan harus diawali "MusikKu-" (dipakai AppUpdateChecker).
+          # Production package: id.musikku.player
           copy_apk "$SOURCE" "*arm64-v8a*.apk" "MusikKu-arm64-v8a.apk"
           copy_apk "$SOURCE" "*armeabi-v7a*.apk" "MusikKu-armeabi-v7a.apk"
           copy_apk "$SOURCE" "*x86_64*.apk" "MusikKu-x86_64.apk"
           copy_apk "$SOURCE" "*universal*.apk" "MusikKu-universal.apk"
 
-          # Validate APK count.
-          APK_COUNT=$(find "$DEST" \
-            -maxdepth 1 \
-            -type f \
-            -name "*.apk" | wc -l)
+          EXPECTED_APK_COUNT=4
+          if [[ "$DEV_OTA_AVAILABLE" == "true" ]]; then
+            # Dev package: id.musikku.dev. Sign with the stable debug key restored above.
+            copy_apk "$DEV_SOURCE" "*arm64-v8a*.apk" "MusikKu-dev-arm64-v8a.apk"
+            copy_apk "$DEV_SOURCE" "*armeabi-v7a*.apk" "MusikKu-dev-armeabi-v7a.apk"
+            copy_apk "$DEV_SOURCE" "*x86_64*.apk" "MusikKu-dev-x86_64.apk"
+            copy_apk "$DEV_SOURCE" "*universal*.apk" "MusikKu-dev-universal.apk"
+            EXPECTED_APK_COUNT=8
+          fi
 
-          if [[ "$APK_COUNT" -ne 4 ]]; then
-            echo "::error::Expected 4 phone APK files, found $APK_COUNT."
+          APK_COUNT=$(find "$DEST" -maxdepth 1 -type f -name "*.apk" | wc -l)
+          if [[ "$APK_COUNT" -ne "$EXPECTED_APK_COUNT" ]]; then
+            echo "::error::Expected $EXPECTED_APK_COUNT phone APK files, found $APK_COUNT."
             exit 1
           fi
 
           echo "Release assets prepared:"
           ls -lh "$DEST"
 
-      # ==========================================
-      # 9. VERIFY APK SIGNATURES
-      # ==========================================
       - name: Verify APK signatures
+        env:
+          DEV_OTA_AVAILABLE: ${{ steps.dev-signing.outputs.available }}
         shell: bash
         run: |
           set -euo pipefail
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.android/sdk}}"
-
-          APKSIGNER="$(find "$SDK_ROOT/build-tools" \
-            -type f \
-            -name apksigner | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
 
           if [[ -z "$APKSIGNER" ]]; then
             echo "::error::apksigner not found."
             exit 1
           fi
 
-          EXPECTED_SHA256="cb554bfa8ea9f4d56a035d3ffa922e4b560f02023652d5f9e7d3261ac1733120"
+          EXPECTED_PROD_SHA256="cb554bfa8ea9f4d56a035d3ffa922e4b560f02023652d5f9e7d3261ac1733120"
+          EXPECTED_DEV_SHA256=""
+          EXPECTED_APK_COUNT=4
+
+          if [[ "$DEV_OTA_AVAILABLE" == "true" ]]; then
+            EXPECTED_DEV_SHA256="$(
+              LC_ALL=C keytool -list -v \
+                -keystore "$HOME/.android/debug.keystore" \
+                -storepass android \
+                -alias androiddebugkey |
+              awk -F': ' '/SHA256:/ {
+                gsub(/:/, "", $2)
+                print tolower($2)
+                exit
+              }'
+            )"
+
+            if [[ -z "$EXPECTED_DEV_SHA256" ]]; then
+              echo "::error::Unable to read the stable Dev signing certificate fingerprint."
+              exit 1
+            fi
+            EXPECTED_APK_COUNT=8
+          fi
 
           APK_COUNT=0
-
           for apk in release-assets/*.apk; do
-
             echo "======================================"
             echo "Checking: $apk"
 
@@ -335,14 +403,9 @@ jobs:
               exit 1
             fi
 
-            VERIFY_OUTPUT="$("$APKSIGNER" verify \
-              --verbose \
-              --print-certs \
-              "$apk")"
-
+            VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$apk")"
             echo "$VERIFY_OUTPUT"
 
-            # Support both old and new apksigner output formats.
             ACTUAL_SHA256="$(
               printf '%s\n' "$VERIFY_OUTPUT" |
               awk '/certificate SHA-256 digest:/ {
@@ -357,6 +420,12 @@ jobs:
               exit 1
             fi
 
+            if [[ "$apk" == *"/MusikKu-dev-"* ]]; then
+              EXPECTED_SHA256="$EXPECTED_DEV_SHA256"
+            else
+              EXPECTED_SHA256="$EXPECTED_PROD_SHA256"
+            fi
+
             echo "Expected SHA256: $EXPECTED_SHA256"
             echo "Actual SHA256:   $ACTUAL_SHA256"
 
@@ -366,18 +435,16 @@ jobs:
             fi
 
             echo "Signature verified: $apk"
-
             APK_COUNT=$((APK_COUNT + 1))
-
           done
 
-          if [[ "$APK_COUNT" -ne 4 ]]; then
-            echo "::error::Expected 4 phone APKs, verified $APK_COUNT."
+          if [[ "$APK_COUNT" -ne "$EXPECTED_APK_COUNT" ]]; then
+            echo "::error::Expected $EXPECTED_APK_COUNT phone APKs, verified $APK_COUNT."
             exit 1
           fi
 
           echo "======================================"
-          echo "All four phone APK signatures are valid."
+          echo "All $APK_COUNT phone APK signatures are valid."
 
       # ==========================================
       # 10. UPLOAD BUILD ARTIFACTS
@@ -418,5 +485,6 @@ jobs:
         if: always()
         run: |
           rm -f musikku-release.jks
+          rm -f "$HOME/.android/debug.keystore"
           rm -f keystore.properties
           rm -f local.properties

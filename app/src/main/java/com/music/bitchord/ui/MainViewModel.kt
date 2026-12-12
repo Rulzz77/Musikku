@@ -1094,6 +1094,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
 
+    /** Batch membership state for the Queue's multi-song playlist picker. */
+    private val _queuePlaylistMembership = MutableStateFlow<Map<String, String>>(emptyMap())
+    val queuePlaylistMembership: StateFlow<Map<String, String>> = _queuePlaylistMembership.asStateFlow()
+    private var queuePlaylistMembershipJob: Job? = null
+
+    fun loadQueuePlaylistMembership(videoIds: List<String>) {
+        queuePlaylistMembershipJob?.cancel()
+        _queuePlaylistMembership.value = emptyMap()
+        val ids = videoIds.filter { it.isNotBlank() && !it.startsWith("content://") && !it.startsWith("file://") }
+            .distinct()
+        if (!_signedIn.value || ids.isEmpty()) return
+        val identity = listenerKey()
+        queuePlaylistMembershipJob = viewModelScope.launch {
+            YtMusicRepository.playlistsContaining(ids).onSuccess { result ->
+                if (identity == listenerKey() && result.hasContainsState) {
+                    _queuePlaylistMembership.value = result.states
+                }
+            }
+        }
+    }
+
     /** Playlist ids known to contain the current picker track. */
     private val _songPlaylistMembership = MutableStateFlow<Set<String>>(emptySet())
     val songPlaylistMembership: StateFlow<Set<String>> = _songPlaylistMembership.asStateFlow()

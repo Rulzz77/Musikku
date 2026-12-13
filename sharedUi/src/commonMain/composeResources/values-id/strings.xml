@@ -148,8 +148,8 @@
     <string name="personalized_recommendations">Dapatkan rekomendasi yang dipersonalisasi</string>
     <string name="pinned">Disematkan</string>
     <string name="play_next">Putar berikutnya</string>
-    <string name="playlist">playlist</string>
-    <string name="playlist_action">Playlist</string>
+    <string name="playlist">daftar putar</string>
+    <string name="playlist_action">Daftar putar</string>
     <string name="playlists">Playlist</string>
     <string name="recent_search_edit">Ubah “%1$s”</string>
     <string name="recent_search_remove">Hapus “%1$s” dari pencarian terbaru</string>
@@ -366,4 +366,5 @@
     <string name="fullscreen_lyrics_empty_description">Coba sumber lirik lain atau cari lagi. Musik akan tetap diputar.</string>
     <string name="open_playback_queue">Buka antrean pemutaran</string>
     <string name="lyrics_sources">Sumber lirik</string>
+    <string name="explore_category_podcasts">Podcast</string>
 </resources>

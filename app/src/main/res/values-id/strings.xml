@@ -1346,10 +1346,10 @@
     <string name="search_source_addons">Addon</string>
     <string name="search_addons_none">Tidak ada addon yang aktif. Tambahkan satu di Pengaturan → Sumber.</string>
     <string name="app_icon">Ikon aplikasi</string>
-<string name="app_icon_neon_violet">Neon\nViolet</string>
-<string name="app_icon_neon_cyan">Neon\nCyan</string>
-<string name="app_icon_neon_silver">Neon\nSilver</string>
-<string name="app_icon_liquid_glass_clear">Glass\nClear</string>
+<string name="app_icon_neon_violet">Neon\nUngu</string>
+<string name="app_icon_neon_cyan">Neon\nSian</string>
+<string name="app_icon_neon_silver">Neon\nPerak</string>
+<string name="app_icon_liquid_glass_clear">Kaca\nBening</string>
 <string name="app_icon_liquid_glass_dark">Glass\nGelap</string>
 <string name="app_icon_liquid_glass">Glass\nTerang</string>
 <string name="app_icon_monochrome">Ikon utama\nMonochrome</string>

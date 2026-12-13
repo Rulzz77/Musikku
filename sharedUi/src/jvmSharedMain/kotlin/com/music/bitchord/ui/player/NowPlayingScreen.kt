@@ -464,7 +464,7 @@ private fun FullscreenCanvasBlurredSides(
     canvasFrameState: State<ImageBitmap?>,
     modifier: Modifier = Modifier,
 ) {
-    val frame by canvasFrameState
+    val frame = canvasFrameState.value
     if (frame != null) {
         Image(
             bitmap = frame,

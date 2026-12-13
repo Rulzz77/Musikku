@@ -469,12 +469,21 @@ jobs:
 
           TAG="v${RELEASE_VERSION}"
 
+          NOTES_FILE=".github/release-notes/${TAG}.md"
+          RELEASE_NOTES_ARGS=(--generate-notes)
+          if [[ -f "$NOTES_FILE" ]]; then
+            RELEASE_NOTES_ARGS=(--notes-file "$NOTES_FILE")
+            echo "Using Indonesian release notes: $NOTES_FILE"
+          else
+            echo "No version-specific release notes found; using GitHub-generated notes."
+          fi
+
           gh release create "$TAG" \
             release-assets/*.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "MusikKu $TAG" \
-            --generate-notes
+            "${RELEASE_NOTES_ARGS[@]}"
 
           echo "GitHub Release $TAG published successfully."
 

@@ -24,9 +24,9 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * One-tap background vocal-alignment engine for Lyrics Auto-Sync.
  *
- * Listens read-only to live vocal-band energy (~300 Hz – 3.4 kHz) via [PosterSpectrumTap]
+ * Listens read-only to live midrange energy (~300 Hz – 3.4 kHz) via [PlaybackSpectrumTap]
  * for ~6 seconds without downloading extra audio or touching playback samples, then
- * cross-correlates the heard vocal envelope & onsets against the expected lyric singing
+ * cross-correlates the heard midrange-energy envelope & onsets against the expected lyric singing
  * envelope across [MIN_LYRICS_OFFSET_MS]..[MAX_LYRICS_OFFSET_MS] to compute and save a
  * per-song timing offset.
  */
@@ -44,7 +44,7 @@ class LyricsAutoSyncEngine(
         runGeneration.incrementAndGet()
         job?.cancel()
         job = null
-        PosterSpectrumTap.autoSyncActive = false
+        PlaybackSpectrumTap.setEnabled(false)
         _state.value = LyricsAutoSyncState.Idle
     }
 
@@ -58,7 +58,7 @@ class LyricsAutoSyncEngine(
         val runId = runGeneration.incrementAndGet()
         job?.cancel()
         job = null
-        PosterSpectrumTap.autoSyncActive = false
+        PlaybackSpectrumTap.setEnabled(false)
         val timed = lines.filter { !it.isGap && (it.timeMs > 0L || it.sungUntilMs != null) }
         if (timed.size < 3) {
             _state.value = LyricsAutoSyncState.Failed(songId, needsPlayback = false)
@@ -72,10 +72,10 @@ class LyricsAutoSyncEngine(
         _state.value = LyricsAutoSyncState.Listening(songId, 0f)
         job = scope.launch {
             if (runGeneration.get() != runId) return@launch
-            PosterSpectrumTap.autoSyncActive = true
+            PlaybackSpectrumTap.setEnabled(true)
             try {
                 val frameMs = 40L
-                val totalFrames = 150 // 6.0 seconds of live vocal observation
+                val totalFrames = 150 // 6.0 seconds of live midrange observation
                 val samplePos = LongArray(totalFrames)
                 val heard = FloatArray(totalFrames)
                 var validSamples = 0
@@ -89,10 +89,10 @@ class LyricsAutoSyncEngine(
                         return@launch
                     }
                     val pos = currentPositionMs()
-                    val vocal = PosterSpectrumTap.readVocalEnergy()
+                    val midrange = PlaybackSpectrumTap.readMidrangeEnergy()
                     samplePos[i] = pos
-                    if (vocal >= 0f) {
-                        heard[i] = vocal
+                    if (midrange >= 0f) {
+                        heard[i] = midrange
                         validSamples++
                     } else {
                         heard[i] = 0f
@@ -129,7 +129,7 @@ class LyricsAutoSyncEngine(
                 _state.value = LyricsAutoSyncState.Failed(songId, needsPlayback = false)
             } finally {
                 if (runGeneration.get() == runId) {
-                    PosterSpectrumTap.autoSyncActive = false
+                    PlaybackSpectrumTap.setEnabled(false)
                 }
             }
         }

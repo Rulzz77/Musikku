@@ -906,10 +906,30 @@ class PlaybackService : MediaLibraryService() {
      */
     private val sessionSongHistory = mutableListOf<Song>()
 
-    private var serviceLyricsJob: Job? = null
-    private var serviceLyrics: List<LyricLine>? = null
-    private var lastPublishedSubtitle: String? = null
-    private var lyricsTickerJob: Job? = null
+    private val playbackLyricsControllerDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        PlaybackLyricsController(
+            context = this@PlaybackService,
+            currentSong = { player?.currentMediaItem?.toSong() },
+            trackDurationMs = { player?.duration?.takeIf { it > 0L } ?: 0L },
+            isPlaying = { player?.isPlaying == true },
+            currentPositionMs = {
+                crossfade?.loopPositionMs() ?: player?.currentPosition ?: 0L
+            },
+            publishSubtitle = { subtitle ->
+                player?.let { activePlayer ->
+                    // Preserve the current metadata, especially artwork, while
+                    // changing only the subtitle published to the MediaSession.
+                    activePlayer.playlistMetadata = activePlayer.mediaMetadata
+                        .buildUpon()
+                        .setSubtitle(subtitle)
+                        .build()
+                }
+            },
+        )
+    }
+
+    private val playbackLyricsController: PlaybackLyricsController
+        get() = playbackLyricsControllerDelegate.value
 
     /**
      * Everything the service books against the player it is currently on.
@@ -1003,10 +1023,10 @@ class PlaybackService : MediaLibraryService() {
             // on advancing through a song that has stopped — and finishes it.
             if (isPlaying) {
                 pushDiscordPresence(exoPlayer)
-                startLyricsTicker()
+                playbackLyricsController.startTicker()
             } else {
                 clearDiscordPresence()
-                stopLyricsTicker()
+                playbackLyricsController.stopTicker()
             }
         }
 
@@ -1067,7 +1087,7 @@ class PlaybackService : MediaLibraryService() {
                 invalidateQueueUndo()
                 lastSeekAt = SystemClock.elapsedRealtime()
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
-                updateLyricSubtitle()
+                playbackLyricsController.updateSubtitle()
             }
         }
 
@@ -1126,8 +1146,8 @@ class PlaybackService : MediaLibraryService() {
             autoplayLoadJob = null
             autoplaySeed = null
             loadAutoplayForCurrentTrack()
-            loadLyricsForCurrentTrack()
-            if (exoPlayer.isPlaying) startLyricsTicker()
+            playbackLyricsController.loadForCurrentTrack()
+            if (exoPlayer.isPlaying) playbackLyricsController.startTicker()
             refreshCustomLayouts()
         }
 
@@ -1985,7 +2005,7 @@ class PlaybackService : MediaLibraryService() {
         routePartyNext = { partySync?.routeNext() == true },
         routePartyPrevious = { restart -> partySync?.routePrevious(restart) == true },
         cast = speakers,
-    ) { lastPublishedSubtitle }
+    ) { playbackLyricsController.currentSubtitle }
 
     /**
      * The stream a Cast receiver can open for [item], or null when there is none
@@ -4449,8 +4469,8 @@ class PlaybackService : MediaLibraryService() {
         // Covers crossfades too: a blended advance never reaches
         // onMediaItemTransition, and [adoptPlayer] calls this handler by hand.
         publishWidgetState()
-        loadLyricsForCurrentTrack()
-        if (exoPlayer.isPlaying) startLyricsTicker()
+        playbackLyricsController.loadForCurrentTrack()
+        if (exoPlayer.isPlaying) playbackLyricsController.startTicker()
     }
 
     /** The background hunt for a better copy of whatever is playing. */
@@ -8035,7 +8055,7 @@ class PlaybackService : MediaLibraryService() {
             ) { synced, sources, order, prio ->
                 synced to sources
             }.distinctUntilChanged().collect {
-                loadLyricsForCurrentTrack()
+                playbackLyricsController.loadForCurrentTrack()
             }
         }
         scope.launch {
@@ -8584,11 +8604,9 @@ class PlaybackService : MediaLibraryService() {
         // swipe-away, so a widget left on the home screen would sit there with a
         // pause glyph on a service that no longer exists.
         publishWidgetState(playing = false)
-        lyricsTickerJob?.cancel()
-        lyricsTickerJob = null
-        serviceLyricsJob?.cancel()
-        serviceLyricsJob = null
-        serviceLyrics = null
+        if (playbackLyricsControllerDelegate.isInitialized()) {
+            playbackLyricsController.release()
+        }
         cancelPrefetch()
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()
@@ -8660,103 +8678,6 @@ class PlaybackService : MediaLibraryService() {
         localBitrateCache.clear()
         measuredBitrateCache.clear()
         super.onDestroy()
-    }
-
-    private fun loadLyricsForCurrentTrack() {
-        val currentSong = player?.currentMediaItem?.toSong() ?: run {
-            serviceLyrics = null
-            stopLyricsTicker()
-            return
-        }
-
-        if (!AppSettings.syncedLyrics.value) {
-            serviceLyrics = null
-            stopLyricsTicker()
-            return
-        }
-
-        val trackDurationMs = (player?.duration ?: 0L).takeIf { it > 0 } ?: 0L
-
-        serviceLyricsJob?.cancel()
-        serviceLyricsJob = scope.launch(Dispatchers.IO) {
-            var lines: List<LyricLine>? =
-                CommunityTtmlLyricsStore.read(filesDir, currentSong.videoId)
-                    ?: CustomLyricsStore.read(filesDir, currentSong.videoId)
-            val localUri = currentSong.localUri
-            if (lines == null && localUri != null) {
-                lines = EmbeddedLyrics.forUri(this@PlaybackService, localUri)
-            }
-            if (lines == null) {
-                val found = LyricsRepository.lyrics(
-                    videoId = currentSong.videoId,
-                    title = currentSong.title,
-                    artist = currentSong.artist,
-                    durationMs = trackDurationMs,
-                    album = currentSong.albumName,
-                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
-                    order = AppSettings.lyricsSourceOrder.value,
-                    prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
-                )
-                lines = found?.lines
-            }
-            withContext(Dispatchers.Main) {
-                serviceLyrics = lines
-                if (player?.isPlaying == true) {
-                    updateLyricSubtitle()
-                }
-            }
-        }
-    }
-
-    private fun startLyricsTicker() {
-        if (lyricsTickerJob?.isActive == true) return
-        lyricsTickerJob = scope.launch(Dispatchers.Main) {
-            while (isActive) {
-                updateLyricSubtitle()
-                delay(500L)
-            }
-        }
-    }
-
-    private fun stopLyricsTicker() {
-        lyricsTickerJob?.cancel()
-        lyricsTickerJob = null
-        updateLyricSubtitle()
-    }
-
-    private fun updateLyricSubtitle() {
-        val exoPlayer = player ?: return
-        val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
-        val lines = serviceLyrics
-        val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
-        val subtitleText = if (lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
-            val idx = lines.indexOfLast { it.timeMs <= pos }
-            val currentLine = lines.getOrNull(idx)
-            if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
-                "♪ ${currentLine.text}"
-            } else {
-                currentSong.artist
-            }
-        } else {
-            currentSong.artist
-        }
-
-        if (subtitleText != lastPublishedSubtitle) {
-            lastPublishedSubtitle = subtitleText
-            // buildUpon() off the metadata that's already playing, not a fresh
-            // Builder() — a synced lyric line can advance every second or two,
-            // and re-stating setArtworkUri() on every tick made media3 treat
-            // the cover as newly changed that often, racing its own artwork
-            // decode/cache against the legacy MediaSession broadcast and
-            // crashing with "cannot use a recycled source in createBitmap".
-            // Carrying the existing artwork field forward keeps that field
-            // untouched while still firing onMediaMetadataChanged for the
-            // subtitle itself.
-            exoPlayer.playlistMetadata = exoPlayer.mediaMetadata
-                .buildUpon()
-                .setSubtitle(subtitleText)
-                .build()
-        }
     }
 
     /**

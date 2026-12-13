@@ -127,4 +127,34 @@ class LocaleStringsTest(private val tag: String) {
             missingKeys.isEmpty(),
         )
     }
+    @Test
+    fun settingsHomeLabels_haveIndonesianTranslations() {
+        val document = parse(File(resDir, "values-id/strings.xml"))
+        val values = buildMap {
+            val nodes = document.getElementsByTagName("string")
+            for (i in 0 until nodes.length) {
+                val element = nodes.item(i) as Element
+                put(element.getAttribute("name"), element.textContent.trim())
+            }
+        }
+        val expected = mapOf(
+            "settings" to "Pengaturan",
+            "settings_search_hint" to "Cari pengaturan",
+            "quick_access" to "Akses cepat",
+            "theme" to "Tema",
+            "check_for_updates" to "Periksa pembaruan",
+            "account_integrations" to "Akun & integrasi",
+            "not_signed_in" to "Belum masuk",
+            "listen_together" to "Dengar bersama",
+            "audio_quality" to "Kualitas audio",
+            "source" to "Sumber",
+            "direct_source_stream" to "Streaming langsung dari sumber",
+            "on_wifi" to "Saat Wi-Fi",
+            "on_mobile_data" to "Saat data seluler",
+        )
+        for ((key, translated) in expected) {
+            assertEquals("values-id/strings.xml: $key", translated, values[key])
+        }
+    }
+
 }

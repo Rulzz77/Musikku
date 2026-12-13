@@ -412,7 +412,7 @@ class PrecisionAudioSink(
             dspChain.process(audioBlock)
             // Only the audible sink feeds the read-only lyrics auto-sync observer.
             // The spare crossfade player must never contaminate the vocal envelope.
-            if (isAudible()) PosterSpectrumTap.observe(audioBlock, configuredSampleRate)
+            if (isAudible()) PlaybackSpectrumTap.observe(audioBlock, configuredSampleRate)
 
             // Encode processed samples to target PCM output buffer (Float32 or PCM16)
             outputByteBuffer.clear()

@@ -22,13 +22,14 @@ import kotlin.math.sqrt
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * One-tap background vocal-alignment engine for Lyrics Auto-Sync.
+ * One-tap audio-envelope alignment engine for Lyrics Auto-Sync.
  *
- * Listens read-only to live midrange energy (~300 Hz – 3.4 kHz) via [PlaybackSpectrumTap]
- * for ~6 seconds without downloading extra audio or touching playback samples, then
- * cross-correlates the heard midrange-energy envelope & onsets against the expected lyric singing
- * envelope across [MIN_LYRICS_OFFSET_MS]..[MAX_LYRICS_OFFSET_MS] to compute and save a
- * per-song timing offset.
+ * Observes read-only midrange energy (250 Hz–4 kHz) via [PlaybackSpectrumTap] for
+ * about six seconds, then cross-correlates the energy envelope and its onsets with
+ * the timed lyric intervals. This is a frequency-band heuristic, not vocal
+ * source separation; strong instruments can contribute to the measurement.
+ *
+ * Only a sufficiently strong and distinct match is saved as a per-song offset.
  */
 class LyricsAutoSyncEngine(
     private val saveOffset: (songId: String, offsetMs: Int) -> Unit,
@@ -135,13 +136,13 @@ class LyricsAutoSyncEngine(
         }
     }
 
-    private fun computeBestOffset(
+    internal fun computeBestOffset(
         lines: List<LyricLine>,
         positions: LongArray,
         heardEnergy: FloatArray,
     ): Int? {
         val n = heardEnergy.size
-        // Compute vocal onsets (positive energy rises) alongside raw vocal presence.
+        // Compute midrange onsets (positive energy rises) alongside raw energy.
         val heardOnsets = FloatArray(n) { i ->
             if (i == 0) 0f else max(0f, heardEnergy[i] - heardEnergy[i - 1])
         }
@@ -209,8 +210,11 @@ class LyricsAutoSyncEngine(
             offset += 25
         }
 
-        // Require a meaningful positive correlation so instrumental sections don't produce random offsets.
+        // Reject weak matches and ambiguous peaks. A broad instrumental envelope
+        // can correlate loosely with many lyric windows; saving one of those is worse
+        // than asking the listener to adjust the offset manually.
         if (bestScore < 0.08f) return null
+        if (secondBest.isFinite() && bestScore - secondBest < 0.02f) return null
         return bestOffset
     }
 

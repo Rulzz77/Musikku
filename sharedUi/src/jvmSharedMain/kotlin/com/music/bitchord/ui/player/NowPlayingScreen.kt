@@ -2441,6 +2441,9 @@ fun NowPlayingScreen(
         if (lyricsOffsetOpen) {
             LyricsOffsetSheet(
                 videoId = song.videoId,
+                lyrics = lyrics.orEmpty(),
+                isPlaying = isPlaying && position.advancing,
+                currentPositionMs = { position.positionMs },
                 hazeState = overlayHaze,
                 onDismiss = onDismissLyricsOffset,
                 fullscreen = lyricsFullscreenVisible,

@@ -29,6 +29,7 @@ class AppUpdateCheckerTest {
         assertNotNull(selected)
         assertEquals("arm64-v8a", selected?.variant)
         assertEquals(arm64Hash, selected?.sha256)
+        assertEquals(12_345L, selected?.sizeBytes)
         assertTrue(selected?.url?.endsWith("MusikKu-arm64-v8a.apk") == true)
     }
 
@@ -152,6 +153,64 @@ class AppUpdateCheckerTest {
         assertFalse(AppUpdateChecker.sha256Matches("short", expected))
     }
 
+    @Test
+    fun `parses a valid HTTP content range for resumed downloads`() {
+        val range = AppUpdateChecker.parseContentRange("bytes 5242880-9999999/10000000")
+
+        assertNotNull(range)
+        assertEquals(5_242_880L, range?.start)
+        assertEquals(9_999_999L, range?.end)
+        assertEquals(10_000_000L, range?.total)
+    }
+
+    @Test
+    fun `rejects malformed or impossible HTTP content ranges`() {
+        assertNull(AppUpdateChecker.parseContentRange(null))
+        assertNull(AppUpdateChecker.parseContentRange("bytes 10-9/100"))
+        assertNull(AppUpdateChecker.parseContentRange("bytes 10-100/100"))
+        assertNull(AppUpdateChecker.parseContentRange("items 10-20/100"))
+    }
+
+    @Test
+    fun `appends only when server confirms the exact requested byte offset`() {
+        assertTrue(
+            AppUpdateChecker.shouldAppendPartial(
+                existingBytes = 5_242_880L,
+                responseCode = 206,
+                contentRange = "bytes 5242880-9999999/10000000",
+            ),
+        )
+        assertFalse(
+            AppUpdateChecker.shouldAppendPartial(
+                existingBytes = 5_242_880L,
+                responseCode = 206,
+                contentRange = "bytes 0-9999999/10000000",
+            ),
+        )
+        assertFalse(
+            AppUpdateChecker.shouldAppendPartial(
+                existingBytes = 5_242_880L,
+                responseCode = 200,
+                contentRange = null,
+            ),
+        )
+        assertFalse(
+            AppUpdateChecker.shouldAppendPartial(
+                existingBytes = 0L,
+                responseCode = 206,
+                contentRange = "bytes 0-9999999/10000000",
+            ),
+        )
+    }
+
+    @Test
+    fun `download progress is derived from durable bytes and bounded`() {
+        assertEquals(0.5f, AppUpdateChecker.downloadProgress(50L, 100L), 0.0001f)
+        assertEquals(1f, AppUpdateChecker.downloadProgress(150L, 100L), 0.0001f)
+        assertEquals(0f, AppUpdateChecker.downloadProgress(50L, null), 0.0001f)
+        assertEquals(0f, AppUpdateChecker.downloadProgress(50L, 0L), 0.0001f)
+    }
+
     private fun releaseJson(vararg assets: String) =
         Json.parseToJsonElement(
             """{"assets":[${assets.joinToString(",")}]}""",
@@ -162,8 +221,9 @@ class AppUpdateCheckerTest {
         digest: String?,
         state: String = "uploaded",
         url: String = "https://github.com/Rulzz77/Musikku/releases/download/v0.1.93/$name",
+        size: Long = 12_345L,
     ): String {
         val digestJson = digest?.let { """"digest":"sha256:$it",""" } ?: ""
-        return """{"name":"$name","browser_download_url":"$url",$digestJson"state":"$state"}"""
+        return """{"name":"$name","browser_download_url":"$url","size":$size,$digestJson"state":"$state"}"""
     }
 }

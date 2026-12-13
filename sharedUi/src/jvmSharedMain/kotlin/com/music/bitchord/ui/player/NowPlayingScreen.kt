@@ -2572,23 +2572,18 @@ fun NowPlayingScreen(
                                 canvasFrameState = fullscreenCanvasFrame,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            BoxWithConstraints(
+                            Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val displayAspect = canvasAspect
-                                    .takeIf { it.isFinite() && it > 0f }
-                                    ?: (9f / 16f)
-                                val canvasWidth = (maxHeight * displayAspect)
-                                    .coerceAtMost(maxWidth * 0.72f)
-                                val canvasHeight = canvasWidth / displayAspect
+                                // Match the live Canvas pane used beside lyrics:
+                                // 46% of the fullscreen width and the full height.
+                                // Only its placement changes when there are no lyrics.
                                 Box(
                                     modifier = Modifier
-                                        .width(canvasWidth)
-                                        .height(canvasHeight)
+                                        .fillMaxWidth(0.46f)
+                                        .fillMaxHeight()
                                         .graphicsLayer {
-                                            // Fade just the outer few percent into the
-                                            // blurred copy behind it; keep the main image sharp.
                                             compositingStrategy = CompositingStrategy.Offscreen
                                         }
                                         .drawWithContent {

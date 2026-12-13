@@ -22,11 +22,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 
 object AppUpdateChecker {
 
     private const val CACHE_SUBDIR = "updates"
+    private const val UPDATE_PREFERENCES = "musikku_update_download"
+    private const val KEY_VERSION = "version"
+    private const val KEY_URL = "url"
+    private const val KEY_SHA256 = "sha256"
+    private const val KEY_NOTES = "notes"
+    private const val KEY_SIZE_BYTES = "size_bytes"
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Rulzz77/Musikku/releases/latest"
@@ -49,6 +57,7 @@ object AppUpdateChecker {
         val notes: String?,
         /** SHA-256 published by GitHub for the selected APK asset. */
         val apkSha256: String? = null,
+        val apkSizeBytes: Long? = null,
     )
 
     private val _available = MutableStateFlow<UpdateInfo?>(null)
@@ -59,6 +68,10 @@ object AppUpdateChecker {
         data object Idle : DownloadState
 
         data class Downloading(
+            val fraction: Float,
+        ) : DownloadState
+
+        data class Paused(
             val fraction: Float,
         ) : DownloadState
 
@@ -145,6 +158,7 @@ object AppUpdateChecker {
                     apkUrl = apkAsset?.url,
                     notes = notes,
                     apkSha256 = apkAsset?.sha256,
+                    apkSizeBytes = apkAsset?.sizeBytes,
                 )
             } else {
                 null
@@ -205,7 +219,170 @@ object AppUpdateChecker {
         val variant: String,
         val url: String,
         val sha256: String,
+        val sizeBytes: Long? = null,
     )
+
+    internal data class ParsedContentRange(
+        val start: Long,
+        val end: Long,
+        val total: Long?,
+    )
+
+    internal fun parseContentRange(value: String?): ParsedContentRange? {
+        val match = Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
+            .matchEntire(value?.trim().orEmpty()) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val end = match.groupValues[2].toLongOrNull() ?: return null
+        val total = match.groupValues[3].takeUnless { it == "*" }?.toLongOrNull()
+        if (end < start || (total != null && (total <= end || total <= 0L))) return null
+        return ParsedContentRange(start, end, total)
+    }
+
+    /** True only when a server confirms the exact byte offset requested by Range. */
+    internal fun shouldAppendPartial(
+        existingBytes: Long,
+        responseCode: Int,
+        contentRange: String?,
+    ): Boolean = existingBytes > 0L &&
+        responseCode == 206 &&
+        parseContentRange(contentRange)?.start == existingBytes
+
+    internal fun downloadProgress(currentBytes: Long, totalBytes: Long?): Float =
+        if (totalBytes == null || totalBytes <= 0L) 0f
+        else (currentBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+
+    private fun updatePreferences(context: Context) =
+        context.applicationContext.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
+
+    private fun updateDirectory(context: Context) =
+        File(context.applicationContext.filesDir, CACHE_SUBDIR)
+
+    private fun safeVersionToken(version: String): String? =
+        version.takeIf { Regex("^[A-Za-z0-9._-]{1,64}$").matches(it) }
+
+    private fun targetApk(context: Context, version: String): File? {
+        val token = safeVersionToken(version) ?: return null
+        return File(updateDirectory(context), "musikku-$token.apk")
+    }
+
+    private fun partialApk(context: Context, version: String): File? =
+        targetApk(context, version)?.let { File(it.parentFile, it.name + ".part") }
+
+    private fun persistUpdateInfo(context: Context, info: UpdateInfo) {
+        val saved = updatePreferences(context).edit()
+            .putString(KEY_VERSION, info.version)
+            .putString(KEY_URL, info.apkUrl)
+            .putString(KEY_SHA256, info.apkSha256)
+            .putString(KEY_NOTES, info.notes)
+            .putLong(KEY_SIZE_BYTES, info.apkSizeBytes ?: 0L)
+            .commit()
+        check(saved) { "Tidak dapat menyimpan informasi pembaruan." }
+    }
+
+    private fun clearPersistedUpdateInfo(context: Context) {
+        updatePreferences(context).edit().clear().commit()
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isVerifiedApk(file: File, info: UpdateInfo): Boolean {
+        if (!file.isFile || file.length() <= 0L) return false
+        val expectedSize = info.apkSizeBytes
+        if (expectedSize != null && expectedSize > 0L && file.length() != expectedSize) return false
+        val expectedHash = info.apkSha256 ?: return false
+        return runCatching { sha256Matches(expectedHash, sha256Of(file)) }.getOrDefault(false)
+    }
+
+    /**
+     * Rehydrates the update dialog from app-private storage before MainActivity
+     * observes AppUpdateChecker.available. Completed APKs stay installable
+     * across process death; partial files are exposed as Paused and resumed
+     * with HTTP Range on the next Download action.
+     */
+    suspend fun restorePersistedDownload(context: Context) = withContext(Dispatchers.IO) {
+        val prefs = updatePreferences(context)
+        val version = prefs.getString(KEY_VERSION, null) ?: return@withContext
+        if (safeVersionToken(version) == null) {
+            clearPersistedUpdateInfo(context)
+            return@withContext
+        }
+        val target = targetApk(context, version) ?: return@withContext
+        val partial = partialApk(context, version) ?: return@withContext
+        val url = prefs.getString(KEY_URL, null)
+        val sha256 = prefs.getString(KEY_SHA256, null)
+        if (
+            !isNewer(version, APP_VERSION) ||
+            url.isNullOrBlank() ||
+            !url.startsWith("https://github.com/", ignoreCase = true) ||
+            sha256.isNullOrBlank() ||
+            !isValidSha256(sha256)
+        ) {
+            target.delete()
+            partial.delete()
+            clearPersistedUpdateInfo(context)
+            _available.value = null
+            _download.value = DownloadState.Idle
+            return@withContext
+        }
+
+        val size = prefs.getLong(KEY_SIZE_BYTES, 0L).takeIf { it > 0L }
+        val info = UpdateInfo(
+            version = version,
+            apkUrl = url,
+            notes = prefs.getString(KEY_NOTES, null),
+            apkSha256 = sha256,
+            apkSizeBytes = size,
+        )
+        if (isVerifiedApk(target, info)) {
+            _download.value = DownloadState.Ready(target)
+            _available.value = info
+            return@withContext
+        }
+        if (target.exists()) target.delete()
+
+        if (partial.isFile && partial.length() > 0L) {
+            val partialLength = partial.length()
+            if (size != null && partialLength > size) {
+                partial.delete()
+                _download.value = DownloadState.Idle
+                return@withContext
+            }
+            // The process may have died after the final byte was written but
+            // before the .part file was renamed. Verify it and recover Install.
+            if (size != null && partialLength == size) {
+                if (isVerifiedApk(partial, info)) {
+                    check(partial.renameTo(target)) {
+                        "APK selesai diunduh tetapi tidak dapat dipulihkan."
+                    }
+                    _download.value = DownloadState.Ready(target)
+                    _available.value = info
+                    return@withContext
+                }
+                partial.delete()
+                _download.value = DownloadState.Failed(
+                    "Verifikasi APK yang tersimpan gagal. Silakan unduh ulang.",
+                )
+                _available.value = info
+                return@withContext
+            }
+            _download.value = DownloadState.Paused(downloadProgress(partialLength, size))
+        } else {
+            if (partial.exists()) partial.delete()
+            _download.value = DownloadState.Idle
+        }
+        _available.value = info
+    }
 
     internal fun apkAssetPrefix(applicationId: String): String =
         if (applicationId == "id.musikku.dev") DEVELOPMENT_APK_PREFIX else PRODUCTION_APK_PREFIX
@@ -243,6 +420,8 @@ object AppUpdateChecker {
                     variant = name.substring(apkPrefix.length).substringBeforeLast("."),
                     url = url,
                     sha256 = sha256.lowercase(),
+                    sizeBytes = asset["size"]?.jsonPrimitive?.contentOrNull
+                        ?.toLongOrNull()?.takeIf { it > 0L },
                 )
             }
             .orEmpty()
@@ -264,251 +443,320 @@ object AppUpdateChecker {
             )
 
     /**
-     * Clear cached update APK files.
+     * Clear old updater files from both the former cache location and the
+     * durable app-private update directory.
      */
-    suspend fun clearCache(context: Context) =
-        withContext(Dispatchers.IO) {
-
-            val directory = File(
-                context.cacheDir,
-                CACHE_SUBDIR,
-            )
-
+    suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
+        listOf(
+            File(context.cacheDir, CACHE_SUBDIR),
+            updateDirectory(context),
+        ).forEach { directory ->
             directory.listFiles()?.forEach { file ->
-                if (file.isDirectory) {
-                    file.deleteRecursively()
-                } else {
-                    file.delete()
-                }
+                if (file.isDirectory) file.deleteRecursively() else file.delete()
             }
         }
+        clearPersistedUpdateInfo(context)
+        _download.value = DownloadState.Idle
+    }
 
     /**
-     * Download APK and report progress.
+     * Downloads the verified release APK. Existing .part bytes are hashed and
+     * resumed with HTTP Range; a 200 response safely restarts from byte zero,
+     * while a matching 206 response appends only at the requested offset.
      */
     suspend fun downloadApk(context: Context) = withContext(Dispatchers.IO) {
         if (!downloadMutex.tryLock()) return@withContext
 
+        var activeCall: Call? = null
+        var temporary: File? = null
+        downloadCancelled = false
         try {
             val info = _available.value ?: return@withContext
             val url = info.apkUrl
             val expectedSha256 = info.apkSha256
-
             if (url.isNullOrBlank() || expectedSha256.isNullOrBlank()) {
                 _download.value = DownloadState.Failed(
-                    "APK atau informasi integritasnya tidak tersedia. Buka halaman rilis GitHub untuk mengunduh manual."
+                    "APK atau informasi integritasnya tidak tersedia.",
                 )
                 return@withContext
             }
-
-            if (!isValidSha256(expectedSha256)) {
+            if (!url.startsWith("https://github.com/", ignoreCase = true) || !isValidSha256(expectedSha256)) {
                 _download.value = DownloadState.Failed(
-                    "Hash APK dari GitHub tidak valid. Instalasi otomatis dibatalkan."
+                    "Informasi unduhan APK tidak valid. Instalasi otomatis dibatalkan.",
                 )
                 return@withContext
             }
 
-            downloadCancelled = false
-            _download.value = DownloadState.Downloading(0f)
+            val directory = updateDirectory(context)
+            if (!directory.exists() && !directory.mkdirs()) {
+                _download.value = DownloadState.Failed("Tidak dapat membuat folder pembaruan.")
+                return@withContext
+            }
+            val target = targetApk(context, info.version)
+                ?: throw IllegalArgumentException("Versi pembaruan tidak valid.")
+            val part = partialApk(context, info.version)
+                ?: throw IllegalArgumentException("Nama file pembaruan tidak valid.")
+            temporary = part
 
-            var partialFile: File? = null
-            var call: Call? = null
+            // Persist the exact URL, version and digest before the first byte is
+            // requested, so a killed process can identify and safely resume it.
+            persistUpdateInfo(context, info)
 
-            try {
-                val directory = File(context.cacheDir, CACHE_SUBDIR)
-                if (!directory.exists() && !directory.mkdirs()) {
-                    throw IllegalStateException("Tidak dapat membuat folder download.")
+            directory.listFiles()?.forEach { file ->
+                if (file != target && file != part && !file.deleteRecursively()) {
+                    throw IOException("Tidak dapat membersihkan file pembaruan lama.")
                 }
+            }
 
-                // Only one updater owns this directory at a time (downloadMutex).
-                directory.listFiles()?.forEach { file ->
-                    if (!file.deleteRecursively()) {
-                        throw IllegalStateException("Tidak dapat membersihkan cache APK lama.")
+            if (isVerifiedApk(target, info)) {
+                _download.value = DownloadState.Ready(target)
+                return@withContext
+            }
+            if (target.exists()) target.delete()
+
+            var existingBytes = if (part.isFile) part.length() else 0L
+            val expectedSize = info.apkSizeBytes
+            if (expectedSize != null && existingBytes > expectedSize) {
+                part.delete()
+                existingBytes = 0L
+            }
+            if (expectedSize != null && existingBytes == expectedSize && existingBytes > 0L) {
+                if (isVerifiedApk(part, info)) {
+                    check(part.renameTo(target)) { "APK terverifikasi tetapi tidak dapat disiapkan untuk pemasangan." }
+                    _download.value = DownloadState.Ready(target)
+                    return@withContext
+                }
+                part.delete()
+                existingBytes = 0L
+            }
+
+            _download.value = DownloadState.Downloading(downloadProgress(existingBytes, expectedSize))
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            if (existingBytes > 0L) {
+                part.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
                     }
                 }
+            }
 
-                val target = File(directory, "musikku-${info.version}.apk")
-                val temporary = File(directory, "${target.name}.part")
-                partialFile = temporary
-
+            fun createCall(offset: Long): Call {
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", "MusikKu-Android")
+                    .apply {
+                        if (offset > 0L) header("Range", "bytes=$offset-")
+                    }
                     .build()
+                return Http.client.newCall(request)
+            }
 
-                val activeCall = Http.client.newCall(request)
-                call = activeCall
+            activeCall = createCall(existingBytes)
+            activeDownloadCall = activeCall
+            if (downloadCancelled) {
+                _download.value = DownloadState.Paused(downloadProgress(existingBytes, expectedSize))
+                return@withContext
+            }
+
+            var response = activeCall!!.execute()
+            // A stale or non-range-aware intermediary may answer 416. Discard
+            // the unusable partial once and safely retry the same asset from zero.
+            if (response.code == 416 && existingBytes > 0L) {
+                response.close()
+                part.delete()
+                existingBytes = 0L
+                digest.reset()
+                activeCall = createCall(0L)
                 activeDownloadCall = activeCall
-                // Cancellation can race with request creation. Check again
-                // after publishing the Call so a late-created request cannot
-                // continue after the user has already pressed Cancel.
                 if (downloadCancelled) {
-                    activeCall.cancel()
-                    temporary.delete()
-                    _download.value = DownloadState.Idle
+                    _download.value = DownloadState.Paused(0f)
                     return@withContext
                 }
+                response = activeCall!!.execute()
+            }
 
-                val digest = MessageDigest.getInstance("SHA-256")
-                activeCall.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("Download gagal: HTTP ${response.code}")
-                    }
+            response.use { received ->
+                if (received.code != 200 && received.code != 206) {
+                    throw IOException("Download gagal: HTTP ${received.code}")
+                }
 
-                    val body = response.body
-                    val total = body.contentLength()
+                val contentRangeHeader = received.header("Content-Range")
+                val parsedRange = parseContentRange(contentRangeHeader)
+                if (received.code == 206 && parsedRange?.start != existingBytes) {
+                    throw IOException("Server mengirim bagian APK yang tidak sesuai. Coba lanjutkan lagi.")
+                }
 
-                    body.byteStream().use { input ->
-                        temporary.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var downloaded = 0L
+                val append = shouldAppendPartial(existingBytes, received.code, contentRangeHeader)
+                if (received.code == 200 && existingBytes > 0L) {
+                    // Server ignored Range: never append a full response to a
+                    // partial file, which would create an invalid APK.
+                    part.delete()
+                    digest.reset()
+                    existingBytes = 0L
+                }
 
-                            while (true) {
-                                if (downloadCancelled) {
-                                    temporary.delete()
-                                    _download.value = DownloadState.Idle
-                                    return@withContext
-                                }
+                val body = received.body ?: throw IOException("Respons unduhan kosong.")
+                val totalBytes = parsedRange?.total
+                    ?: expectedSize
+                    ?: body.contentLength().takeIf { it >= 0L }?.let { existingBytes + it }
+                var downloadedBytes = existingBytes
+                var bytesSinceSync = 0L
 
-                                val count = input.read(buffer)
-                                if (count == -1) break
-
-                                output.write(buffer, 0, count)
-                                digest.update(buffer, 0, count)
-                                downloaded += count
-
-                                if (total > 0L) {
-                                    val progress = downloaded.toFloat() / total.toFloat()
-                                    _download.value = DownloadState.Downloading(
-                                        progress.coerceIn(0f, 1f)
-                                    )
-                                }
+                body.byteStream().use { input ->
+                    FileOutputStream(part, append).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            if (downloadCancelled) {
+                                output.fd.sync()
+                                _download.value = DownloadState.Paused(
+                                    downloadProgress(downloadedBytes, totalBytes),
+                                )
+                                return@withContext
                             }
 
-                            output.flush()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            digest.update(buffer, 0, count)
+                            downloadedBytes += count
+                            bytesSinceSync += count
+
+                            // Keep the partial durable during long downloads, not
+                            // merely when the output stream eventually closes.
+                            if (bytesSinceSync >= 1024L * 1024L) {
+                                output.fd.sync()
+                                bytesSinceSync = 0L
+                            }
+                            _download.value = DownloadState.Downloading(
+                                downloadProgress(downloadedBytes, totalBytes),
+                            )
                         }
+                        output.flush()
+                        output.fd.sync()
                     }
                 }
+            }
 
-                if (downloadCancelled) {
-                    temporary.delete()
-                    _download.value = DownloadState.Idle
-                    return@withContext
-                }
+            if (downloadCancelled) {
+                _download.value = DownloadState.Paused(
+                    downloadProgress(part.length(), expectedSize),
+                )
+                return@withContext
+            }
 
-                check(temporary.exists() && temporary.length() > 0L) {
-                    "File APK kosong atau tidak ditemukan."
-                }
+            check(part.isFile && part.length() > 0L) {
+                "File APK kosong atau tidak ditemukan."
+            }
+            if (expectedSize != null && part.length() != expectedSize) {
+                throw IOException("Unduhan belum lengkap. Tekan lanjutkan untuk meneruskan dari bagian terakhir.")
+            }
 
-                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
-                check(sha256Matches(expectedSha256, actualSha256)) {
-                    "Verifikasi integritas APK gagal. File tidak cocok dengan rilis GitHub."
-                }
+            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!sha256Matches(expectedSha256, actualSha256)) {
+                part.delete()
+                throw IllegalStateException(
+                    "Verifikasi integritas APK gagal. Unduhan yang rusak telah dihapus.",
+                )
+            }
 
-                check(temporary.renameTo(target)) {
-                    "APK sudah diverifikasi, tetapi tidak dapat disiapkan untuk installer."
-                }
-
-                _download.value = DownloadState.Ready(target)
-            } catch (cancelled: CancellationException) {
-                partialFile?.delete()
-                _download.value = DownloadState.Idle
-                throw cancelled
-            } catch (error: Exception) {
-                partialFile?.delete()
-                _download.value = if (downloadCancelled) {
-                    DownloadState.Idle
-                } else {
-                    DownloadState.Failed(
-                        error.message ?: "Download gagal."
-                    )
-                }
-            } finally {
-                if (call != null && activeDownloadCall === call) {
-                    activeDownloadCall = null
-                }
+            if (target.exists() && !target.delete()) {
+                throw IOException("Tidak dapat mengganti APK pembaruan lama.")
+            }
+            check(part.renameTo(target)) {
+                "APK sudah diverifikasi, tetapi tidak dapat disiapkan untuk pemasang."
+            }
+            _download.value = DownloadState.Ready(target)
+        } catch (cancelled: CancellationException) {
+            val part = temporary
+            _download.value = if (part?.isFile == true) {
+                DownloadState.Paused(downloadProgress(part.length(), _available.value?.apkSizeBytes))
+            } else {
+                DownloadState.Idle
+            }
+            throw cancelled
+        } catch (error: Exception) {
+            val part = temporary
+            _download.value = if (downloadCancelled) {
+                DownloadState.Paused(
+                    if (part?.isFile == true) downloadProgress(part.length(), _available.value?.apkSizeBytes) else 0f,
+                )
+            } else {
+                DownloadState.Failed(error.message ?: "Download gagal.")
             }
         } finally {
+            if (activeCall != null && activeDownloadCall === activeCall) {
+                activeDownloadCall = null
+            }
             downloadMutex.unlock()
         }
     }
 
-    /**
-     * Cancel active download.
-     */
+    /** Request a pause. The partial APK and its metadata are deliberately kept. */
     fun cancelDownload() {
         downloadCancelled = true
         activeDownloadCall?.cancel()
     }
 
-    /**
-     * Reset download state.
-     */
+    /** Leave the last durable bytes available for the next attempt. */
     fun resetDownload() {
         cancelDownload()
-        _download.value = DownloadState.Idle
+        val fraction = when (val current = _download.value) {
+            is DownloadState.Downloading -> current.fraction
+            is DownloadState.Paused -> current.fraction
+            else -> 0f
+        }
+        _download.value = DownloadState.Paused(fraction)
     }
 
-    /**
-     * Open Android package installer.
-     */
+    /** Open Android package installer after the completed APK has been verified. */
     fun installApk(
         context: Context,
         file: File,
     ) {
-        if (!file.exists() || file.length() <= 0L) {
-            _download.value = DownloadState.Failed(
-                "File APK tidak valid."
-            )
+        val info = _available.value
+        val expectedFile = info?.let { targetApk(context, it.version) }
+        val expectedSize = info?.apkSizeBytes
+        if (
+            !file.isFile ||
+            file.length() <= 0L ||
+            expectedFile == null ||
+            runCatching { file.canonicalFile != expectedFile.canonicalFile }.getOrDefault(true) ||
+            (expectedSize != null && file.length() != expectedSize)
+        ) {
+            _download.value = DownloadState.Failed("File APK tidak valid atau tidak cocok dengan pembaruan ini.")
             return
         }
 
-        // Minta izin instalasi dari sumber tidak dikenal.
         if (!context.packageManager.canRequestPackageInstalls()) {
-
             val opened = runCatching {
-
                 context.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    )
-                        .setData(
-                            "package:${context.packageName}".toUri()
-                        )
-                        .addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK
-                        )
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .setData("package:${context.packageName}".toUri())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-
             }.isSuccess
-
             if (opened) return
         }
 
         runCatching {
-
             val uri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
                 file,
             )
-
             val intent = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(
-                    uri,
-                    "application/vnd.android.package-archive",
-                )
+                .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_ACTIVITY_NEW_TASK,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK,
                 )
-
             context.startActivity(intent)
-
         }.onFailure { error ->
-
             _download.value = DownloadState.Failed(
-                error.message ?: "Tidak dapat membuka installer."
+                error.message ?: "Tidak dapat membuka installer.",
             )
         }
     }

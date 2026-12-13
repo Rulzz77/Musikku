@@ -114,6 +114,8 @@
     <string name="update_downloading_body">Mengunduh MusikKu %1$s…</string>
     <string name="update_ready_body">MusikKu %1$s siap dipasang.</string>
     <string name="update_failed_body">Gagal mengunduh MusikKu %1$s.</string>
+    <string name="update_paused_body">Unduhan MusikKu %1$s dijeda. Lanjutkan dari bagian terakhir.</string>
+    <string name="continue_download">Lanjutkan Unduhan</string>
     <string name="download_now">Unduh Sekarang</string>
     <string name="install_now">Pasang Sekarang</string>
     <string name="later">Nanti</string>

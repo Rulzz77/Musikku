@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -7472,16 +7473,29 @@ class PlaybackService : MediaLibraryService() {
      *    is genuinely struggling, and coming back with a second of audio in
      *    hand only buys the next stall.
      */
-    private fun farBufferingLoadControl() = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            /* maxBufferMs = */ FAR_BUFFER_MS,
-            /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
-            /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
+    private fun farBufferingLoadControl(): DefaultLoadControl {
+        // Two players stay alive for crossfade, so the per-player ceiling and
+        // back buffer are scaled to the device memory class rather than giving
+        // a low-memory phone the same pair of buffers as a larger device.
+        val memory = getSystemService(ActivityManager::class.java)
+        val budget = PlaybackMemoryBudget.forDevice(
+            memoryClassMb = memory?.memoryClass ?: 384,
+            lowRamDevice = memory?.isLowRamDevice == true,
         )
-        .setTargetBufferBytes(FAR_BUFFER_BYTES)
-        .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
-        .build()
+        return DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                /* maxBufferMs = */ FAR_BUFFER_MS,
+                /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
+                /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
+            )
+            .setTargetBufferBytes(budget.targetBufferBytes)
+            .setBackBuffer(
+                /* backBufferDurationMs = */ budget.backBufferMs,
+                /* retainBackBufferFromKeyframe = */ true,
+            )
+            .build()
+    }
 
     /**
      * Renderers whose audio sink only skips silence worth skipping.
@@ -10375,15 +10389,6 @@ class PlaybackService : MediaLibraryService() {
 
         /** Past any song, so the byte ceiling is what stops loading. */
         const val FAR_BUFFER_MS = 15 * 60 * 1000
-
-        /** ~6 minutes at 160kbps: a whole track, for all but the longest. */
-        const val FAR_BUFFER_BYTES = 8 * 1024 * 1024
-
-        /**
-         * A short nudge backwards, and no more: this shares the byte ceiling
-         * above with the read-ahead it would otherwise starve.
-         */
-        const val BACK_BUFFER_MS = 30 * 1000
 
         /** Enough to cover the decoder's own latency, not seconds of dead air. */
         const val START_PLAYBACK_MS = 500

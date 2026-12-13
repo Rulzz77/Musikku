@@ -593,6 +593,9 @@ class PlaybackService : MediaLibraryService() {
 
     private var crossfade: CrossfadeController? = null
 
+    // Read by Media3 audio renderers on the playback thread; owned by CrossfadeController.
+    @Volatile private var needsAutoMixAudioClock = false
+
     /**
      * What the players currently in hand were built for.
      *
@@ -2215,6 +2218,7 @@ class PlaybackService : MediaLibraryService() {
             syncedLines = ::loopMixLyrics,
             loudnessGain = ::loudnessGainFor,
             onMixPositionJump = { wrapped -> (mediaSession?.player as? SessionPlayer)?.announceMixPosition(wrapped) },
+            onAutoMixAudioClockNeeded = { needsAutoMixAudioClock = it },
         )
 
     /**
@@ -7561,7 +7565,7 @@ class PlaybackService : MediaLibraryService() {
         equalizer: EqualizerProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
-    ) = object : FfmpegFallbackRenderersFactory(this) {
+    ) = object : FfmpegFallbackRenderersFactory(this, needsAutoMixClock = { needsAutoMixAudioClock }) {
         init {
             // Do not force PCM_FLOAT onto an OEM speaker mixer merely because
             // the preference asks for it. The selected route must advertise
@@ -10605,7 +10609,10 @@ class PlaybackService : MediaLibraryService() {
  * decode whatever it is auditioning or it can never prove it — and with the
  * same decoder, or the proof is of something else.
  */
-private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+private open class FfmpegFallbackRenderersFactory(
+    context: Context,
+    private val needsAutoMixClock: (() -> Boolean)? = null,
+) : DefaultRenderersFactory(context) {
     override fun buildAudioRenderers(
         context: Context,
         extensionRendererMode: Int,
@@ -10616,6 +10623,7 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
         eventListener: AudioRendererEventListener,
         out: ArrayList<Renderer>,
     ) {
+        val firstAudioRenderer = out.size
         super.buildAudioRenderers(
             context,
             extensionRendererMode,
@@ -10627,6 +10635,11 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
             out,
         )
         out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+        if (needsAutoMixClock != null) {
+            for (index in firstAudioRenderer until out.size) {
+                out[index] = AutoMixAudioClockRenderer(out[index], needsAutoMixClock)
+            }
+        }
     }
 }
 

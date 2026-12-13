@@ -88,6 +88,18 @@ internal object SpotifyToken {
         appContext = context.applicationContext
     }
 
+    /**
+     * A one-way account partition key for public Spotify library metadata.
+     * The SP_DC cookie itself is never returned to or stored by the snapshot cache.
+     */
+    fun cacheAccountKey(): String? {
+        val cookie = AppSettings.spotifySpdcToken.value.trim()
+        if (cookie.isEmpty()) return null
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(cookie.toByteArray(Charsets.UTF_8))
+        return digest.take(16).joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
     fun invalidate() {
         cachedAccessToken = null
         accessTokenExpiresAtMs = 0L

@@ -87,7 +87,8 @@ internal fun LyricsOffsetSheet(
     var thisSong by remember(videoId) { mutableStateOf(true) }
     val globalMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val songOffsets by PlayerSettings.songLyricsOffsets.collectAsStateWithLifecycle()
-    val offsetMs = if (thisSong) songOffsets[videoId] ?: 0 else globalMs
+    val songOffsetMs = songOffsets[videoId] ?: 0
+    val offsetMs = if (thisSong) songOffsetMs else globalMs
     val setOffsetMs: (Int) -> Unit = {
         if (thisSong) PlayerSettings.setSongLyricsOffsetMs(videoId, it) else PlayerSettings.setLyricsOffsetMs(it)
     }
@@ -229,12 +230,12 @@ internal fun LyricsOffsetSheet(
                 else Res.string.lyrics_auto_sync,
             ),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White.copy(alpha = if (hasTimedLyrics) 0.9f else 0.35f),
+            color = Color.White.copy(alpha = if (hasTimedLyrics && thisSong) 0.9f else 0.35f),
             modifier = Modifier
                 .padding(top = 10.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (hasTimedLyrics) 0.10f else 0.04f))
-                .clickable(enabled = hasTimedLyrics) {
+                .background(Color.White.copy(alpha = if (hasTimedLyrics && thisSong) 0.10f else 0.04f))
+                .clickable(enabled = hasTimedLyrics && thisSong) {
                     haptics.play(Haptic.Tap)
                     if (activeSync is LyricsAutoSyncState.Listening) {
                         PlayerPlatform.host.cancelLyricsAutoSync()
@@ -244,7 +245,7 @@ internal fun LyricsOffsetSheet(
                             lines = lyrics,
                             isPlaying = { latestIsPlaying },
                             currentPositionMs = { latestPosition() },
-                            previousOffsetMs = offsetMs,
+                            previousOffsetMs = songOffsetMs,
                         )
                     }
                 }

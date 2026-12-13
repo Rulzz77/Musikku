@@ -2566,8 +2566,8 @@ fun NowPlayingScreen(
                         // configured cover/artist/colour backdrop remains visible.
                         if (canvas != null) {
                             // The captured frame is stretched and blurred only as the side
-                            // ambience. The live decoder below remains the one sharp Canvas,
-                            // centred at its real aspect ratio.
+                            // ambience. The one live decoder stays sharp in the same centred
+                            // 46%-wide panel used by the lyrics-present layout.
                             FullscreenCanvasBlurredSides(
                                 canvasFrameState = fullscreenCanvasFrame,
                                 modifier = Modifier.fillMaxSize(),
@@ -2652,8 +2652,8 @@ fun NowPlayingScreen(
                                 ),
                         )
                         if (lyricsControlsOpen) {
-                            // Keep the controls inside the same centred 46% panel as
-                            // the live Canvas. The blurred side ambience stays clear
+                            // When Canvas is present, keep every control inside its
+                            // centred 46% panel. The blurred side ambience stays clear
                             // of buttons, labels and the seek bar.
                             Box(
                                 modifier = Modifier

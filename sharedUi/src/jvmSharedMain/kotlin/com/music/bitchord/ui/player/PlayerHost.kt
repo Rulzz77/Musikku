@@ -351,6 +351,15 @@ interface PlayerSettingsSource {
     fun setMixViewOpen(open: Boolean)
 }
 
+sealed interface LyricsAutoSyncState {
+    data object Idle : LyricsAutoSyncState
+    data class Listening(val songId: String, val progress: Float) : LyricsAutoSyncState
+    data class Synced(val songId: String, val offsetMs: Int, val previousOffsetMs: Int) : LyricsAutoSyncState
+    data class Failed(val songId: String, val needsPlayback: Boolean = false) : LyricsAutoSyncState
+}
+
+private val DefaultLyricsAutoSync = MutableStateFlow<LyricsAutoSyncState>(LyricsAutoSyncState.Idle)
+
 private val defaultFalsePlayerSetting: StateFlow<Boolean> = MutableStateFlow(false)
 private val defaultTruePlayerSetting: StateFlow<Boolean> = MutableStateFlow(true)
 private val defaultAutoMixArtwork: StateFlow<AutoMixArtworkPreferences> =

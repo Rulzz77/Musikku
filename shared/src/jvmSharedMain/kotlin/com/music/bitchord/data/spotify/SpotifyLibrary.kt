@@ -137,7 +137,11 @@ object SpotifyLibrary {
             val fresh = listOf(
                 SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER),
             ) + collected
-            accountKey?.let { snapshotCache.putPlaylists(it, fresh) }
+            // The Spotify account can change while pagination is in flight.
+            // Never persist rows under a different account's cache partition.
+            if (accountKey != null && snapshotAccountKey() == accountKey) {
+                snapshotCache.putPlaylists(accountKey, fresh)
+            }
             fresh
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -184,7 +188,11 @@ object SpotifyLibrary {
                 onPage(collected.toList())
                 offset = nextSpotifyPageOffset(offset, total, raw) ?: break
             }
-            accountKey?.let { snapshotCache.putTracks(it, playlistId, collected) }
+            // The Spotify account can change while pagination is in flight.
+            // Never persist rows under a different account's cache partition.
+            if (accountKey != null && snapshotAccountKey() == accountKey) {
+                snapshotCache.putTracks(accountKey, playlistId, collected)
+            }
             collected
         } catch (cancelled: CancellationException) {
             throw cancelled

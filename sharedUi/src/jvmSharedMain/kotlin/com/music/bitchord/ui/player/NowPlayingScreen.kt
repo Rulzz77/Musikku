@@ -2554,17 +2554,7 @@ fun NowPlayingScreen(
                                     ),
                                 ),
                         )
-                        FullscreenLyricsEmptyState(
-                            looking = !lyricsUnavailable,
-                            onRetry = {
-                                revealLyricsControls()
-                                onReloadLyrics()
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 28.dp, vertical = 76.dp),
-                        )
-                        if (lyricsControlsOpen) {
+                        if (lyricsControlsOpen || lyrics.isNullOrEmpty()) {
                             FullscreenLyricsToolbar(
                                 onOpenQueue = { revealLyricsControls(); toggleQueue() },
                                 onOpenOutput = { revealLyricsControls(); openAudioOutput() },
@@ -2576,13 +2566,14 @@ fun NowPlayingScreen(
                                 onOpenMenu = { revealLyricsControls(); onOpenMenu() },
                                 onExitFullscreen = exitLyricsFullscreen,
                                 modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(start = 18.dp, top = 12.dp),
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp),
                             )
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
+                                    .widthIn(max = 560.dp)
                                     .padding(horizontal = 22.dp, vertical = 18.dp),
                             ) {
                                 Text(
@@ -2593,6 +2584,8 @@ fun NowPlayingScreen(
                                     color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 Text(
                                     text = song.artist,
@@ -2600,7 +2593,8 @@ fun NowPlayingScreen(
                                     color = Color.White.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 PlayerScrubber(

@@ -143,7 +143,7 @@ internal object PlaybackSpectrumTap {
                     val uR = re[i + k]
                     val uI = im[i + k]
                     val vR = re[i + k + halfLen] * wR - im[i + k + halfLen] * wI
-                    val vI = re[i + k + halfLen] * wR + im[i + k + halfLen] * wI
+                    val vI = re[i + k + halfLen] * wI + im[i + k + halfLen] * wR
                     re[i + k] = uR + vR
                     im[i + k] = uI + vI
                     re[i + k + halfLen] = uR - vR

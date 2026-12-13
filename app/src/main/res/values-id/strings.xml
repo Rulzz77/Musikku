@@ -33,8 +33,8 @@
     <string name="local_music">Musik Lokal</string>
     <string name="audio_files_on_device">File audio di perangkat</string>
     <string name="on_device">Di Perangkat</string>
-    <string name="playlists">Playlist</string>
-    <string name="new_playlist">Playlist baru</string>
+    <string name="playlists">Daftar putar</string>
+    <string name="new_playlist">Daftar putar baru</string>
     <string name="saved_to_youtube_music">Disimpan ke YouTube Music</string>
     <string name="sign_in">Masuk</string>
     <string name="sign_out">Keluar</string>
@@ -43,8 +43,8 @@
     <string name="retry">Coba lagi</string>
     <string name="shuffle">Acak</string>
     <string name="more">Lainnya</string>
-    <string name="sign_in_to_add_to_playlist">Masuk untuk menambahkan ke playlist</string>
-    <string name="add_to_playlist">Tambahkan ke playlist</string>
+    <string name="sign_in_to_add_to_playlist">Masuk untuk menambahkan ke daftar putar</string>
+    <string name="add_to_playlist">Tambahkan ke daftar putar</string>
     <string name="add_to_library">Tambahkan ke perpustakaan</string>
     <string name="remove_from_library">Hapus dari perpustakaan</string>
     <string name="download_all">Unduh semua</string>
@@ -153,7 +153,7 @@
     <string name="spatial_audio_subtitle">Melebarkan trek stereo untuk pengalaman yang lebih imersif</string>
     <string name="spatial_audio_atmos_subtitle">Dijeda untuk lagu ini — Dolby Atmos sudah spasial</string>
     <string name="animated_cover_cellular">Putar sampul animasi lewat data seluler</string>
-    <string name="replay">Replay</string>
+    <string name="replay">Rekap Musik</string>
     <string name="replay_subtitle">Lagu, artis, album, dan genre teratas Anda</string>
     <string name="work_out_genres">Hitung genre</string>
     <string name="export_data">Ekspor data</string>
@@ -205,7 +205,7 @@
     <string name="blocking">Memblokir</string>
     <string name="crossfade">Transisi silang</string>
     <string name="crossfade_subtitle">Memadukan satu trek ke trek berikutnya</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Campur otomatis [BETA]</string>
     <string name="skip_silence">Lewati keheningan</string>
     <string name="skip_silence_subtitle">Memotong jeda lebih dari satu detik</string>
     <string name="skip_silence_float_subtitle">Tidak tersedia pada keluaran float 32-bit</string>
@@ -253,8 +253,8 @@
     <string name="dark">Gelap</string>
     <string name="theme_pink">Merah muda</string>
     <string name="full_screen_cover_art_subtitle">Membuat sampul memenuhi tepi pemutar alih-alih berbentuk persegi</string>
-    <string name="full_screen_detail_cover">Sampul album/playlist layar penuh</string>
-    <string name="full_screen_detail_cover_subtitle">Membuat sampul album dan playlist memenuhi tepi halaman alih-alih berbingkai</string>
+    <string name="full_screen_detail_cover">Sampul album/daftar putar layar penuh</string>
+    <string name="full_screen_detail_cover_subtitle">Membuat sampul album dan daftar putar memenuhi tepi halaman alih-alih berbingkai</string>
     <string name="show_total_duration">Tampilkan durasi total</string>
     <string name="show_total_duration_subtitle">Menampilkan durasi penuh lagu, bukan sisa waktu pemutaran</string>
     <string name="animated_cover_art_subtitle">Memutar video berulang yang disertakan beberapa rilisan alih-alih sampul diam</string>
@@ -300,7 +300,7 @@
     <string name="copy_log">Salin log</string>
     <string name="couldnt_find">Tidak dapat menemukan %1$s</string>
     <string name="couldnt_open_link">Tidak dapat membuka tautan itu</string>
-    <string name="create_playlist">Buat playlist</string>
+    <string name="create_playlist">Buat daftar putar</string>
     <string name="customize_card">Sesuaikan kartu</string>
     <string name="customize_card_subtitle">Status, teks, dan kedua tombol</string>
     <string name="delete">Hapus</string>
@@ -340,9 +340,9 @@
     <string name="mobile_data">Data seluler</string>
     <string name="couldnt_load_tracks">Tidak dapat memuat trek ini</string>
     <string name="wifi_only_download_refusal">Unduhan dibatasi hanya lewat Wi-Fi. Nonaktifkan itu di Pengaturan untuk menggunakan data seluler.</string>
-    <string name="pinned_playlist_limit">Hanya %1$d playlist yang dapat disematkan</string>
-    <string name="downloaded_playlist">Playlist yang diunduh</string>
-    <string name="library_sign_in_description">Masuk ke akun Google Anda untuk melihat lagu yang disukai, playlist, dan riwayat YouTube Music Anda.</string>
+    <string name="pinned_playlist_limit">Hanya %1$d daftar putar yang dapat disematkan</string>
+    <string name="downloaded_playlist">Daftar putar yang diunduh</string>
+    <string name="library_sign_in_description">Masuk ke akun Google Anda untuk melihat lagu yang disukai, daftar putar, dan riwayat YouTube Music Anda.</string>
     <string name="downloads_progress">Unduhan · %1$d%%</string>
     <string name="downloads_finished">Unduhan · selesai</string>
     <string name="downloading_progress">Mengunduh · %1$d%%</string>
@@ -355,7 +355,7 @@
     <string name="history_sign_in_required">Masuk untuk melihat apa yang telah Anda dengarkan</string>
     <string name="history_empty">Belum ada yang diputar</string>
     <string name="no_results">Tidak ada hasil</string>
-    <string name="downloaded_playlist_empty">Tidak ada lagi dari playlist ini yang tersimpan di perangkat ini</string>
+    <string name="downloaded_playlist_empty">Tidak ada lagi dari daftar putar ini yang tersimpan di perangkat ini</string>
     <string name="no_local_audio_found">Tidak ada file audio yang ditemukan di perangkat ini</string>
     <string name="no_internet_connection">Tidak ada koneksi internet</string>
     <string name="youtube_request_rejected">YouTube Music menolak permintaan ini. Coba masuk lagi.</string>
@@ -376,7 +376,7 @@
     <plurals name="all_songs_downloaded">
         <item quantity="other">Semua %1$d lagu diunduh</item>
     </plurals>
-    <string name="your_playlists">Playlist Anda</string>
+    <string name="your_playlists">Daftar putar Anda</string>
     <string name="who_can_see_it">Siapa yang dapat melihatnya</string>
     <string name="about_artist">Tentang artis</string>
     <string name="about_album">Tentang album</string>
@@ -415,7 +415,7 @@
     <string name="min_song_duration_subtitle">Lagu yang lebih pendek tidak akan di-scrobble</string>
     <string name="monthly_listeners">%1$s pendengar bulanan</string>
     <string name="name">Nama</string>
-    <string name="no_playlists_yet">Belum ada playlist. Gunakan baris di atas untuk membuat satu.</string>
+    <string name="no_playlists_yet">Belum ada daftar putar. Gunakan baris di atas untuk membuat satu.</string>
     <string name="no_tracks_here">Tidak ada trek di sini</string>
     <string name="not_connected">Tidak terhubung</string>
     <string name="one_hour">1 jam</string>
@@ -425,7 +425,7 @@
     <string name="pause_after_song">Menjeda saat lagu ini berakhir</string>
     <string name="pause_countdown">%1$s hingga pemutaran dijeda</string>
     <string name="play_to_preview">Putar sesuatu untuk mengisi pratinjau.</string>
-    <string name="playlist_name">Nama playlist</string>
+    <string name="playlist_name">Nama daftar putar</string>
     <string name="presence">Status aktivitas</string>
     <string name="preview">Pratinjau</string>
     <string name="prioritize_syllable_lyrics">Prioritaskan lirik per suku kata</string>
@@ -435,11 +435,11 @@
     <string name="queued">Dalam antrean</string>
     <string name="remove">Hapus</string>
     <string name="remove_from_liked">Hapus dari Musik yang Disukai</string>
-    <string name="remove_from_playlist">Hapus dari playlist ini</string>
-    <string name="rename_playlist">Ganti nama playlist</string>
+    <string name="remove_from_playlist">Hapus dari daftar putar ini</string>
+    <string name="rename_playlist">Ganti nama daftar putar</string>
     <string name="reorder_songs">Atur ulang urutan lagu</string>
     <string name="reorder_failed">Tidak dapat menyimpan urutan baru</string>
-    <string name="playlist_reordered">Urutan playlist disimpan</string>
+    <string name="playlist_reordered">Urutan daftar putar disimpan</string>
     <string name="save_order">Simpan</string>
     <string name="reset_to_default">Setel ulang ke bawaan</string>
     <string name="rich_presence_footer">Tampilkan apa yang sedang Anda putar di profil Discord Anda.</string>
@@ -634,14 +634,14 @@
     <string name="smb_folder_hint">Folder (opsional)</string>
     <string name="smb_disconnect">Putuskan</string>
     <string name="smb_test_failed">Tidak bisa dijangkau: %1$s</string>
-    <string name="playlist">playlist</string>
+    <string name="playlist">daftar putar</string>
     <string name="open">Buka</string>
-    <string name="open_playlist">Buka playlist</string>
+    <string name="open_playlist">Buka daftar putar</string>
     <string name="pin">Sematkan</string>
     <string name="unpin">Lepas sematan</string>
     <string name="rename">Ganti nama</string>
     <string name="downloading">Mengunduh</string>
-    <string name="delete_playlist">Hapus playlist</string>
+    <string name="delete_playlist">Hapus daftar putar</string>
     <string name="delete_download">Hapus unduhan</string>
     <string name="delete_playlist_confirmation">Hapus “%1$s”? Ketuk lagi untuk konfirmasi.</string>
     <string name="delete_download_confirmation">Hapus “%1$s” dari perangkat ini? Ketuk lagi untuk konfirmasi.</string>
@@ -665,16 +665,16 @@
     <string name="import_backup_warning">Ini akan mengganti pengaturan dan riwayat mendengarkan perangkat ini dengan isi file tersebut. Ekspor data saat ini terlebih dahulu jika ingin menyimpannya.</string>
     <string name="youtube_music_account">Akun YouTube Music</string>
     <string name="tap_to_sign_in_google">Ketuk untuk masuk dengan Google</string>
-    <string name="export_succeeded">Berhasil mengekspor %1$d playlist (%2$d lagu), pengaturan, %3$s riwayat mendengarkan, dan %4$d aturan Smart Playlist kustom</string>
+    <string name="export_succeeded">Berhasil mengekspor %1$d daftar putar (%2$d lagu), pengaturan, %3$s riwayat mendengarkan, dan %4$d aturan daftar putar pintar kustom</string>
     <string name="export_failed">Ekspor gagal: %1$s</string>
-    <string name="import_succeeded">Memulihkan %1$d playlist (%2$d lagu), %3$s riwayat mendengarkan, %4$d pengaturan, dan %7$d aturan Smart Playlist kustom dari v%5$s (%6$s)</string>
+    <string name="import_succeeded">Memulihkan %1$d daftar putar (%2$d lagu), %3$s riwayat mendengarkan, %4$d pengaturan, dan %7$d aturan daftar putar pintar kustom dari v%5$s (%6$s)</string>
     <string name="import_failed">Impor gagal: %1$s</string>
     <string name="unknown_error">kesalahan tidak diketahui</string>
     <string name="no_listening_history">tidak ada riwayat mendengarkan</string>
     <plurals name="listening_month_count">
         <item quantity="other">%1$d bulan mendengarkan</item>
     </plurals>
-    <string name="no_local_albums">Belum ada yang termasuk album atau playlist di sini. Unduh album atau playlist lengkap dan akan muncul di sini.</string>
+    <string name="no_local_albums">Belum ada yang termasuk album atau daftar putar di sini. Unduh album atau daftar putar lengkap dan akan muncul di sini.</string>
     <string name="play_your_replay">Putar Replay Anda</string>
     <string name="counted_on_device_with_bitchord">Dihitung di perangkat ini dengan MusikKu</string>
     <string name="this_month">Bulan ini</string>
@@ -863,14 +863,14 @@
     <string name="dolby_atmos_unavailable">Perangkat ini tidak mendukung Atmos, lagu diputar dalam versi standar</string>
 
     <string name="export_compatible_downloads">Ekspor unduhan yang kompatibel</string>
-    <string name="sync_downloaded_playlists">Selalu perbarui playlist</string>
-    <string name="sync_downloaded_playlists_subtitle">Memeriksa dua kali sehari dan mengunduh lagu baru di playlist yang telah diunduh</string>
+    <string name="sync_downloaded_playlists">Selalu perbarui daftar putar</string>
+    <string name="sync_downloaded_playlists_subtitle">Memeriksa dua kali sehari dan mengunduh lagu baru di daftar putar yang telah diunduh</string>
     <string name="download_liked_songs">Unduh lagu yang disukai</string>
     <string name="download_liked_songs_subtitle">Mengunduh Musik yang Disukai dan setiap lagu yang kamu sukai mulai sekarang</string>
     <string name="playlist_sync_ask_title">Lagu baru di %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">Ketuk untuk mengunduh</string>
     <string name="playlist_sync_done_title">Ditambahkan ke %1$s: %2$d</string>
-    <string name="playlist_updates_channel">Pembaruan playlist</string>
+    <string name="playlist_updates_channel">Pembaruan daftar putar</string>
 
     <string name="player_theme">Tema pemutar</string>
     <string name="player_theme_default">Bawaan</string>
@@ -900,7 +900,7 @@
     <string name="personal">Pribadi</string>
 
 
-    <string name="playlist_action">Playlist</string>
+    <string name="playlist_action">Daftar putar</string>
 
     <string name="prefer_usb_dac">Pilih DAC USB</string>
     <string name="loudness_normalization">Normalisasi kenyaringan</string>
@@ -910,7 +910,7 @@
     <string name="loudness_target_subtitle">Lebih pelan cocok untuk headphone; lebih keras cocok untuk mobil atau speaker ponsel</string>
     <string name="loudness_target_value">%1$s LUFS</string>
     <string name="pipeline_loudness">Kenyaringan</string>
-    <string name="pipeline_loudness_gain">Gain</string>
+    <string name="pipeline_loudness_gain">Penguatan</string>
     <string name="pipeline_loudness_measured">Terukur</string>
     <string name="pipeline_bit_exact">Bit-exact</string>
     <string name="loudness_measuring">Mengukur…</string>
@@ -947,7 +947,7 @@
 
     <string name="shelf_energy_boosters">Penambah energi</string>
 
-    <string name="shelf_featured_playlists_for_you">Playlist pilihan untuk Anda</string>
+    <string name="shelf_featured_playlists_for_you">Daftar putar pilihan untuk Anda</string>
 
     <string name="shelf_feel_good">Penuh semangat</string>
 
@@ -1001,7 +1001,7 @@
 
     <string name="shelf_trending">Sedang tren</string>
 
-    <string name="shelf_trending_community_playlists">Playlist komunitas populer</string>
+    <string name="shelf_trending_community_playlists">Daftar putar komunitas populer</string>
 
     <string name="shelf_workout">Olahraga</string>
 
@@ -1066,7 +1066,7 @@
 
     <string name="auto_empty_quick_picks_subtitle">Periksa koneksi lalu coba lagi</string>
 
-    <string name="auto_empty_playlists_title">Tidak ada playlist</string>
+    <string name="auto_empty_playlists_title">Tidak ada daftar putar</string>
 
     <string name="auto_empty_playlists_subtitle">Periksa koneksi lalu coba lagi</string>
 
@@ -1090,7 +1090,7 @@
     <string name="content_preferences">Preferensi konten</string>
     <string name="hide_recents">Sembunyikan bagian Terbaru</string>
     <string name="hide_home_videos">Sembunyikan video dari Beranda</string>
-    <string name="hide_home_videos_subtitle">Bagian yang hanya berisi video juga disembunyikan. Video tetap muncul di hasil pencarian, artis, dan playlist</string>
+    <string name="hide_home_videos_subtitle">Bagian yang hanya berisi video juga disembunyikan. Video tetap muncul di hasil pencarian, artis, dan daftar putar</string>
     <string name="hide_top_picks">Sembunyikan Pilihan Teratas untuk Anda</string>
     <string name="hide_home_moods">Sembunyikan Temukan Suasana Hati</string>
     <string name="square_video_thumbnails">Thumbnail video berbentuk persegi</string>
@@ -1256,9 +1256,9 @@
     <string name="song_will_play_next">Lagu akan diputar berikutnya</string>
 
     <string name="song_added_to_queue">Lagu ditambahkan ke antrean</string>
-    <string name="song_added_to_playlist">Ditambahkan ke playlist</string>
-    <string name="song_removed_from_playlist">Dihapus dari playlist</string>
-    <string name="song_already_in_playlist">Sudah ada di playlist</string>
+    <string name="song_added_to_playlist">Ditambahkan ke daftar putar</string>
+    <string name="song_removed_from_playlist">Dihapus dari daftar putar</string>
+    <string name="song_already_in_playlist">Sudah ada di daftar putar</string>
     <plurals name="add_to_playlists_count">
         <item quantity="other">Tambahkan ke %1$d playlist</item>
     </plurals>
@@ -1306,7 +1306,7 @@
     <string name="clear_song_cache_title">Hapus cache lagu?</string>
     <string name="clear_song_cache_warning">Semua lagu dalam cache akan dihapus dan folder lagu dalam cache akan dikosongkan. Lagu akan di-streaming lagi saat diputar berikutnya.</string>
     <string name="import_spotify">Impor dari Spotify</string>
-    <string name="import_spotify_subtitle">Dari tautan playlist</string>
+    <string name="import_spotify_subtitle">Dari tautan daftar putar</string>
     <string name="local_playlist_subtitle">%1$d lagu · Di perangkat ini</string>
     <string name="lossless_output_permission_denied">Izin perangkat terdekat nonaktif</string>
     <string name="lossless_output_permission_denied_detail">Ketuk untuk membuka Pengaturan dan mengizinkan perangkat terdekat — tanpa itu codec Bluetooth Anda tidak bisa dibaca</string>
@@ -1314,26 +1314,26 @@
     <string name="recent_ep">EP Terbaru</string>
     <string name="recent_single">Single Terbaru</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_connect_subtitle">Masuk untuk memuat playlist Anda. Pemutaran memakai YouTube Music.</string>
+    <string name="spotify_connect_subtitle">Masuk untuk memuat daftar putar Anda. Pemutaran memakai YouTube Music.</string>
     <string name="spotify_disconnect">Putuskan</string>
-    <string name="spotify_empty_playlists">Tidak ada playlist di akun ini</string>
-    <string name="spotify_empty_tracks">Playlist ini tidak punya lagu</string>
+    <string name="spotify_empty_playlists">Tidak ada daftar putar di akun ini</string>
+    <string name="spotify_empty_tracks">Daftar putar ini tidak punya lagu</string>
     <string name="spotify_import_button">Impor</string>
-    <string name="spotify_import_description">Tempelkan tautan playlist publik. Lagu dicocokkan di YouTube Music.</string>
-    <string name="spotify_import_description_local">Tempelkan tautan playlist publik. Lagu dicocokkan di YouTube Music dan disimpan di perangkat ini.</string>
+    <string name="spotify_import_description">Tempelkan tautan daftar putar publik. Lagu dicocokkan di YouTube Music.</string>
+    <string name="spotify_import_description_local">Tempelkan tautan daftar putar publik. Lagu dicocokkan di YouTube Music dan disimpan di perangkat ini.</string>
     <string name="spotify_import_done">‘%1$s’ diimpor</string>
-    <string name="spotify_import_empty_playlist">Tidak ada lagu di playlist ini</string>
-    <string name="spotify_import_failed">Gagal mengimpor playlist: %1$s</string>
-    <string name="spotify_import_fetching">Membaca playlist Spotify…</string>
+    <string name="spotify_import_empty_playlist">Tidak ada lagu di daftar putar ini</string>
+    <string name="spotify_import_failed">Gagal mengimpor daftar putar: %1$s</string>
+    <string name="spotify_import_fetching">Membaca daftar putar Spotify…</string>
     <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Itu bukan tautan playlist Spotify.</string>
+    <string name="spotify_import_invalid">Itu bukan tautan daftar putar Spotify.</string>
     <string name="spotify_import_local_fallback">Tidak bisa dibuat di YouTube Music, jadi ‘%1$s’ disimpan di perangkat ini.</string>
     <string name="spotify_import_matching">Mencocokkan lagu %1$d dari %2$d</string>
     <string name="spotify_import_none">Tidak ada lagu itu yang ditemukan di YouTube Music.</string>
-    <string name="spotify_import_title">Impor playlist Spotify</string>
+    <string name="spotify_import_title">Impor daftar putar Spotify</string>
     <string name="spotify_import_unmatched">%1$d lagu tidak ditemukan di YouTube Music</string>
     <string name="spotify_import_lookup_failures">%1$d lagu belum bisa diperiksa karena pencarian YouTube Music gagal. Coba ulangi lagu tersebut.</string>
-    <string name="spotify_library_subtitle">Playlist Spotify Anda</string>
+    <string name="spotify_library_subtitle">Daftar putar Spotify Anda</string>
     <string name="spotify_sign_in">Masuk dengan Spotify</string>
     <string name="spotify_use_spdc_token">Gunakan token sp_dc</string>
     <string name="spotify_track_unavailable">Lagu itu tidak ditemukan di YouTube Music</string>
@@ -1346,14 +1346,14 @@
     <string name="search_source_addons">Addon</string>
     <string name="search_addons_none">Tidak ada addon yang aktif. Tambahkan satu di Pengaturan → Sumber.</string>
     <string name="app_icon">Ikon aplikasi</string>
-<string name="app_icon_neon_violet">Neon\nViolet</string>
-<string name="app_icon_neon_cyan">Neon\nCyan</string>
-<string name="app_icon_neon_silver">Neon\nSilver</string>
-<string name="app_icon_liquid_glass_clear">Glass\nClear</string>
-<string name="app_icon_liquid_glass_dark">Glass\nGelap</string>
-<string name="app_icon_liquid_glass">Glass\nTerang</string>
-<string name="app_icon_monochrome">Ikon utama\nMonochrome</string>
-<string name="app_icon_default">Ikon utama\nDefault</string>
+<string name="app_icon_neon_violet">Neon\nUngu</string>
+<string name="app_icon_neon_cyan">Neon\nSian</string>
+<string name="app_icon_neon_silver">Neon\nPerak</string>
+<string name="app_icon_liquid_glass_clear">Kaca\nBening</string>
+<string name="app_icon_liquid_glass_dark">Kaca\nGelap</string>
+<string name="app_icon_liquid_glass">Kaca\nTerang</string>
+<string name="app_icon_monochrome">Ikon utama\nMonokrom</string>
+<string name="app_icon_default">Ikon utama\nBawaan</string>
     <string name="show_queue_history">Tampilkan riwayat antrean</string>
     <string name="show_queue_history_subtitle">Menampilkan hingga 25 lagu yang sudah diputar di atas “Sedang diputar” di antrean</string>
     <string name="not_enough_this_week">Putar beberapa lagu lagi minggu ini untuk membuka Replay Anda.</string>
@@ -1372,7 +1372,7 @@
     <string name="onboarding_name_footer">Teman akan melihatnya saat Anda memakai Dengarkan Bersama. Anda bisa mengubahnya nanti di Pengaturan.</string>
     <string name="onboarding_next">Berikutnya</string>
     <string name="onboarding_connect_title">Hubungkan akun YouTube Anda</string>
-    <string name="onboarding_connect_body">Bawa pustaka, playlist, dan mix Anda, lalu mulai sesi Dengarkan Bersama dengan teman.</string>
+    <string name="onboarding_connect_body">Bawa pustaka, daftar putar, dan mix Anda, lalu mulai sesi Dengarkan Bersama dengan teman.</string>
     <string name="onboarding_sign_in_google">Masuk dengan Google</string>
     <string name="onboarding_skip_sign_in">Lewati masuk</string>
     <string name="onboarding_back">Kembali</string>
@@ -1393,7 +1393,7 @@
     <string name="folders">Folder</string>
     <string name="folder">Folder</string>
     <string name="no_local_folders">Tidak ada folder berisi musik</string>
-    <string name="offline_playlist_empty">Playlist ini masih kosong. Tambahkan lagu dari menunya.</string>
+    <string name="offline_playlist_empty">Daftar putar ini masih kosong. Tambahkan lagu dari menunya.</string>
     <string name="offline_liked_empty">Lagu yang kamu sukai di perangkat ini muncul di sini</string>
     <string name="saved_on_this_device">Disimpan di perangkat ini</string>
     <string name="direct_source_stream_in_party">Nonaktif selama kamu dalam pesta Listen Together</string>
@@ -1455,16 +1455,16 @@
     <string name="backup_preview_version">Dibuat dengan versi %1$s</string>
     <string name="backup_preview_history">Riwayat mendengarkan: %1$s</string>
     <string name="backup_preview_settings">Pengaturan: %1$d</string>
-    <string name="backup_preview_spotify">Playlist impor Spotify: %1$d (%2$d lagu)</string>
-    <string name="backup_preview_device">Playlist perangkat, termasuk Lagu Disukai: %1$d (%2$d lagu)</string>
-    <string name="backup_preview_remote">Pemetaan playlist jarak jauh: %1$d</string>
-    <string name="backup_preview_folders">Folder playlist: %1$d</string>
-    <string name="backup_preview_legacy_warning">Pengaturan dan riwayat mendengarkan akan diganti. Cadangan lama ini tidak menyertakan data playlist, jadi playlist yang ada tidak akan diubah. File audio yang diunduh dan kredensial login tidak disertakan.</string>
+    <string name="backup_preview_spotify">Daftar putar impor Spotify: %1$d (%2$d lagu)</string>
+    <string name="backup_preview_device">Daftar putar perangkat, termasuk Lagu Disukai: %1$d (%2$d lagu)</string>
+    <string name="backup_preview_remote">Pemetaan daftar putar jarak jauh: %1$d</string>
+    <string name="backup_preview_folders">Folder daftar putar: %1$d</string>
+    <string name="backup_preview_legacy_warning">Pengaturan dan riwayat mendengarkan akan diganti. Cadangan lama ini tidak menyertakan data daftar putar, jadi daftar putar yang ada tidak akan diubah. File audio yang diunduh dan kredensial login tidak disertakan.</string>
     <string name="restore_legacy_backup">Pulihkan data yang tersedia</string>
-    <string name="import_legacy_succeeded">Pengaturan dan %1$s riwayat mendengarkan dari v%2$s berhasil dipulihkan. Playlist yang ada dan antrean pemutaran tersimpan tidak diubah.</string>
-    <string name="backup_preview_warning">Pengaturan dan riwayat mendengarkan akan diganti dengan isi cadangan. Pilih apakah playlist dan aturan Smart Playlist kustom akan digabung atau diganti. File audio yang diunduh dan kredensial login tidak disertakan. Referensi file lokal mungkin perlu ditautkan ulang di perangkat lain.</string>
-    <string name="merge_playlists">Gabungkan playlist</string>
-    <string name="replace_playlists">Ganti playlist</string>
+    <string name="import_legacy_succeeded">Pengaturan dan %1$s riwayat mendengarkan dari v%2$s berhasil dipulihkan. Daftar putar yang ada dan antrean pemutaran tersimpan tidak diubah.</string>
+    <string name="backup_preview_warning">Pengaturan dan riwayat mendengarkan akan diganti dengan isi cadangan. Pilih apakah daftar putar dan aturan daftar putar pintar kustom akan digabung atau diganti. File audio yang diunduh dan kredensial login tidak disertakan. Referensi file lokal mungkin perlu ditautkan ulang di perangkat lain.</string>
+    <string name="merge_playlists">Gabungkan daftar putar</string>
+    <string name="replace_playlists">Ganti daftar putar</string>
     <string name="backup_playlists_merged">digabung</string>
     <string name="backup_playlists_replaced">diganti</string>
     <string name="storage_usage_title">Penyimpanan yang digunakan MusikKu</string>
@@ -1477,27 +1477,27 @@
     <string name="storage_artwork_cache">Cache sampul</string>
     <string name="storage_canvas_cache">Cache video Canvas</string>
     <string name="storage_automix_models">Model AI Automix (dibuat ulang saat diperlukan)</string>
-    <string name="storage_usage_safety_note">Unduhan tetap tersimpan sampai kamu menghapusnya. Membersihkan cache tidak menghapus musik lokal, playlist, atau cadangan.</string>
+    <string name="storage_usage_safety_note">Unduhan tetap tersimpan sampai kamu menghapusnya. Membersihkan cache tidak menghapus musik lokal, daftar putar, atau cadangan.</string>
     <string name="clear_canvas_cache">Bersihkan cache Canvas</string>
     <string name="clear_canvas_cache_subtitle">Hapus klip berulang yang tersimpan di cache. MusikKu akan mengunduhnya lagi saat diperlukan.</string>
     <string name="canvas_cache_cleared">Cache Canvas berhasil dibersihkan</string>
-    <string name="playlist_folders_title">Folder playlist</string>
+    <string name="playlist_folders_title">Folder daftar putar</string>
     <string name="create_playlist_folder">Folder baru</string>
     <string name="edit_playlist_folder">Atur folder</string>
     <string name="playlist_folder_name">Nama folder</string>
-    <string name="playlist_folder_select_playlists">Pilih playlist</string>
-    <string name="playlist_folder_move_notice">Playlist yang dipilih dipindahkan ke folder ini; playlist aslinya tetap ada di Library.</string>
+    <string name="playlist_folder_select_playlists">Pilih daftar putar</string>
+    <string name="playlist_folder_move_notice">Daftar putar yang dipilih dipindahkan ke folder ini; daftar putar aslinya tetap ada di Library.</string>
     <string name="playlist_folder_empty">Folder ini masih kosong.</string>
-    <string name="playlist_folder_no_playlists">Belum ada playlist yang tersedia.</string>
-    <string name="playlist_folder_delete_notice">Menghapus folder ini tidak akan menghapus playlist atau lagu.</string>
-    <string name="playlist_folder_count">%1$d playlist</string>
-    <string name="backup_preview_smart_playlists">Aturan Smart Playlist kustom: %1$d</string>
+    <string name="playlist_folder_no_playlists">Belum ada daftar putar yang tersedia.</string>
+    <string name="playlist_folder_delete_notice">Menghapus folder ini tidak akan menghapus daftar putar atau lagu.</string>
+    <string name="playlist_folder_count">%1$d daftar putar</string>
+    <string name="backup_preview_smart_playlists">Aturan daftar putar pintar kustom: %1$d</string>
     <string name="backup_preview_spotify_corrections">Koreksi manual Spotify: %1$d</string>
-    <string name="backup_preview_smart_rules_legacy">Cadangan ini dibuat sebelum aturan Smart Playlist didukung. Aturan kustom yang sudah ada di perangkat ini akan tetap dipertahankan.</string>
-    <string name="smart_playlists_title">Playlist pintar</string>
+    <string name="backup_preview_smart_rules_legacy">Cadangan ini dibuat sebelum aturan daftar putar pintar didukung. Aturan kustom yang sudah ada di perangkat ini akan tetap dipertahankan.</string>
+    <string name="smart_playlists_title">Daftar putar pintar</string>
     <string name="smart_playlist_hint">Campuran otomatis yang mengikuti kebiasaan mendengarkanmu.</string>
-    <string name="smart_playlist_create">Buat playlist pintar</string>
-    <string name="smart_playlist_edit">Edit playlist pintar</string>
+    <string name="smart_playlist_create">Buat daftar putar pintar</string>
+    <string name="smart_playlist_edit">Edit daftar putar pintar</string>
     <string name="smart_playlist_edit_action">Ubah</string>
     <string name="smart_playlist_most_played">Paling sering diputar</string>
     <string name="smart_playlist_recently_played">Baru diputar</string>
@@ -1507,17 +1507,17 @@
     <string name="smart_playlist_open">Lihat daftar lagu</string>
     <string name="smart_playlist_play_all">Putar semua</string>
     <string name="smart_playlist_play_count">%1$d kali diputar</string>
-    <string name="smart_playlist_empty">Putar beberapa lagu untuk membangun playlist pintarmu. Aturan yang disimpan juga akan muncul di sini.</string>
+    <string name="smart_playlist_empty">Putar beberapa lagu untuk membangun daftar putar pintarmu. Aturan yang disimpan juga akan muncul di sini.</string>
     <string name="smart_playlist_loading">Memuat riwayat mendengarkan…</string>
-    <string name="smart_playlist_name">Nama playlist</string>
+    <string name="smart_playlist_name">Nama daftar putar</string>
     <string name="smart_playlist_artist_filter">Nama artis mengandung (opsional)</string>
     <string name="smart_playlist_minimum_plays_value">Minimal %1$d kali diputar</string>
     <string name="smart_playlist_sort">Urutkan lagu berdasarkan</string>
     <string name="smart_playlist_sort_played">Jumlah pemutaran</string>
     <string name="smart_playlist_sort_recent">Baru diputar</string>
     <string name="smart_playlist_sort_listened">Durasi mendengarkan</string>
-    <string name="smart_playlist_editor_description">Daftar ini dibuat dari riwayat mendengarkan dan diperbarui saat statistik disimpan. Playlist biasa tidak akan diubah.</string>
-    <string name="smart_playlist_max_reached">Maksimal 20 playlist pintar kustom yang bisa dibuat.</string>
+    <string name="smart_playlist_editor_description">Daftar ini dibuat dari riwayat mendengarkan dan diperbarui saat statistik disimpan. Daftar putar biasa tidak akan diubah.</string>
+    <string name="smart_playlist_max_reached">Maksimal 20 daftar putar pintar kustom yang bisa dibuat.</string>
     <plurals name="queue_removed_count"><item quantity="one">%1$d lagu dihapus</item><item quantity="other">%1$d lagu dihapus</item></plurals>
     <string name="queue_removed_song">%1$s dihapus dari antrean</string>
     <string name="queue_undo_action">Urungkan</string>
@@ -1565,12 +1565,12 @@
     <string name="recently_played_no_music">Belum ada aktivitas musik yang diputar</string>
     <string name="recently_played_no_podcasts">Belum ada episode podcast yang diputar</string>
 
-    <string name="playlist_folder_storage_read_only">Data folder playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
-    <string name="playlist_folder_unavailable_count">%1$d referensi playlist tidak tersedia</string>
-    <string name="playlist_folder_missing_playlist">Playlist sudah tidak tersedia</string>
-    <string name="smart_playlist_storage_read_only">Aturan Smart Playlist tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
+    <string name="playlist_folder_storage_read_only">Data folder daftar putar tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
+    <string name="playlist_folder_unavailable_count">%1$d referensi daftar putar tidak tersedia</string>
+    <string name="playlist_folder_missing_playlist">Daftar putar sudah tidak tersedia</string>
+    <string name="smart_playlist_storage_read_only">Aturan daftar putar pintar tidak dapat dibaca. Data aslinya tetap disimpan; pengeditan dinonaktifkan agar tidak tertimpa.</string>
     <string name="cache_cleanup_partial">%1$d dari %2$d item cache berhasil dihapus. %3$d item tidak bisa dihapus, kemungkinan masih sedang digunakan.</string>
-    <string name="some_songs_already_in_playlist">Beberapa lagu pilihan sudah ada di playlist ini</string>
+    <string name="some_songs_already_in_playlist">Beberapa lagu pilihan sudah ada di daftar putar ini</string>
 
     <!-- Bilingual UI copy: playback, lyrics, account channels, and quality details. -->
     <string name="tester_code_title">Kode penguji</string>
@@ -1716,4 +1716,8 @@
     <string name="audio_pipeline_fallback_direct_unavailable">Pemutaran langsung tidak tersedia untuk perangkat %1$s yang aktif.</string>
     <string name="audio_pipeline_verdict_converted_downstream">dikonversi pada tahap berikutnya</string>
     <string name="audio_pipeline_bluetooth_hearing_aid">Alat bantu dengar</string>
+    <string name="search_source_youtube">YouTube</string>
+    <string name="settings_footer_developer">Pengembang</string>
+    <string name="settings_footer_website">Situs web</string>
+    <string name="settings_footer_tagline">~YouTube Music &amp; server Dengarkan Bersama</string>
 </resources>

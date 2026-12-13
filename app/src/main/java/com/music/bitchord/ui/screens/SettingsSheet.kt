@@ -2148,7 +2148,7 @@ fun SettingsScreen(
                 }
                 append("  ")
                 withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
-                    append("Developer")
+                    append(stringResource(R.string.settings_footer_developer))
                 }
                 append("  ")
                 withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
@@ -2156,9 +2156,10 @@ fun SettingsScreen(
                 }
                 append("  ")
                 withLink(LinkAnnotation.Url("https://bitchord.in/", linkStyles)) {
-                    append("Website")
+                    append(stringResource(R.string.settings_footer_website))
                 }
-                append("\n~YouTube Music & Listen Together Backend")
+                append("\n")
+                append(stringResource(R.string.settings_footer_tagline))
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

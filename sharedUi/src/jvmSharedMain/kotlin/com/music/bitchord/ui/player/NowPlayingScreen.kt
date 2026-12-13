@@ -2525,11 +2525,125 @@ fun NowPlayingScreen(
                         },
                 )
 
-                val fullscreenLyricsCanvas = canvas
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (lyrics.isNullOrEmpty()) {
+                    Box(Modifier.fillMaxSize()) {
+                        // Keep the active Canvas as a full-screen backdrop even
+                        // when there are no words to follow. Without Canvas, the
+                        // configured cover/artist/colour backdrop remains visible.
+                        canvas?.let { fullscreenLyricsCanvas ->
+                            CanvasArtworkPlayer(
+                                canvas = fullscreenLyricsCanvas,
+                                isPlaying = isPlaying,
+                                modifier = Modifier.fillMaxSize(),
+                                contentMode = CanvasContentMode.CROP,
+                                onRenderedChanged = { canvasRendered = it },
+                                onFrameCaptured = { fullscreenCanvasFrame.value = it },
+                                refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
+                                nowPlaying = true,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Black.copy(alpha = 0.24f),
+                                        0.52f to Color.Black.copy(alpha = 0.18f),
+                                        1f to Color.Black.copy(alpha = 0.66f),
+                                    ),
+                                ),
+                        )
+                        FullscreenLyricsEmptyState(
+                            looking = !lyricsUnavailable,
+                            onRetry = {
+                                revealLyricsControls()
+                                onReloadLyrics()
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 28.dp, vertical = 76.dp),
+                        )
+                        if (lyricsControlsOpen) {
+                            FullscreenLyricsToolbar(
+                                onOpenQueue = { revealLyricsControls(); toggleQueue() },
+                                onOpenOutput = { revealLyricsControls(); openAudioOutput() },
+                                onOpenLyricsSources = {
+                                    revealLyricsControls()
+                                    showLyricsProviders = true
+                                },
+                                onOpenBackground = { revealLyricsControls(); showLyricsBackground = true },
+                                onOpenMenu = { revealLyricsControls(); onOpenMenu() },
+                                onExitFullscreen = exitLyricsFullscreen,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 18.dp, top = 12.dp),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 22.dp, vertical = 18.dp),
+                            ) {
+                                Text(
+                                    text = song.title,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = song.artist,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                PlayerScrubber(
+                                    shown = shown,
+                                    durationMs = durationMs,
+                                    loading = isLoading || audioVersionSwitching,
+                                    mixing = mixing && !scrub.scrubbing,
+                                    transitionWindow = null,
+                                    onScrub = onScrub,
+                                    onScrubFinished = onScrubFinished,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                FullscreenLyricsControls(
+                                    likeStatus = likeStatus,
+                                    canLike = canLikeCurrentSong,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading || audioVersionSwitching,
+                                    previousEnabled = !controlsLocked &&
+                                        (canSkipPrevious || pastRestartPoint),
+                                    nextEnabled = !controlsLocked && canSkipNext,
+                                    volumeVisible = !hideVolumeBar,
+                                    volumeValue = { volume.level.value },
+                                    onToggleLike = { revealLyricsControls(); onToggleLike() },
+                                    onToggleShuffle = { revealLyricsControls(); onToggleShuffle() },
+                                    onCycleRepeat = { revealLyricsControls(); onCycleRepeat() },
+                                    onPrevious = { revealLyricsControls(); onPrevious() },
+                                    onPlayPause = { revealLyricsControls(); onPlayPause() },
+                                    onNext = { revealLyricsControls(); onNext() },
+                                    onVolumeChange = onVolumeChange,
+                                    onVolumeChangeFinished = onVolumeChangeFinished,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val fullscreenLyricsCanvas = canvas
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     if (fullscreenLyricsCanvas != null) {
                         // Canvas mode: moving artwork fills only the left pane;
                         // the lyrics remain in their own column on the right.
@@ -2924,6 +3038,7 @@ fun NowPlayingScreen(
                         }
                         }
                     }
+                }
                     // Close the split Row before drawing overlays. A Row measures
                     // non-weighted children only in the space left after its weighted
                     // columns; placing a fillMaxSize overlay inside it made the queue

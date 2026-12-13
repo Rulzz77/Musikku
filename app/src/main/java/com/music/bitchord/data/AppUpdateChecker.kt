@@ -354,18 +354,28 @@ object AppUpdateChecker {
         if (partial.isFile && partial.length() > 0L) {
             val partialLength = partial.length()
             if (size != null && partialLength > size) {
+                // The saved partial is corrupt, but the release itself is still
+                // available. Keep its metadata visible so the user can start
+                // a clean download instead of needing another release check.
                 partial.delete()
                 _download.value = DownloadState.Idle
+                _available.value = info
                 return@withContext
             }
             // The process may have died after the final byte was written but
             // before the .part file was renamed. Verify it and recover Install.
             if (size != null && partialLength == size) {
                 if (isVerifiedApk(partial, info)) {
-                    check(partial.renameTo(target)) {
-                        "APK selesai diunduh tetapi tidak dapat dipulihkan."
+                    // Keep the verified .part file if promotion fails. The
+                    // next Download action can verify it again and retry the
+                    // rename without fetching the APK a second time.
+                    _download.value = if (partial.renameTo(target)) {
+                        DownloadState.Ready(target)
+                    } else {
+                        DownloadState.Failed(
+                            "APK selesai diunduh tetapi tidak dapat dipulihkan. Coba lagi.",
+                        )
                     }
-                    _download.value = DownloadState.Ready(target)
                     _available.value = info
                     return@withContext
                 }

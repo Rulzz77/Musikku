@@ -17,6 +17,7 @@ import coil3.svg.SvgDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.PlaylistFolders
@@ -70,6 +71,11 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         super.onCreate()
         // Restore the explicit in-app locale before any Activity/Compose resources are created.
         AppLanguagePreference.applySaved(this)
+        // Restore a completed update APK (or resumable partial download) before
+        // MainActivity observes AppUpdateChecker.available and opens the update card.
+        CoroutineScope(Dispatchers.IO).launch {
+            AppUpdateChecker.restorePersistedDownload(this@MusikKuApplication)
+        }
         // Verify/move disposable model copies off the main thread; hashing the
         // bundled 30 MiB of ONNX weights must not delay first frame or startup.
         CoroutineScope(Dispatchers.IO).launch {

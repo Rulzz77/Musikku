@@ -14,6 +14,7 @@ import android.widget.Toast
 import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
+import com.music.bitchord.data.BoundedLruCache
 import com.music.bitchord.data.TelemetryProvenance
 import com.music.bitchord.data.DebugLog as Log
 import kotlinx.coroutines.sync.Mutex
@@ -323,7 +324,7 @@ class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
     private val searchResults = ConcurrentHashMap<String, List<Song>>()
     private val searchBrowseResults = ConcurrentHashMap<String, List<BrowseItem>>()
-    private val songCache = ConcurrentHashMap<String, Song>()
+    private val songCache = BoundedLruCache<String, Song>(MAX_CACHED_SONGS)
 
     /**
      * [YtMusicRepository.home] cached briefly for Android Auto's browse tree.
@@ -748,10 +749,10 @@ class PlaybackService : MediaLibraryService() {
     /** Coalesced bounded edits waiting for CrossfadeController settlement. */
     private var boundedEditState = BoundedQueueEditState()
 
-    private val localBitrateCache = ConcurrentHashMap<String, Int>()
+    private val localBitrateCache = BoundedLruCache<String, Int>(MAX_BITRATE_CACHE_ENTRIES)
 
     /** [measuredStreamKbps]'s answers, keyed by rendition URI, and the ones still being read. */
-    private val measuredBitrateCache = ConcurrentHashMap<String, Int>()
+    private val measuredBitrateCache = BoundedLruCache<String, Int>(MAX_BITRATE_CACHE_ENTRIES)
     private val measuringBitrate: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /**
@@ -10288,6 +10289,8 @@ class PlaybackService : MediaLibraryService() {
         const val FOREIGN_CACHE_KEEP_AHEAD = 3
         const val MEDIA_DOWNLOADS_ID = "downloads"
         const val MEDIA_LOCAL_MUSIC_ID = "local_music"
+        const val MAX_CACHED_SONGS = 512
+        const val MAX_BITRATE_CACHE_ENTRIES = 256
         const val MAX_AUTO_PAGE_SIZE = 50
         const val MAX_AUTO_SEARCH_QUERY_CHARS = 200
         const val MAX_AUTO_SEARCH_CACHE_ENTRIES = 20

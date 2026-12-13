@@ -362,9 +362,7 @@
     <string name="explore_category_tamil">Tamil</string>
     <string name="explore_category_telugu">Telugu</string>
     <string name="explore_category_genres">Genre</string>
-    <string name="explore_category_moods_genres">Suasana &amp; genre</string>
-    <string name="fullscreen_lyrics_empty_description">Coba sumber lirik lain atau cari lagi. Musik akan tetap diputar.</string>
-    <string name="open_playback_queue">Buka antrean pemutaran</string>
+    <string name="explore_category_moods_genres">Suasana &amp; genre</string><string name="open_playback_queue">Buka antrean pemutaran</string>
     <string name="lyrics_sources">Sumber lirik</string>
     <string name="explore_category_podcasts">Podcast</string>
 </resources>

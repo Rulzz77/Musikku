@@ -39,9 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppLanguagePreference
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.addon.AddonAuth
 import dev.chrisbanes.haze.HazeState
@@ -90,6 +90,7 @@ fun AppLanguageDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
     // Ten quick taps on the title swap this dialog for the tester-code field.
@@ -107,10 +108,11 @@ fun AppLanguageDialog(
     // Older installs may still have a locale selected from the previous
     // language list. Those catalogs now fall back to English, so show English
     // as selected until the user chooses one of the maintained languages.
-    val requestedLanguage = com.music.bitchord.data.LocaleTags.normalizeAppTag(
-        AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
-            ?: Locale.getDefault().toLanguageTag(),
-    )
+    val requestedLanguage = AppLanguagePreference.selectedTag(context)
+        ?: com.music.bitchord.data.LocaleTags.normalizeAppTag(
+            AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
+                ?: Locale.getDefault().toLanguageTag(),
+        )
     val currentLanguage = SUPPORTED_LANGUAGES
         .firstOrNull { com.music.bitchord.data.LocaleTags.normalizeAppTag(it.tag) == requestedLanguage }
         ?.let { com.music.bitchord.data.LocaleTags.normalizeAppTag(it.tag) }
@@ -195,9 +197,7 @@ fun AppLanguageDialog(
                         language = language,
                         selected = com.music.bitchord.data.LocaleTags.normalizeAppTag(language.tag) == currentLanguage,
                         onClick = {
-                            AppCompatDelegate.setApplicationLocales(
-                                LocaleListCompat.forLanguageTags(language.tag),
-                            )
+                            AppLanguagePreference.select(context, language.tag)
                             onDismiss()
                         },
                     )

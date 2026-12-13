@@ -44,6 +44,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.remote.RemoteConfig
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
+import com.music.bitchord.data.settings.AppLanguagePreference
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
@@ -67,6 +68,8 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Restore the explicit in-app locale before any Activity/Compose resources are created.
+        AppLanguagePreference.applySaved(this)
         // Verify/move disposable model copies off the main thread; hashing the
         // bundled 30 MiB of ONNX weights must not delay first frame or startup.
         CoroutineScope(Dispatchers.IO).launch {

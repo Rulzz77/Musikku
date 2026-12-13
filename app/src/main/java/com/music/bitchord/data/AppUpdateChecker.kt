@@ -581,7 +581,7 @@ object AppUpdateChecker {
 
             response.use { received ->
                 if (received.code != 200 && received.code != 206) {
-                    throw IOException("Download gagal: HTTP \${received.code}")
+                    throw IOException("Download gagal: HTTP ${received.code}")
                 }
 
                 val contentRangeHeader = received.header("Content-Range")
@@ -719,12 +719,13 @@ object AppUpdateChecker {
     ) {
         val info = _available.value
         val expectedFile = info?.let { targetApk(context, it.version) }
+        val expectedSize = info?.apkSizeBytes
         if (
             !file.isFile ||
             file.length() <= 0L ||
             expectedFile == null ||
             runCatching { file.canonicalFile != expectedFile.canonicalFile }.getOrDefault(true) ||
-            (info.apkSizeBytes != null && file.length() != info.apkSizeBytes)
+            (expectedSize != null && file.length() != expectedSize)
         ) {
             _download.value = DownloadState.Failed("File APK tidak valid atau tidak cocok dengan pembaruan ini.")
             return
@@ -734,7 +735,7 @@ object AppUpdateChecker {
             val opened = runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-                        .setData("package:\${context.packageName}".toUri())
+                        .setData("package:${context.packageName}".toUri())
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }.isSuccess
@@ -744,7 +745,7 @@ object AppUpdateChecker {
         runCatching {
             val uri = FileProvider.getUriForFile(
                 context,
-                "\${context.packageName}.fileprovider",
+                "${context.packageName}.fileprovider",
                 file,
             )
             val intent = Intent(Intent.ACTION_VIEW)

@@ -42,6 +42,7 @@ import com.music.bitchord.sharedui.resources.lyrics_auto_sync_needs_playback
 import com.music.bitchord.sharedui.resources.lyrics_auto_sync_synced
 import com.music.bitchord.sharedui.resources.lyrics_auto_sync_undo
 import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.cancel
 import com.music.bitchord.sharedui.resources.decrease_lyrics_offset
 import com.music.bitchord.sharedui.resources.increase_lyrics_offset
 import com.music.bitchord.sharedui.resources.lyrics_offset

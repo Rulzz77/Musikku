@@ -103,6 +103,21 @@ interface PlayerHost {
     /** Holds the picture at [height] from now on, or lets it choose with null. Remembered. */
     fun setMusicVideoQuality(height: Int?) = Unit
 
+    /** Live status of the one-tap lyrics timing correction. */
+    val lyricsAutoSync: StateFlow<LyricsAutoSyncState> get() = DefaultLyricsAutoSync
+
+    /** Starts sampling audible vocal energy and saves a per-song timing correction. */
+    fun startLyricsAutoSync(
+        songId: String,
+        lines: List<LyricLine>,
+        isPlaying: () -> Boolean,
+        currentPositionMs: () -> Long,
+        previousOffsetMs: Int,
+    ) = Unit
+
+    /** Stops the current auto-sync attempt. */
+    fun cancelLyricsAutoSync() = Unit
+
     /**
      * Artwork for [song], resolving covers that live inside a remote file
      * (WebDAV, SMB) where the platform can. Returns [Song.thumbnailUrl] otherwise.

@@ -33,14 +33,10 @@ import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.audio_output
 import com.music.bitchord.sharedui.resources.like
 import com.music.bitchord.sharedui.resources.more
-import com.music.bitchord.sharedui.resources.fullscreen_lyrics_empty_description
-import com.music.bitchord.sharedui.resources.lyrics_not_available
-import com.music.bitchord.sharedui.resources.lyrics_provider_fetching
 import com.music.bitchord.sharedui.resources.open_playback_queue
 import com.music.bitchord.sharedui.resources.lyrics_sources
 import com.music.bitchord.sharedui.resources.player_lyrics_background_title
 import com.music.bitchord.sharedui.resources.lyrics_exit_fullscreen
-import com.music.bitchord.sharedui.resources.retry
 import com.music.bitchord.sharedui.resources.remove_from_liked
 import com.music.bitchord.sharedui.resources.repeat_all
 import com.music.bitchord.sharedui.resources.repeat_off

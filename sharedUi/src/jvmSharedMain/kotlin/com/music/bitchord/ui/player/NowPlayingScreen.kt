@@ -454,6 +454,40 @@ private fun FullscreenCanvasTopAmbientHaze(
     }
 }
 
+/**
+ * Reuses a small frame captured from the foreground Canvas as an ambient side
+ * layer. The live Canvas is drawn separately and sharply in the centre, so
+ * this never starts a second decoder or competes with the visible video.
+ */
+@Composable
+private fun FullscreenCanvasBlurredSides(
+    canvasFrameState: State<ImageBitmap?>,
+    modifier: Modifier = Modifier,
+) {
+    val frame = canvasFrameState.value
+    Crossfade(
+        targetState = frame,
+        animationSpec = tween(durationMillis = 650),
+        label = "fullscreen-canvas-side-ambience",
+    ) { capturedFrame ->
+        if (capturedFrame != null) {
+            Image(
+                bitmap = capturedFrame,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .graphicsLayer {
+                        // Keep the blur from exposing transparent edges at the window bounds.
+                        scaleX = 1.14f
+                        scaleY = 1.14f
+                        alpha = 0.92f
+                    }
+                    .blur(38.dp),
+            )
+        }
+    }
+}
+
 /** The configurable backdrop used only by the dedicated fullscreen lyrics reader. */
 @Composable
 private fun LyricsViewBackdrop(
@@ -2530,18 +2564,81 @@ fun NowPlayingScreen(
                         // Keep the active Canvas as a full-screen backdrop even
                         // when there are no words to follow. Without Canvas, the
                         // configured cover/artist/colour backdrop remains visible.
-                        canvas?.let { fullscreenLyricsCanvas ->
-                            CanvasArtworkPlayer(
-                                canvas = fullscreenLyricsCanvas,
-                                isPlaying = isPlaying,
+                        if (canvas != null) {
+                            // The captured frame is stretched and blurred only as the side
+                            // ambience. The live decoder below remains the one sharp Canvas,
+                            // centred at its real aspect ratio.
+                            FullscreenCanvasBlurredSides(
+                                canvasFrameState = fullscreenCanvasFrame,
                                 modifier = Modifier.fillMaxSize(),
-                                contentMode = CanvasContentMode.CROP,
-                                onRenderedChanged = { canvasRendered = it },
-                                onFrameCaptured = { fullscreenCanvasFrame.value = it },
-                                refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
-                                frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
-                                nowPlaying = true,
                             )
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val displayAspect = canvasAspect
+                                    .takeIf { it.isFinite() && it > 0f }
+                                    ?: (9f / 16f)
+                                val canvasWidth = (maxHeight * displayAspect)
+                                    .coerceAtMost(maxWidth * 0.72f)
+                                val canvasHeight = canvasWidth / displayAspect
+                                Box(
+                                    modifier = Modifier
+                                        .width(canvasWidth)
+                                        .height(canvasHeight)
+                                        .graphicsLayer {
+                                            // Fade just the outer few percent into the
+                                            // blurred copy behind it; keep the main image sharp.
+                                            compositingStrategy = CompositingStrategy.Offscreen
+                                        }
+                                        .drawWithContent {
+                                            drawContent()
+                                            drawRect(
+                                                brush = Brush.horizontalGradient(
+                                                    colorStops = arrayOf(
+                                                        0f to Color.Transparent,
+                                                        0.045f to Color.Black,
+                                                        0.955f to Color.Black,
+                                                        1f to Color.Transparent,
+                                                    ),
+                                                ),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        },
+                                ) {
+                                    CanvasArtworkPlayer(
+                                        canvas = canvas,
+                                        isPlaying = isPlaying,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentMode = CanvasContentMode.CROP,
+                                        onAspectRatioChanged = { canvasAspect = it },
+                                        onRenderedChanged = { canvasRendered = it },
+                                        onFrameCaptured = { fullscreenCanvasFrame.value = it },
+                                        refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                        frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
+                                        nowPlaying = true,
+                                    )
+                                }
+                            }
+                        } else if (!remoteArt.isNullOrBlank()) {
+                            // No moving Canvas: keep the album cover crisp in the
+                            // centre while the selected artwork backdrop fills the sides.
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val coverSide = minOf(maxWidth * 0.40f, maxHeight * 0.52f)
+                                AsyncImage(
+                                    model = remoteArt,
+                                    contentDescription = song.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(coverSide)
+                                        .offset(y = -(maxHeight * 0.045f))
+                                        .shadow(22.dp, RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(16.dp)),
+                                )
+                            }
                         }
                         Box(
                             Modifier
@@ -2549,8 +2646,8 @@ fun NowPlayingScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         0f to Color.Black.copy(alpha = 0.24f),
-                                        0.52f to Color.Black.copy(alpha = 0.18f),
-                                        1f to Color.Black.copy(alpha = 0.66f),
+                                        0.52f to Color.Black.copy(alpha = 0.10f),
+                                        1f to Color.Black.copy(alpha = 0.62f),
                                     ),
                                 ),
                         )

@@ -313,7 +313,7 @@ object AppUpdateChecker {
     suspend fun restorePersistedDownload(context: Context) = withContext(Dispatchers.IO) {
         val prefs = updatePreferences(context)
         val version = prefs.getString(KEY_VERSION, null) ?: return@withContext
-        val token = safeVersionToken(version) ?: run {
+        if (safeVersionToken(version) == null) {
             clearPersistedUpdateInfo(context)
             return@withContext
         }
@@ -344,10 +344,9 @@ object AppUpdateChecker {
             apkSha256 = sha256,
             apkSizeBytes = size,
         )
-        _available.value = info
-
         if (isVerifiedApk(target, info)) {
             _download.value = DownloadState.Ready(target)
+            _available.value = info
             return@withContext
         }
         if (target.exists()) target.delete()
@@ -367,12 +366,14 @@ object AppUpdateChecker {
                         "APK selesai diunduh tetapi tidak dapat dipulihkan."
                     }
                     _download.value = DownloadState.Ready(target)
+                    _available.value = info
                     return@withContext
                 }
                 partial.delete()
                 _download.value = DownloadState.Failed(
                     "Verifikasi APK yang tersimpan gagal. Silakan unduh ulang.",
                 )
+                _available.value = info
                 return@withContext
             }
             _download.value = DownloadState.Paused(downloadProgress(partialLength, size))
@@ -380,6 +381,7 @@ object AppUpdateChecker {
             if (partial.exists()) partial.delete()
             _download.value = DownloadState.Idle
         }
+        _available.value = info
     }
 
     internal fun apkAssetPrefix(applicationId: String): String =
@@ -467,6 +469,7 @@ object AppUpdateChecker {
 
         var activeCall: Call? = null
         var temporary: File? = null
+        downloadCancelled = false
         try {
             val info = _available.value ?: return@withContext
             val url = info.apkUrl
@@ -527,7 +530,6 @@ object AppUpdateChecker {
                 existingBytes = 0L
             }
 
-            downloadCancelled = false
             _download.value = DownloadState.Downloading(downloadProgress(existingBytes, expectedSize))
 
             val digest = MessageDigest.getInstance("SHA-256")
@@ -716,8 +718,15 @@ object AppUpdateChecker {
         file: File,
     ) {
         val info = _available.value
-        if (!file.exists() || file.length() <= 0L || info == null || !isVerifiedApk(file, info)) {
-            _download.value = DownloadState.Failed("File APK tidak valid atau verifikasinya gagal.")
+        val expectedFile = info?.let { targetApk(context, it.version) }
+        if (
+            !file.isFile ||
+            file.length() <= 0L ||
+            expectedFile == null ||
+            runCatching { file.canonicalFile != expectedFile.canonicalFile }.getOrDefault(true) ||
+            (info.apkSizeBytes != null && file.length() != info.apkSizeBytes)
+        ) {
+            _download.value = DownloadState.Failed("File APK tidak valid atau tidak cocok dengan pembaruan ini.")
             return
         }
 

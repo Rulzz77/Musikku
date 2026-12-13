@@ -32,6 +32,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.data.lyrics.LyricLine
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import com.music.bitchord.sharedui.resources.lyrics_auto_sync
+import com.music.bitchord.sharedui.resources.lyrics_auto_sync_failed
+import com.music.bitchord.sharedui.resources.lyrics_auto_sync_listening
+import com.music.bitchord.sharedui.resources.lyrics_auto_sync_needs_playback
+import com.music.bitchord.sharedui.resources.lyrics_auto_sync_synced
+import com.music.bitchord.sharedui.resources.lyrics_auto_sync_undo
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.decrease_lyrics_offset
 import com.music.bitchord.sharedui.resources.increase_lyrics_offset
@@ -52,11 +61,29 @@ private const val StepMs = 100
 @Composable
 internal fun LyricsOffsetSheet(
     videoId: String,
+    lyrics: List<LyricLine>,
+    isPlaying: Boolean,
+    currentPositionMs: () -> Long,
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     fullscreen: Boolean = false,
 ) {
+    val syncState by PlayerPlatform.host.lyricsAutoSync.collectAsStateWithLifecycle()
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
+    val latestPosition by rememberUpdatedState(currentPositionMs)
+    val hasTimedLyrics = remember(lyrics) {
+        lyrics.count { !it.isGap && (it.timeMs > 0L || it.sungUntilMs != null) } >= 3
+    }
+    val activeSync = when (val state = syncState) {
+        is LyricsAutoSyncState.Listening -> state.takeIf { it.songId == videoId }
+        is LyricsAutoSyncState.Synced -> state.takeIf { it.songId == videoId }
+        is LyricsAutoSyncState.Failed -> state.takeIf { it.songId == videoId }
+        LyricsAutoSyncState.Idle -> null
+    }
+    DisposableEffect(videoId) {
+        onDispose { PlayerPlatform.host.cancelLyricsAutoSync() }
+    }
     var thisSong by remember(videoId) { mutableStateOf(true) }
     val globalMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val songOffsets by PlayerSettings.songLyricsOffsets.collectAsStateWithLifecycle()
@@ -148,6 +175,81 @@ internal fun LyricsOffsetSheet(
                 }
             }
         }
+
+        when (val state = activeSync) {
+            is LyricsAutoSyncState.Listening -> {
+                Text(
+                    text = stringResource(
+                        Res.string.lyrics_auto_sync_listening,
+                        (state.progress.coerceIn(0f, 1f) * 100).roundToInt(),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+            is LyricsAutoSyncState.Synced -> {
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.lyrics_auto_sync_synced, formatOffset(state.offsetMs)),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                    Text(
+                        text = stringResource(Res.string.lyrics_auto_sync_undo),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { PlayerSettings.setSongLyricsOffsetMs(videoId, state.previousOffsetMs) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            is LyricsAutoSyncState.Failed -> {
+                Text(
+                    text = stringResource(
+                        if (state.needsPlayback) Res.string.lyrics_auto_sync_needs_playback
+                        else Res.string.lyrics_auto_sync_failed,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+            null, LyricsAutoSyncState.Idle -> Unit
+        }
+
+        Text(
+            text = stringResource(
+                if (activeSync is LyricsAutoSyncState.Listening) Res.string.cancel
+                else Res.string.lyrics_auto_sync,
+            ),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = if (hasTimedLyrics) 0.9f else 0.35f),
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = if (hasTimedLyrics) 0.10f else 0.04f))
+                .clickable(enabled = hasTimedLyrics) {
+                    haptics.play(Haptic.Tap)
+                    if (activeSync is LyricsAutoSyncState.Listening) {
+                        PlayerPlatform.host.cancelLyricsAutoSync()
+                    } else {
+                        PlayerPlatform.host.startLyricsAutoSync(
+                            songId = videoId,
+                            lines = lyrics,
+                            isPlaying = { latestIsPlaying },
+                            currentPositionMs = { latestPosition() },
+                            previousOffsetMs = offsetMs,
+                        )
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+        )
 
         Text(
             text = stringResource(Res.string.lyrics_offset_reset),

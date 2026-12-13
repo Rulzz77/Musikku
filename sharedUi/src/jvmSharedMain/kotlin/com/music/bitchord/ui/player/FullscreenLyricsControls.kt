@@ -20,10 +20,7 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -377,62 +374,3 @@ internal fun FullscreenLyricsToolbar(
         )
     }
 }
-
-/**
- * Full-width empty/loading state for fullscreen lyrics. Keeping this outside
- * the split Canvas/lyrics layout gives the message the actual screen centre.
- */
-@Composable
-internal fun FullscreenLyricsEmptyState(
-    looking: Boolean,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (looking) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(30.dp),
-                color = Color.White.copy(alpha = 0.86f),
-                strokeWidth = 2.dp,
-            )
-        } else {
-            Icon(
-                imageVector = BitChordIcons.LyricsQuote,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.82f),
-                modifier = Modifier.size(34.dp),
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = stringResource(
-                if (looking) Res.string.lyrics_provider_fetching
-                else Res.string.lyrics_not_available,
-            ),
-            color = Color.White,
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        if (!looking) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(Res.string.fullscreen_lyrics_empty_description),
-                color = Color.White.copy(alpha = 0.78f),
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onRetry) {
-                Text(
-                    text = stringResource(Res.string.retry),
-                    color = Color.White,
-                )
-            }
-        }
-    }
-}
-

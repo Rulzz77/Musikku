@@ -1,10 +1,10 @@
 package com.music.bitchord.playback
 
 import androidx.media3.common.PlaybackException
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 class AudioOutputRecoveryPolicyTest {
     private var now = 1_000L

@@ -85,6 +85,12 @@
     <string name="lyrics_offset_description">Positive values show lyrics later</string>
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_offset_this_song">This song</string>
+    <string name="lyrics_auto_sync">Auto-sync lyrics</string>
+    <string name="lyrics_auto_sync_listening">Listening to vocals… %1$d%%</string>
+    <string name="lyrics_auto_sync_synced">Lyrics synced · %1$s</string>
+    <string name="lyrics_auto_sync_undo">Undo</string>
+    <string name="lyrics_auto_sync_needs_playback">Play this song to auto-sync its lyrics</string>
+    <string name="lyrics_auto_sync_failed">Couldn't find a reliable timing match</string>
     <string name="lyrics_offset_all_songs">All songs</string>
     <string name="lyrics_provider_current">Current provider</string>
     <string name="lyrics_provider_fetching">Fetching lyrics…</string>

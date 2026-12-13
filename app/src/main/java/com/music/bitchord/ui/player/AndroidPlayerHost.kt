@@ -98,6 +98,28 @@ import kotlin.math.roundToInt
  * moved into the shared module.
  */
 class AndroidPlayerHost(context: Context) : PlayerHost {
+    private val lyricsAutoSyncEngine by lazy(LazyThreadSafetyMode.NONE) {
+        com.music.bitchord.playback.audio.LyricsAutoSyncEngine(
+            saveOffset = AppSettings::setSongLyricsOffsetMs,
+        )
+    }
+
+    override val lyricsAutoSync get() = lyricsAutoSyncEngine.state
+
+    override fun startLyricsAutoSync(
+        songId: String,
+        lines: List<LyricLine>,
+        isPlaying: () -> Boolean,
+        currentPositionMs: () -> Long,
+        previousOffsetMs: Int,
+    ) {
+        lyricsAutoSyncEngine.start(songId, lines, isPlaying, currentPositionMs, previousOffsetMs)
+    }
+
+    override fun cancelLyricsAutoSync() {
+        lyricsAutoSyncEngine.cancel()
+    }
+
     private val app = context.applicationContext
     private val devicePerformanceProfile by lazy { DevicePerformanceProfile.detect(app) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

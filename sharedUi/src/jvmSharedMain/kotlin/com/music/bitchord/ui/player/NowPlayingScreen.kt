@@ -2441,6 +2441,20 @@ fun NowPlayingScreen(
         if (lyricsOffsetOpen) {
             LyricsOffsetSheet(
                 videoId = song.videoId,
+                lyrics = lyrics.orEmpty(),
+                isPlaying = isPlaying && position.advancing,
+                currentPositionMs = {
+                    // PlaybackPosition is refreshed twice a second. Extrapolate from
+                    // the timestamped reading so the 40 ms vocal samples use a smooth,
+                    // current playhead rather than repeating the same stale value.
+                    val sampledPosition = position.positionMs
+                    val sampledAt = position.sampledAtNanos
+                    if (position.advancing && sampledAt > 0L) {
+                        sampledPosition + ((System.nanoTime() - sampledAt).coerceAtLeast(0L) / 1_000_000L)
+                    } else {
+                        sampledPosition
+                    }
+                },
                 hazeState = overlayHaze,
                 onDismiss = onDismissLyricsOffset,
                 fullscreen = lyricsFullscreenVisible,

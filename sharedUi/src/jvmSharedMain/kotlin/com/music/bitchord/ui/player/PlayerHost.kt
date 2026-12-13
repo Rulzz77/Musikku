@@ -103,6 +103,21 @@ interface PlayerHost {
     /** Holds the picture at [height] from now on, or lets it choose with null. Remembered. */
     fun setMusicVideoQuality(height: Int?) = Unit
 
+    /** Live status of the one-tap lyrics timing correction. */
+    val lyricsAutoSync: StateFlow<LyricsAutoSyncState> get() = DefaultLyricsAutoSync
+
+    /** Starts sampling audible vocal energy and saves a per-song timing correction. */
+    fun startLyricsAutoSync(
+        songId: String,
+        lines: List<LyricLine>,
+        isPlaying: () -> Boolean,
+        currentPositionMs: () -> Long,
+        previousOffsetMs: Int,
+    ) = Unit
+
+    /** Stops the current auto-sync attempt. */
+    fun cancelLyricsAutoSync() = Unit
+
     /**
      * Artwork for [song], resolving covers that live inside a remote file
      * (WebDAV, SMB) where the platform can. Returns [Song.thumbnailUrl] otherwise.
@@ -335,6 +350,15 @@ interface PlayerSettingsSource {
     /** Whether the mix popup is up, so the host lays out [smartMixPreview] for it. */
     fun setMixViewOpen(open: Boolean)
 }
+
+sealed interface LyricsAutoSyncState {
+    data object Idle : LyricsAutoSyncState
+    data class Listening(val songId: String, val progress: Float) : LyricsAutoSyncState
+    data class Synced(val songId: String, val offsetMs: Int, val previousOffsetMs: Int) : LyricsAutoSyncState
+    data class Failed(val songId: String, val needsPlayback: Boolean = false) : LyricsAutoSyncState
+}
+
+private val DefaultLyricsAutoSync = MutableStateFlow<LyricsAutoSyncState>(LyricsAutoSyncState.Idle)
 
 private val defaultFalsePlayerSetting: StateFlow<Boolean> = MutableStateFlow(false)
 private val defaultTruePlayerSetting: StateFlow<Boolean> = MutableStateFlow(true)

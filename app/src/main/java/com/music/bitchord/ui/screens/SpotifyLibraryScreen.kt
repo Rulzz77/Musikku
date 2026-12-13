@@ -72,6 +72,9 @@ fun SpotifyLibraryScreen(
         }
         loading = true
         error = null
+        // Restore the last complete list immediately; playlists() revalidates
+        // stale snapshots in the background and falls back when Spotify is down.
+        SpotifyLibrary.cachedPlaylists()?.let { playlists = it }
         runCatching { SpotifyLibrary.playlists() }
             .onSuccess { playlists = it }
             .onFailure { error = it.message }

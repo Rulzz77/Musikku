@@ -1,6 +1,7 @@
 package com.music.bitchord.data.spotify
 
 import com.music.bitchord.data.Http
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -54,11 +55,36 @@ object SpotifyLibrary {
      */
     fun interface Auth {
         suspend fun tokens(): Tokens?
+
+        /** Stable, non-secret account key used only to partition local metadata snapshots. */
+        fun cacheAccountKey(): String? = null
     }
 
     /** Installed by each application at start-up; until then every call fails as signed out. */
     @Volatile
     var auth: Auth? = null
+
+    private val snapshotCache = SpotifyLibrarySnapshotCache()
+
+    /** Installs device-local snapshot storage without coupling this module to Android APIs. */
+    fun installSnapshotPersistence(persistence: SpotifyLibrarySnapshotPersistence) {
+        snapshotCache.installPersistence(persistence)
+    }
+
+    private fun snapshotAccountKey(): String? =
+        auth?.cacheAccountKey()?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Read a cached library list before the caller starts its network refresh. */
+    suspend fun cachedPlaylists(): List<SpotifyPlaylist>? = withContext(Dispatchers.IO) {
+        val accountKey = snapshotAccountKey() ?: return@withContext null
+        snapshotCache.playlists(accountKey)?.value
+    }
+
+    /** Read cached Spotify track metadata for a playlist, if this account has opened it before. */
+    suspend fun cachedTracks(playlistId: String): List<SpotifyTrack>? = withContext(Dispatchers.IO) {
+        val accountKey = snapshotAccountKey() ?: return@withContext null
+        snapshotCache.tracks(accountKey, playlistId)?.value
+    }
 
     private const val GQL = "https://api-partner.spotify.com/pathfinder/v2/query"
     private const val LIBRARY = "973e511ca44261fda7eebac8b653155e7caee3675abb4fb110cc1b8c78b091c3"
@@ -75,19 +101,53 @@ object SpotifyLibrary {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
-    /** Every playlist in the library, however many pages it takes. */
+    /**
+     * Every playlist in the library, however many pages it takes.
+     *
+     * A complete account-scoped snapshot is returned immediately while fresh.
+     * Once stale, the cached value remains available to the UI and is used as
+     * an offline fallback if Spotify is temporarily unavailable.
+     */
     suspend fun playlists(): List<SpotifyPlaylist> = withContext(Dispatchers.IO) {
-        val headers = authHeaders()
-        val collected = mutableListOf<SpotifyPlaylist>()
-        var offset = 0
-        while (true) {
-            val (items, total, raw) = playlistPage(headers, offset)
-            collected += items
-            offset = nextSpotifyPageOffset(offset, total, raw) ?: break
+        val accountKey = snapshotAccountKey()
+        val cached = accountKey?.let(snapshotCache::playlists)
+        val now = System.currentTimeMillis()
+        if (
+            cached != null &&
+            SpotifyLibrarySnapshotCache.isFresh(
+                cached.checkedAtMs,
+                now,
+                SpotifyLibrarySnapshotCache.PLAYLIST_REVALIDATE_AFTER_MS,
+            )
+        ) {
+            return@withContext cached.value
         }
-        // Liked Songs is not a playlist to Spotify's library query, so it is
-        // always offered first rather than depending on it turning up there.
-        listOf(SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER)) + collected
+
+        try {
+            val headers = authHeaders()
+            val collected = mutableListOf<SpotifyPlaylist>()
+            var offset = 0
+            while (true) {
+                val (items, total, raw) = playlistPage(headers, offset)
+                collected += items
+                offset = nextSpotifyPageOffset(offset, total, raw) ?: break
+            }
+            // Liked Songs is not a playlist to Spotify's library query, so it
+            // is always offered first rather than depending on it turning up.
+            val fresh = listOf(
+                SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER),
+            ) + collected
+            // The Spotify account can change while pagination is in flight.
+            // Never persist rows under a different account's cache partition.
+            if (accountKey != null && snapshotAccountKey() == accountKey) {
+                snapshotCache.putPlaylists(accountKey, fresh)
+            }
+            fresh
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            cached?.value ?: throw failure
+        }
     }
 
     /**
@@ -99,20 +159,54 @@ object SpotifyLibrary {
         playlistId: String,
         onPage: (List<SpotifyTrack>) -> Unit = {},
     ): List<SpotifyTrack> = withContext(Dispatchers.IO) {
-        val headers = authHeaders()
-        val collected = mutableListOf<SpotifyTrack>()
-        var offset = 0
-        while (true) {
-            val (items, total, raw) = if (playlistId == LIKED_ID) {
-                likedPage(headers, offset)
-            } else {
-                trackPage(headers, playlistId, offset)
-            }
-            collected += items
-            onPage(collected.toList())
-            offset = nextSpotifyPageOffset(offset, total, raw) ?: break
+        val accountKey = snapshotAccountKey()
+        val cached = accountKey?.let { snapshotCache.tracks(it, playlistId) }
+        val now = System.currentTimeMillis()
+        cached?.let { onPage(it.value) }
+        if (
+            cached != null &&
+            SpotifyLibrarySnapshotCache.isFresh(
+                cached.checkedAtMs,
+                now,
+                SpotifyLibrarySnapshotCache.TRACKS_REVALIDATE_AFTER_MS,
+            )
+        ) {
+            return@withContext cached.value
         }
-        collected
+
+        try {
+            val headers = authHeaders()
+            val collected = mutableListOf<SpotifyTrack>()
+            var offset = 0
+            while (true) {
+                val (items, total, raw) = if (playlistId == LIKED_ID) {
+                    likedPage(headers, offset)
+                } else {
+                    trackPage(headers, playlistId, offset)
+                }
+                collected += items
+                onPage(collected.toList())
+                offset = nextSpotifyPageOffset(offset, total, raw) ?: break
+            }
+            // The Spotify account can change while pagination is in flight.
+            // Never persist rows under a different account's cache partition.
+            if (accountKey != null && snapshotAccountKey() == accountKey) {
+                snapshotCache.putTracks(accountKey, playlistId, collected)
+            }
+            collected
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // A partially fetched playlist is never stored as complete. Keep
+            // showing the last complete snapshot instead of replacing it with
+            // an error or a truncated list.
+            if (cached != null) {
+                onPage(cached.value)
+                cached.value
+            } else {
+                throw failure
+            }
+        }
     }
 
     private fun playlistPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyPlaylist>, Int, Int> {

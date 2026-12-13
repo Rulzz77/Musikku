@@ -33,6 +33,7 @@ import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.AndroidSpotifyImportMatchCachePersistence
+import com.music.bitchord.data.spotify.AndroidSpotifyLibrarySnapshotPersistence
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.smart.migrateLegacyAutomixModelCache
@@ -120,9 +121,15 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         // Restore confirmed Spotify -> YouTube Music matches before the first
         // import. Manual replacements therefore survive a process restart.
         SpotifyImporter.installMatchCachePersistence(AndroidSpotifyImportMatchCachePersistence(this))
+        // Restore complete Spotify playlist/track metadata snapshots. The
+        // persisted account key is a one-way hash of SP_DC, never the cookie.
+        SpotifyLibrary.installSnapshotPersistence(AndroidSpotifyLibrarySnapshotPersistence(this))
         // The Spotify library and import live in the shared module; the tokens are the WebView's.
-        SpotifyLibrary.auth = SpotifyLibrary.Auth {
-            SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
+        SpotifyLibrary.auth = object : SpotifyLibrary.Auth {
+            override suspend fun tokens(): SpotifyLibrary.Tokens? =
+                SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
+
+            override fun cacheAccountKey(): String? = SpotifyToken.cacheAccountKey()
         }
         // The per-app language picker, which YouTube Music's `hl` follows.
         // Full tag (zh-Hant / zh-Hans preserved); Innertube maps to hl/gl.

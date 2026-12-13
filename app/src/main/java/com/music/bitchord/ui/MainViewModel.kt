@@ -3401,13 +3401,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
                 }
             }
+            // A previous complete Spotify snapshot makes the page usable
+            // immediately; tracks() refreshes it when its short TTL expires.
+            val cachedTracks = SpotifyLibrary.cachedTracks(playlistId)
+            cachedTracks?.let { cached ->
+                setSongs(UiState.Success(cached.map { it.asPendingSong() }))
+            }
             val tracks = runCatching {
                 SpotifyLibrary.tracks(playlistId) { soFar ->
                     setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
                 }
             }.getOrElse {
-                setSongs(UiState.Error(it.message ?: text(R.string.failed)))
-                return@launch
+                if (cachedTracks != null) {
+                    Log.w("SpotifyImport", "Using cached Spotify playlist after refresh failed", it)
+                    cachedTracks
+                } else {
+                    setSongs(UiState.Error(it.message ?: text(R.string.failed)))
+                    return@launch
+                }
             }
             if (tracks.isEmpty()) {
                 setSongs(UiState.Error(text(R.string.spotify_empty_tracks)))

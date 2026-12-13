@@ -206,27 +206,15 @@ object LocalMediaRepository {
             return@withContext extraLocalMusic?.invoke(context, emptyList()) ?: emptyList()
         }
 
-        val songs = mutableListOf<Song>()
-        // This scan runs over every audio file on the device, which includes
-        // whatever this app has downloaded into Music/BitChord alongside
-        // everything else — but by content URI, the only thing MediaStore
-        // offers here, that download is indistinguishable from a file the
-        // user copied on by hand. Reversing [Downloads.saved] hands a
-        // downloaded track its real YouTube id back, which is what lets
-        // PlaybackTracker recognise it as a video worth registering a play
-        // for — a content URI fails its id check on purpose, since most rows
-        // here really are just local files with nothing to sync.
+        // An optional platform scanner (USB/SAF builds) owns its own freshness rules.
+        // Keep the persistent MediaStore snapshot phone-only rather than caching an
+        // incomplete view of a wider library.
+        val extension = extraLocalMusic
         val videoIdByUri = Downloads.saved.value.entries.associate { (id, uri) -> uri to id }
-
         val filterNonMusic = AppSettings.filterNonMusicAudio.value
         val selection = if (filterNonMusic) {
             buildString {
                 append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
-                // A duration of 0 or NULL is the scanner failing to read one,
-                // not a short clip — fragmented MP4 (how ALAC downloads often
-                // come) reads as 0, high-rate DSD as NULL — so it is let
-                // through to the extension and path checks rather than
-                // dropped as too short.
                 append(
                     " AND (${MediaStore.Audio.Media.DURATION} >= ?" +
                         " OR ${MediaStore.Audio.Media.DURATION} <= 0" +
@@ -247,6 +235,29 @@ object LocalMediaRepository {
         } else {
             null
         }
+        val treeUri = AppSettings.localMusicFolderUri.value
+        val cacheKey = "media-store-v1|filter=$filterNonMusic|folder=$treeUri"
+        val fingerprint = if (extension == null) {
+            mediaStoreFingerprint(context, selection, selectionArgs)
+        } else {
+            null
+        }
+
+        if (fingerprint != null) {
+            LocalMusicIndexCache.load(context, cacheKey, fingerprint)?.let { cached ->
+                // Download associations can change independently of MediaStore.
+                // Re-resolve them on every read instead of persisting account/app ids.
+                return@withContext cached.map { song ->
+                    val uri = song.localUri
+                    song.copy(videoId = uri?.let(videoIdByUri::get) ?: uri ?: song.videoId)
+                }
+            }
+        }
+
+        val songs = mutableListOf<Song>()
+        // A changed file id or modification time invalidates the snapshot. This
+        // lightweight pass avoids rebuilding Song objects, tags and artwork URIs
+        // when the device library has not changed since the previous open.
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         runCatching {
@@ -259,7 +270,6 @@ object LocalMediaRepository {
             )?.use { cursor ->
                 val columns = AudioColumns(cursor)
                 // Parsed once for the scan rather than once per row.
-                val treeUri = AppSettings.localMusicFolderUri.value
                 val chosen = if (treeUri.isBlank()) null else selectedFolder(treeUri)
                 while (cursor.moveToNext()) {
                     val displayName = cursor.getString(columns.displayName).orEmpty()
@@ -274,8 +284,40 @@ object LocalMediaRepository {
             }
         }.onFailure { Log.w(TAG, "Failed scanning device local music: ${it.message}") }
 
-        extraLocalMusic?.invoke(context, songs) ?: songs
+        val result = extension?.invoke(context, songs) ?: songs
+        if (extension == null && fingerprint != null) {
+            LocalMusicIndexCache.save(context, cacheKey, fingerprint, result)
+        }
+        result
     }
+
+    private fun mediaStoreFingerprint(
+        context: Context,
+        selection: String,
+        selectionArgs: Array<String>?,
+    ): Long? = runCatching {
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATE_MODIFIED),
+            selection,
+            selectionArgs,
+            null,
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+            var fingerprint = LocalMusicIndexFingerprint.start()
+            var count = 0L
+            while (cursor.moveToNext()) {
+                fingerprint = LocalMusicIndexFingerprint.add(
+                    fingerprint,
+                    cursor.getLong(idColumn),
+                    cursor.getLong(modifiedColumn),
+                )
+                count++
+            }
+            LocalMusicIndexFingerprint.finish(fingerprint, count)
+        }
+    }.getOrNull()
 
     private val AUDIO_PROJECTION = arrayOf(
         MediaStore.Audio.Media._ID,

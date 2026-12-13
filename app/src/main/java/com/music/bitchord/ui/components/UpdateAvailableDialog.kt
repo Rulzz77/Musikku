@@ -154,6 +154,8 @@ fun UpdateAvailableDialog(
                     text = when (state) {
                         is AppUpdateChecker.DownloadState.Downloading ->
                             stringResource(R.string.update_downloading_body, version)
+                        is AppUpdateChecker.DownloadState.Paused ->
+                            stringResource(R.string.update_paused_body, version)
                         is AppUpdateChecker.DownloadState.Ready ->
                             stringResource(R.string.update_ready_body, version)
                         is AppUpdateChecker.DownloadState.Failed ->
@@ -174,7 +176,8 @@ fun UpdateAvailableDialog(
                 // hairline track — same weight as [AlertRule], so it reads as
                 // part of the card rather than a widget bolted onto it.
                 val downloading = state as? AppUpdateChecker.DownloadState.Downloading
-                if (downloading != null || state is AppUpdateChecker.DownloadState.Failed) {
+                val paused = state as? AppUpdateChecker.DownloadState.Paused
+                if (downloading != null || paused != null || state is AppUpdateChecker.DownloadState.Failed) {
                     Box(
                         Modifier
                             .padding(top = 12.dp)
@@ -183,10 +186,11 @@ fun UpdateAvailableDialog(
                             .clip(RoundedCornerShape(DOWNLOAD_ROW_HEIGHT / 2))
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
                     ) {
-                        if (downloading != null && downloading.fraction > 0f) {
+                        val progress = downloading?.fraction ?: paused?.fraction ?: 0f
+                        if (progress > 0f) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth(downloading.fraction)
+                                    .fillMaxWidth(progress)
                                     .height(DOWNLOAD_ROW_HEIGHT)
                                     .clip(RoundedCornerShape(DOWNLOAD_ROW_HEIGHT / 2))
                                     .background(MaterialTheme.colorScheme.primary),
@@ -245,6 +249,13 @@ fun UpdateAvailableDialog(
             when (state) {
                 is AppUpdateChecker.DownloadState.Downloading -> {
                     AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = onCancelDownload)
+                }
+                is AppUpdateChecker.DownloadState.Paused -> {
+                    AlertAction(label = stringResource(R.string.continue_download), emphasised = true, onClick = onDownload)
+                    if (!mandatory) {
+                        AlertRule()
+                        AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
+                    }
                 }
                 is AppUpdateChecker.DownloadState.Ready -> {
                     AlertAction(label = stringResource(R.string.install_now), emphasised = true, onClick = onInstall)

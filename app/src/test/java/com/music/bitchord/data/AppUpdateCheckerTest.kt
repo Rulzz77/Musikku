@@ -221,8 +221,9 @@ class AppUpdateCheckerTest {
         digest: String?,
         state: String = "uploaded",
         url: String = "https://github.com/Rulzz77/Musikku/releases/download/v0.1.93/$name",
+        size: Long = 12_345L,
     ): String {
         val digestJson = digest?.let { """"digest":"sha256:$it",""" } ?: ""
-        return """{"name":"$name","browser_download_url":"$url",$digestJson"state":"$state"}"""
+        return """{"name":"$name","browser_download_url":"$url","size":$size,$digestJson"state":"$state"}"""
     }
 }

@@ -2561,20 +2561,6 @@ fun NowPlayingScreen(
 
                 if (lyrics.isNullOrEmpty()) {
                     Box(Modifier.fillMaxSize()) {
-                        // Keep the ambient artwork backdrop visible, but give the
-                        // fullscreen controls their own clear foreground layer.
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.24f),
-                                        0.52f to Color.Black.copy(alpha = 0.10f),
-                                        1f to Color.Black.copy(alpha = 0.62f),
-                                    ),
-                                ),
-                        )
-
                         if (canvas != null) {
                             // Canvas mode is intentionally unchanged: its live video
                             // and all controls stay inside the centred 46% video pane.
@@ -2627,6 +2613,19 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
+
+                            // Keep the original fullscreen scrim above the artwork.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Black.copy(alpha = 0.24f),
+                                            0.52f to Color.Black.copy(alpha = 0.10f),
+                                            1f to Color.Black.copy(alpha = 0.62f),
+                                        ),
+                                    ),
+                            )
 
                             if (lyricsControlsOpen) {
                                 Box(
@@ -2713,6 +2712,19 @@ fun NowPlayingScreen(
                                 }
                             }
                         } else {
+                            // Keep the keep the ambient backdrop subdued behind the cover.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Black.copy(alpha = 0.24f),
+                                            0.52f to Color.Black.copy(alpha = 0.10f),
+                                            1f to Color.Black.copy(alpha = 0.62f),
+                                        ),
+                                    ),
+                            )
+
                             // No Canvas: make the album cover the main control surface.
                             // Keep the seek bar and track details just below it, while
                             // placing the toolbar, volume and transport directly on top

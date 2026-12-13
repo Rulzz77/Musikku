@@ -2841,16 +2841,17 @@ fun NowPlayingScreen(
                                         modifier = Modifier.width(coverSide),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        PlayerScrubber(
-                                            shown = shown,
-                                            durationMs = durationMs,
-                                            loading = isLoading || audioVersionSwitching,
-                                            mixing = mixing && !scrub.scrubbing,
-                                            transitionWindow = null,
-                                            onScrub = onScrub,
-                                            onScrubFinished = onScrubFinished,
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                                        )
+                                        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                                            PlayerScrubber(
+                                                shown = shown,
+                                                durationMs = durationMs,
+                                                loading = isLoading || audioVersionSwitching,
+                                                mixing = mixing && !scrub.scrubbing,
+                                                transitionWindow = null,
+                                                onScrub = onScrub,
+                                                onScrubFinished = onScrubFinished,
+                                            )
+                                        }
                                         Text(
                                             text = song.title,
                                             style = MaterialTheme.typography.titleLarge.copy(

@@ -2712,7 +2712,7 @@ fun NowPlayingScreen(
                                 }
                             }
                         } else {
-                            // Keep the keep the ambient backdrop subdued behind the cover.
+                            // Keep the ambient backdrop subdued behind the cover.
                             Box(
                                 Modifier
                                     .fillMaxSize()

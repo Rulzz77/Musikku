@@ -362,9 +362,7 @@
     <string name="explore_category_tamil">Tamil</string>
     <string name="explore_category_telugu">Telugu</string>
     <string name="explore_category_genres">Genres</string>
-    <string name="explore_category_moods_genres">Moods &amp; genres</string>
-    <string name="fullscreen_lyrics_empty_description">Try another lyrics source or search again. Your music will keep playing.</string>
-    <string name="open_playback_queue">Open playback queue</string>
+    <string name="explore_category_moods_genres">Moods &amp; genres</string><string name="open_playback_queue">Open playback queue</string>
     <string name="lyrics_sources">Lyrics sources</string>
     <string name="explore_category_podcasts">Podcasts</string>
 </resources>

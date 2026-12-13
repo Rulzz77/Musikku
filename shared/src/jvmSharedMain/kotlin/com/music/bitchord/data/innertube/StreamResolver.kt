@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.music.bitchord.data.BoundedLruCache
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
@@ -262,9 +263,14 @@ object StreamResolver {
     suspend fun resolve(videoId: String): String {
         init
 
-        recent[videoId]
-            ?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS }
-            ?.let { return it.url }
+        val cached = recent[videoId]
+        if (cached != null) {
+            if (MonotonicClock.nowMs() - cached.at < URL_TTL_MS) {
+                cached.loudnessDb?.let { rememberLoudness(videoId, it) }
+                return cached.url
+            }
+            recent.remove(videoId)
+        }
 
         // A verdict, not a failure: asking again cannot change the answer, so
         // every caller after the first is told so without a request being sent.
@@ -276,13 +282,28 @@ object StreamResolver {
         // The container carries no bitrate field, so this is the only place the
         // real figure is ever known.
         NerdStats.onStreamPicked(videoId, stream.kbps)
-        stream.loudnessDb?.let { loudness[videoId] = it }
-        remember(videoId, stream.url)
+        stream.loudnessDb?.let { rememberLoudness(videoId, it) }
+        remember(videoId, stream.url, stream.loudnessDb)
         return stream.url
     }
 
     /** Per-track loudness, read once and kept for as long as the process runs. */
     private val loudness = ConcurrentHashMap<String, Double>()
+
+    private const val MAX_LOUDNESS_ENTRIES = 512
+
+    /**
+     * Keep audio-thread reads lock-free while bounding the amount of historic
+     * per-track normalization data retained by a long-running playback service.
+     */
+    private fun rememberLoudness(videoId: String, value: Double) {
+        synchronized(loudness) {
+            if (videoId !in loudness && loudness.size >= MAX_LOUDNESS_ENTRIES) {
+                loudness.keys.firstOrNull()?.let(loudness::remove)
+            }
+            loudness[videoId] = value
+        }
+    }
 
     /**
      * YouTube's own normalization figure for [videoId], or null when it has
@@ -332,7 +353,7 @@ object StreamResolver {
      * the storm cannot re-form, short enough that a listener who fixes the
      * cause does not have to restart the app.
      */
-    private val unplayable = ConcurrentHashMap<String, Verdict>()
+    private val unplayable = BoundedLruCache<String, Verdict>(MAX_UNPLAYABLE_ENTRIES)
 
     private class Verdict(val reason: String, val at: Long)
 
@@ -344,7 +365,6 @@ object StreamResolver {
     }
 
     private fun rememberUnplayable(videoId: String, reason: String) {
-        if (unplayable.size > MAX_REMEMBERED) unplayable.clear()
         unplayable[videoId] = Verdict(reason, MonotonicClock.nowMs())
     }
 
@@ -941,7 +961,7 @@ object StreamResolver {
         val videoId = InnerTubeXResolver.onRefused(url)
             // The map is a latency cache of a few dozen entries, so finding the
             // way back from a URL costs nothing worth measuring.
-            ?: recent.entries.firstOrNull { it.value.url == url }?.key
+            ?: recent.firstKeyMatching { _, entry -> entry.url == url }
             ?: return
         recent.remove(videoId)
     }
@@ -1205,7 +1225,11 @@ object StreamResolver {
     suspend fun contentLength(videoId: String): Long? =
         resolve(videoId).toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()
 
-    private class Resolved(val url: String, val at: Long)
+    private class Resolved(
+        val url: String,
+        val at: Long,
+        val loudnessDb: Double?,
+    )
 
     /**
      * Stream URLs already resolved, by videoId — and, since [resolve] only ever
@@ -1218,19 +1242,13 @@ object StreamResolver {
      * enough to fail a play. Twenty minutes covers a track and the seeking
      * around it while staying well inside the window where the URL is good.
      */
-    private val recent = ConcurrentHashMap<String, Resolved>()
+    private val recent = BoundedLruCache<String, Resolved>(MAX_RECENT_URLS)
 
     private const val URL_TTL_MS = 20 * 60 * 1000L
+    private const val MAX_RECENT_URLS = 32
+    private const val MAX_UNPLAYABLE_ENTRIES = 128
 
-    /** Enough for the queue in hand; this is a latency cache, not a store. */
-    private const val MAX_REMEMBERED = 32
-
-    private fun remember(videoId: String, url: String) {
-        if (recent.size >= MAX_REMEMBERED) {
-            val cutoff = MonotonicClock.nowMs() - URL_TTL_MS
-            recent.entries.removeAll { it.value.at < cutoff }
-            if (recent.size >= MAX_REMEMBERED) recent.clear()
-        }
-        recent[videoId] = Resolved(url, MonotonicClock.nowMs())
+    private fun remember(videoId: String, url: String, loudnessDb: Double?) {
+        recent[videoId] = Resolved(url, MonotonicClock.nowMs(), loudnessDb)
     }
 }

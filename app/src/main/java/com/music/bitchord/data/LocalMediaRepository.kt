@@ -301,7 +301,7 @@ object LocalMediaRepository {
             arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATE_MODIFIED),
             selection,
             selectionArgs,
-            null,
+            "${MediaStore.Audio.Media._ID} ASC",
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)

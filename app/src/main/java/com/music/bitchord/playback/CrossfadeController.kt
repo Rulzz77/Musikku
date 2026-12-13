@@ -233,6 +233,8 @@ class CrossfadeController(
     private val loudnessGain: (String) -> Float = { 1f },
     /** The session's playhead moved on purpose during a loop mix: a loop wrap (true) or a re-anchor (false). */
     private val onMixPositionJump: (wrapped: Boolean) -> Unit = {},
+    /** Keeps Media3's position updates fresh while a position-driven AutoMix fade is active. */
+    private val onAutoMixAudioClockNeeded: (Boolean) -> Unit = {},
 ) {
 
     private enum class Phase {
@@ -863,6 +865,7 @@ class CrossfadeController(
     }
 
     fun release() {
+        onAutoMixAudioClockNeeded(false)
         clearAutoMixVisual()
         tickerJob?.cancel()
         tickerJob = null
@@ -1581,6 +1584,7 @@ class CrossfadeController(
             }
         }
 
+        onAutoMixAudioClockNeeded(smart)
         phase = Phase.ARMING
         if (smart) {
             armAutoMixVisual(out, into, nextIndex, items)
@@ -2644,7 +2648,8 @@ class CrossfadeController(
             }
             return "${pick.bars}-bar, clear by $by"
         }
-        return "out ${side(plan.out)} · in ${side(plan.inn)} · $tempo$fold"
+        val keyNote = if (plan.keyClash) " · key clash" else ""
+        return "out ${side(plan.out)} · in ${side(plan.inn)} · $tempo$fold$keyNote"
     }
 
     /**
@@ -2677,8 +2682,9 @@ class CrossfadeController(
         armAutoMixVisual(out, into, nextIndex, (0 until out.mediaItemCount).map(out::getMediaItemAt))
         holdAtEnd(out)
         val sampleRate = outPort.sampleRate
-        val inLevel = (loudnessGain(inItem.mediaId) / loudnessGain(outItem.mediaId))
+        val baseInLevel = (loudnessGain(inItem.mediaId) / loudnessGain(outItem.mediaId))
             .takeIf { it.isFinite() && it > 0f } ?: 1f
+        val inLevel = (baseInLevel * plan.volumeRatio.toFloat()).coerceIn(0.25f, 3.0f)
         Log.d(
             TAG,
             "loop build ${outItem.mediaId}->${inItem.mediaId} at ${sampleRate}Hz, loop at " +
@@ -3068,6 +3074,7 @@ class CrossfadeController(
      * away gracefully.
      */
     private fun bail() {
+        onAutoMixAudioClockNeeded(false)
         cancelAutoMixVisual()
         if (phase == Phase.IDLE || phase == Phase.BAILING) return
         if (phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) {
@@ -3099,6 +3106,7 @@ class CrossfadeController(
     private fun leavingOnBail(): ExoPlayer? = if (handedOff) outgoing else incoming
 
     private fun finish() {
+        onAutoMixAudioClockNeeded(false)
         clearAutoMixVisual()
         val wasTransitioning = phase != Phase.IDLE
         if (phase != Phase.IDLE) {

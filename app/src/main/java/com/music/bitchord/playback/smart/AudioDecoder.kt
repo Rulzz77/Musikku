@@ -53,6 +53,13 @@ object AudioDecoder {
     /** Decoded mono PCM at the container's own sample rate; the caller resamples. */
     data class Pcm(val samples: FloatArray, val sampleRate: Double)
 
+    /** Decoded mono chunks kept separate until the DSP resampler consumes them. */
+    internal class MonoPcmChunks(val chunks: List<FloatArray>, val sampleRate: Double) {
+        val sampleCount: Int = chunks.sumOf { it.size }
+
+        fun flatten(): FloatArray = flatten(chunks, sampleCount)
+    }
+
     /**
      * Decoded planar stereo PCM at the container's own sample rate.
      *
@@ -113,11 +120,25 @@ object AudioDecoder {
         endSeconds: Double,
         abort: () -> Boolean = { false },
     ): Pair<Pcm, Double>? {
+        val (pcm, start) = decodeRegionChunks(source, startSeconds, endSeconds, abort) ?: return null
+        return Pcm(pcm.flatten(), pcm.sampleRate) to start
+    }
+
+    /**
+     * As [decodeRegion], but preserves decoder buffers as chunks so structural
+     * analysis can resample them without allocating another whole-track Java array.
+     */
+    internal fun decodeRegionChunks(
+        source: MediaDataSource,
+        startSeconds: Double,
+        endSeconds: Double,
+        abort: () -> Boolean = { false },
+    ): Pair<MonoPcmChunks, Double>? {
         val chunks = ArrayList<FloatArray>()
         val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
             chunks += toMono(buffer, info, channels)
         } ?: return null
-        return Pcm(flatten(chunks), decoded.first) to decoded.second
+        return MonoPcmChunks(chunks, decoded.first) to decoded.second
     }
 
     /**
@@ -159,8 +180,8 @@ object AudioDecoder {
         }
 
     /** Concatenates the decoded chunks into one contiguous buffer. */
-    private fun flatten(chunks: List<FloatArray>): FloatArray {
-        val samples = FloatArray(chunks.sumOf { it.size })
+    private fun flatten(chunks: List<FloatArray>, sampleCount: Int = chunks.sumOf { it.size }): FloatArray {
+        val samples = FloatArray(sampleCount)
         var offset = 0
         for (chunk in chunks) {
             chunk.copyInto(samples, offset)

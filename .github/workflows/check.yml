@@ -74,6 +74,13 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           assembleDevDebug
 
+      - name: Compile AutoMix Android instrumented tests
+        timeout-minutes: 20
+        run: >-
+          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
+          :app:assembleDevDebugAndroidTest
+
       - name: Upload the dev APK
         uses: actions/upload-artifact@v7
         with:

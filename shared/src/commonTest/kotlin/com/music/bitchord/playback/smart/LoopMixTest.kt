@@ -308,4 +308,56 @@ class LoopMixTest {
     fun noMaskAndNoLyricsMeansNoLoop() {
         assertNull(plan(analysis(120.0, 200.0), analysis(120.0, 180.0), null, null))
     }
+
+    @Test
+    fun prefersPhraseAlignedLoops() {
+        // A four-bar loop at 120 BPM spans eight seconds. Prefer the clean
+        // candidate whose start coincides with the measured phrase boundary.
+        val incoming = analysis(120.0, 180.0).copy(
+            phraseBoundaries = listOf(8.5, 16.5, 24.5),
+        )
+        val plan = assertNotNull(plan(analysis(120.0, 200.0), incoming))
+        assertEquals(8.5, plan.inn.loopStart, 1e-9)
+    }
+
+    @Test
+    fun smoothSCurveRampEasesTempoTransitions() {
+        val plan = assertNotNull(plan(analysis(120.0, 200.0), analysis(140.0, 180.0)))
+        val clock = LoopMix.Clock(plan)
+        assertEquals(120.0, clock.tempo(clock.rampFrom - 1), 1e-9)
+        val midpoint = (clock.rampFrom + clock.rampTo) / 2
+        assertEquals(130.0, (clock.tempo(midpoint - 1) + clock.tempo(midpoint)) / 2, 1e-9)
+        assertEquals(140.0, clock.tempo(clock.rampTo), 1e-9)
+        val linearFirstStep = (140.0 - 120.0) * (0.5 / (clock.rampTo - clock.rampFrom))
+        assertTrue(clock.tempo(clock.rampFrom) - 120.0 < linearFirstStep)
+    }
+
+    @Test
+    fun confidentHarmonicClashShortensLoopEntry() {
+        val out = analysis(120.0, 200.0).copy(key = "C major", keyConfidence = 0.9)
+        val clash = analysis(120.0, 180.0).copy(key = "F♯ major", keyConfidence = 0.9)
+        val clashPlan = assertNotNull(plan(out, clash))
+        assertTrue(clashPlan.keyClash)
+        assertEquals(2, clashPlan.enterBars)
+
+        val compatible = analysis(120.0, 180.0).copy(key = "G major", keyConfidence = 0.9)
+        val compatiblePlan = assertNotNull(plan(out, compatible))
+        assertTrue(!compatiblePlan.keyClash)
+        assertEquals(LoopMix.ENTER_BARS, compatiblePlan.enterBars)
+    }
+
+    @Test
+    fun loopRmsBalanceIsClampedToAvoidExtremeIncomingGain() {
+        fun constantLevel(duration: Double, rms: Double): List<CurveWindow> {
+            val count = (duration * LEVEL_FRAME_RATE).roundToInt()
+            return listOf(
+                CurveWindow(0.0, LEVEL_FRAME_RATE, FloatArray(count) { levelFromRms(rms).toFloat() }),
+            )
+        }
+        val out = analysis(120.0, 200.0).copy(levelWindows = constantLevel(200.0, 0.3))
+        val quietIncoming = analysis(120.0, 180.0).copy(levelWindows = constantLevel(180.0, 0.1))
+        val plan = assertNotNull(plan(out, quietIncoming))
+        assertEquals(1.8, plan.volumeRatio, 1e-9)
+    }
+
 }

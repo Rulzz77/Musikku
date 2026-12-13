@@ -35,6 +35,7 @@ internal object LocalMusicIndexCache {
     @Volatile
     private var memory: MemorySnapshot? = null
 
+    @Synchronized
     fun load(context: Context, key: String, fingerprint: Long): List<Song>? {
         memory?.takeIf { it.key == key && it.fingerprint == fingerprint }?.let { return it.songs }
         val baseFile = File(context.applicationContext.filesDir, FILE_NAME)
@@ -72,6 +73,7 @@ internal object LocalMusicIndexCache {
         return songs
     }
 
+    @Synchronized
     fun save(context: Context, key: String, fingerprint: Long, songs: List<Song>) {
         val rows = songs.filter { !it.localUri.isNullOrBlank() }
         if (rows.size > MAX_RECORDS) return

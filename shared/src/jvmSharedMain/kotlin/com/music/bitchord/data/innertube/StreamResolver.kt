@@ -298,7 +298,7 @@ object StreamResolver {
      */
     private fun rememberLoudness(videoId: String, value: Double) {
         synchronized(loudness) {
-            if (videoId !in loudness && loudness.size >= MAX_LOUDNESS_ENTRIES) {
+            if (!loudness.containsKey(videoId) && loudness.size >= MAX_LOUDNESS_ENTRIES) {
                 loudness.keys.firstOrNull()?.let(loudness::remove)
             }
             loudness[videoId] = value

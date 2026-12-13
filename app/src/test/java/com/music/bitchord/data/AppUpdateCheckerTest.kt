@@ -29,6 +29,7 @@ class AppUpdateCheckerTest {
         assertNotNull(selected)
         assertEquals("arm64-v8a", selected?.variant)
         assertEquals(arm64Hash, selected?.sha256)
+        assertEquals(12_345L, selected?.sizeBytes)
         assertTrue(selected?.url?.endsWith("MusikKu-arm64-v8a.apk") == true)
     }
 

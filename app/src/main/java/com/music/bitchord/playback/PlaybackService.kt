@@ -1144,6 +1144,33 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            val mediaId = exoPlayer.currentMediaItem?.mediaId
+            if (AudioOutputRecoveryPolicy.isOutputError(error.errorCode) && mediaId != null) {
+                when (outputErrorRecovery.next(mediaId)) {
+                    AudioOutputRecoveryPolicy.Step.REBUILD_PLAYERS -> {
+                        TrackLog.w(
+                            "MusikKu",
+                            "$mediaId hit an audio output error; rebuilding Media3 players once",
+                            error,
+                            about = mediaId,
+                        )
+                        // AudioTrack is the failed component, not the stream.
+                        // Rebuild preserves queue/position and deliberately
+                        // leaves AudioCache and stream-source choices untouched.
+                        requestOutputReconfiguration(rebuild = true)
+                    }
+                    AudioOutputRecoveryPolicy.Step.PAUSE -> {
+                        TrackLog.w(
+                            "MusikKu",
+                            "$mediaId hit another audio output error; pausing without discarding stream cache",
+                            error,
+                            about = mediaId,
+                        )
+                        exoPlayer.playWhenReady = false
+                    }
+                }
+                return
+            }
             recoverFrom(error, exoPlayer)
         }
 
@@ -4335,6 +4362,7 @@ class PlaybackService : MediaLibraryService() {
         val becameCurrent = mediaItem?.mediaId
         if (becameCurrent == null || becameCurrent != retryingMediaId) {
             recoveries.clear()
+            outputErrorRecovery.reset()
         }
         retryingMediaId = null
 
@@ -4489,6 +4517,7 @@ class PlaybackService : MediaLibraryService() {
      * the queue genuinely moves on, not when a track merely re-prepares.
      */
     private val recoveries = mutableMapOf<String, Int>()
+    private val outputErrorRecovery = AudioOutputRecoveryPolicy()
 
     /**
      * The track [recoverFrom] is about to seek-and-prepare, so that the

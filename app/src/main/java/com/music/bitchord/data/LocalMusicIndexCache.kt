@@ -24,6 +24,7 @@ internal object LocalMusicIndexCache {
     private const val VERSION = 1
     private const val MAX_RECORDS = 100_000
     private const val MAX_FIELD_BYTES = 1_048_576
+    private const val MAX_FILE_BYTES = 32L * 1024L * 1024L
 
     private data class MemorySnapshot(
         val key: String,
@@ -36,7 +37,9 @@ internal object LocalMusicIndexCache {
 
     fun load(context: Context, key: String, fingerprint: Long): List<Song>? {
         memory?.takeIf { it.key == key && it.fingerprint == fingerprint }?.let { return it.songs }
-        val atomic = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
+        val baseFile = File(context.applicationContext.filesDir, FILE_NAME)
+        if (baseFile.length() !in 1..MAX_FILE_BYTES) return null
+        val atomic = AtomicFile(baseFile)
         val songs = runCatching {
             DataInputStream(BufferedInputStream(atomic.openRead())).use { input ->
                 if (input.readInt() != MAGIC || input.readInt() != VERSION) return null
@@ -96,6 +99,11 @@ internal object LocalMusicIndexCache {
             }
             output.flush()
             atomic.finishWrite(stream)
+            if (File(context.applicationContext.filesDir, FILE_NAME).length() > MAX_FILE_BYTES) {
+                atomic.delete()
+                memory = null
+                return
+            }
             memory = MemorySnapshot(key, fingerprint, rows.map { song ->
                 song.copy(videoId = song.localUri ?: song.videoId)
             })

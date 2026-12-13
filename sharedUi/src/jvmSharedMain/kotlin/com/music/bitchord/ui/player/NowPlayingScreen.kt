@@ -465,20 +465,26 @@ private fun FullscreenCanvasBlurredSides(
     modifier: Modifier = Modifier,
 ) {
     val frame = canvasFrameState.value
-    if (frame != null) {
-        Image(
-            bitmap = frame,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier
-                .graphicsLayer {
-                    // Keep the blur from exposing transparent edges at the window bounds.
-                    scaleX = 1.14f
-                    scaleY = 1.14f
-                    alpha = 0.92f
-                }
-                .blur(38.dp),
-        )
+    Crossfade(
+        targetState = frame,
+        animationSpec = tween(durationMillis = 650),
+        label = "fullscreen-canvas-side-ambience",
+    ) { capturedFrame ->
+        if (capturedFrame != null) {
+            Image(
+                bitmap = capturedFrame,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .graphicsLayer {
+                        // Keep the blur from exposing transparent edges at the window bounds.
+                        scaleX = 1.14f
+                        scaleY = 1.14f
+                        alpha = 0.92f
+                    }
+                    .blur(38.dp),
+            )
+        }
     }
 }
 

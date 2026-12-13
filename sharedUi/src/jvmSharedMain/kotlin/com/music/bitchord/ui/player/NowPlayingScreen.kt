@@ -2561,13 +2561,9 @@ fun NowPlayingScreen(
 
                 if (lyrics.isNullOrEmpty()) {
                     Box(Modifier.fillMaxSize()) {
-                        // Keep the active Canvas as a full-screen backdrop even
-                        // when there are no words to follow. Without Canvas, the
-                        // configured cover/artist/colour backdrop remains visible.
                         if (canvas != null) {
-                            // The captured frame is stretched and blurred only as the side
-                            // ambience. The one live decoder stays sharp in the same centred
-                            // 46%-wide panel used by the lyrics-present layout.
+                            // Canvas mode is intentionally unchanged: its live video
+                            // and all controls stay inside the centred 46% video pane.
                             FullscreenCanvasBlurredSides(
                                 canvasFrameState = fullscreenCanvasFrame,
                                 modifier = Modifier.fillMaxSize(),
@@ -2576,9 +2572,6 @@ fun NowPlayingScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                // Match the live Canvas pane used beside lyrics:
-                                // 46% of the fullscreen width and the full height.
-                                // Only its placement changes when there are no lyrics.
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(0.46f)
@@ -2620,124 +2613,270 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
-                        } else if (!remoteArt.isNullOrBlank()) {
-                            // No moving Canvas: keep the album cover crisp in the
-                            // centre while the selected artwork backdrop fills the sides.
+
+                            // Keep the original fullscreen scrim above the artwork.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Black.copy(alpha = 0.24f),
+                                            0.52f to Color.Black.copy(alpha = 0.10f),
+                                            1f to Color.Black.copy(alpha = 0.62f),
+                                        ),
+                                    ),
+                            )
+
+                            if (lyricsControlsOpen) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .fillMaxWidth(0.46f)
+                                        .fillMaxHeight(),
+                                ) {
+                                    FullscreenLyricsToolbar(
+                                        onOpenQueue = { revealLyricsControls(); toggleQueue() },
+                                        onOpenOutput = { revealLyricsControls(); openAudioOutput() },
+                                        onOpenLyricsSources = {
+                                            revealLyricsControls()
+                                            showLyricsProviders = true
+                                        },
+                                        onOpenBackground = { revealLyricsControls(); showLyricsBackground = true },
+                                        onOpenMenu = { revealLyricsControls(); onOpenMenu() },
+                                        onExitFullscreen = exitLyricsFullscreen,
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .padding(top = 12.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .widthIn(max = 560.dp)
+                                            .padding(horizontal = 12.dp, vertical = 18.dp),
+                                    ) {
+                                        Text(
+                                            text = song.title,
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Text(
+                                            text = song.artist,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        PlayerScrubber(
+                                            shown = shown,
+                                            durationMs = durationMs,
+                                            loading = isLoading || audioVersionSwitching,
+                                            mixing = mixing && !scrub.scrubbing,
+                                            transitionWindow = null,
+                                            onScrub = onScrub,
+                                            onScrubFinished = onScrubFinished,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        FullscreenLyricsControls(
+                                            likeStatus = likeStatus,
+                                            canLike = canLikeCurrentSong,
+                                            shuffleEnabled = shuffleEnabled,
+                                            repeatMode = repeatMode,
+                                            isPlaying = isPlaying,
+                                            isLoading = isLoading || audioVersionSwitching,
+                                            previousEnabled = !controlsLocked &&
+                                                (canSkipPrevious || pastRestartPoint),
+                                            nextEnabled = !controlsLocked && canSkipNext,
+                                            volumeVisible = !hideVolumeBar,
+                                            volumeValue = { volume.level.value },
+                                            onToggleLike = { revealLyricsControls(); onToggleLike() },
+                                            onToggleShuffle = { revealLyricsControls(); onToggleShuffle() },
+                                            onCycleRepeat = { revealLyricsControls(); onCycleRepeat() },
+                                            onPrevious = { revealLyricsControls(); onPrevious() },
+                                            onPlayPause = { revealLyricsControls(); onPlayPause() },
+                                            onNext = { revealLyricsControls(); onNext() },
+                                            onVolumeChange = onVolumeChange,
+                                            onVolumeChangeFinished = onVolumeChangeFinished,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            // Keep the ambient backdrop subdued behind the cover.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Black.copy(alpha = 0.24f),
+                                            0.52f to Color.Black.copy(alpha = 0.10f),
+                                            1f to Color.Black.copy(alpha = 0.62f),
+                                        ),
+                                    ),
+                            )
+
+                            // No Canvas: make the album cover the main control surface.
+                            // Keep the seek bar and track details just below it, while
+                            // placing the toolbar, volume and transport directly on top
+                            // of the cover as in the supplied visual reference.
                             BoxWithConstraints(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val coverSide = minOf(maxWidth * 0.40f, maxHeight * 0.52f)
-                                AsyncImage(
-                                    model = remoteArt,
-                                    contentDescription = song.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(coverSide)
-                                        .offset(y = -(maxHeight * 0.045f))
-                                        .shadow(22.dp, RoundedCornerShape(16.dp))
-                                        .clip(RoundedCornerShape(16.dp)),
-                                )
-                            }
-                        }
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.24f),
-                                        0.52f to Color.Black.copy(alpha = 0.10f),
-                                        1f to Color.Black.copy(alpha = 0.62f),
-                                    ),
-                                ),
-                        )
-                        if (lyricsControlsOpen) {
-                            // When Canvas is present, keep every control inside its
-                            // centred 46% panel. The blurred side ambience stays clear
-                            // of buttons, labels and the seek bar.
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .fillMaxWidth(if (canvas != null) 0.46f else 1f)
-                                    .fillMaxHeight(),
-                            ) {
-                                FullscreenLyricsToolbar(
-                                    onOpenQueue = { revealLyricsControls(); toggleQueue() },
-                                    onOpenOutput = { revealLyricsControls(); openAudioOutput() },
-                                    onOpenLyricsSources = {
-                                        revealLyricsControls()
-                                        showLyricsProviders = true
-                                    },
-                                    onOpenBackground = { revealLyricsControls(); showLyricsBackground = true },
-                                    onOpenMenu = { revealLyricsControls(); onOpenMenu() },
-                                    onExitFullscreen = exitLyricsFullscreen,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = 12.dp),
-                                )
+                                val coverSide = minOf(maxWidth * 0.46f, maxHeight * 0.64f)
+                                val coverShape = RoundedCornerShape(16.dp)
+
                                 Column(
                                     modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .widthIn(max = 560.dp)
-                                        .padding(
-                                            horizontal = if (canvas != null) 12.dp else 22.dp,
-                                            vertical = 18.dp,
-                                        ),
+                                        .fillMaxSize()
+                                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Text(
-                                        text = song.title,
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Text(
-                                        text = song.artist,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White.copy(alpha = 0.78f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                                    )
-                                    Spacer(Modifier.height(10.dp))
-                                    PlayerScrubber(
-                                        shown = shown,
-                                        durationMs = durationMs,
-                                        loading = isLoading || audioVersionSwitching,
-                                        mixing = mixing && !scrub.scrubbing,
-                                        transitionWindow = null,
-                                        onScrub = onScrub,
-                                        onScrubFinished = onScrubFinished,
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    FullscreenLyricsControls(
-                                        likeStatus = likeStatus,
-                                        canLike = canLikeCurrentSong,
-                                        shuffleEnabled = shuffleEnabled,
-                                        repeatMode = repeatMode,
-                                        isPlaying = isPlaying,
-                                        isLoading = isLoading || audioVersionSwitching,
-                                        previousEnabled = !controlsLocked &&
-                                            (canSkipPrevious || pastRestartPoint),
-                                        nextEnabled = !controlsLocked && canSkipNext,
-                                        volumeVisible = !hideVolumeBar,
-                                        volumeValue = { volume.level.value },
-                                        onToggleLike = { revealLyricsControls(); onToggleLike() },
-                                        onToggleShuffle = { revealLyricsControls(); onToggleShuffle() },
-                                        onCycleRepeat = { revealLyricsControls(); onCycleRepeat() },
-                                        onPrevious = { revealLyricsControls(); onPrevious() },
-                                        onPlayPause = { revealLyricsControls(); onPlayPause() },
-                                        onNext = { revealLyricsControls(); onNext() },
-                                        onVolumeChange = onVolumeChange,
-                                        onVolumeChangeFinished = onVolumeChangeFinished,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(coverSide)
+                                            .shadow(22.dp, coverShape)
+                                            .clip(coverShape)
+                                            .background(Color.Black.copy(alpha = 0.20f))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { revealLyricsControls() }
+                                            .then(artworkDoubleTapLike),
+                                    ) {
+                                        if (!remoteArt.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = remoteArt,
+                                                contentDescription = song.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colorStops = arrayOf(
+                                                            0f to Color.Black.copy(alpha = 0.18f),
+                                                            0.42f to Color.Transparent,
+                                                            0.68f to Color.Black.copy(alpha = 0.12f),
+                                                            1f to Color.Black.copy(alpha = 0.56f),
+                                                        ),
+                                                    ),
+                                                ),
+                                        )
+                                        ArtworkLikeBurst(
+                                            trackKey = song.videoId,
+                                            trigger = artworkLikeBurstTrigger,
+                                            modifier = Modifier.align(Alignment.Center),
+                                        )
+                                        ArtworkUnlikeSplit(
+                                            trackKey = song.videoId,
+                                            trigger = artworkUnlikeSplitTrigger,
+                                            modifier = Modifier.align(Alignment.Center),
+                                        )
+
+                                        if (lyricsControlsOpen) {
+                                            FullscreenLyricsToolbar(
+                                                onOpenQueue = { revealLyricsControls(); toggleQueue() },
+                                                onOpenOutput = { revealLyricsControls(); openAudioOutput() },
+                                                onOpenLyricsSources = {
+                                                    revealLyricsControls()
+                                                    showLyricsProviders = true
+                                                },
+                                                onOpenBackground = { revealLyricsControls(); showLyricsBackground = true },
+                                                onOpenMenu = { revealLyricsControls(); onOpenMenu() },
+                                                onExitFullscreen = exitLyricsFullscreen,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopCenter)
+                                                    .padding(top = 12.dp),
+                                            )
+
+                                            if (!hideVolumeBar) {
+                                                FullscreenCoverVolume(
+                                                    value = { volume.level.value },
+                                                    onValueChange = onVolumeChange,
+                                                    onValueChangeFinished = onVolumeChangeFinished,
+                                                    modifier = Modifier
+                                                        .align(Alignment.CenterEnd)
+                                                        .padding(end = 8.dp),
+                                                )
+                                            }
+
+                                            FullscreenCoverTransport(
+                                                shuffleEnabled = shuffleEnabled,
+                                                repeatMode = repeatMode,
+                                                isPlaying = isPlaying,
+                                                isLoading = isLoading || audioVersionSwitching,
+                                                previousEnabled = !controlsLocked &&
+                                                    (canSkipPrevious || pastRestartPoint),
+                                                nextEnabled = !controlsLocked && canSkipNext,
+                                                onToggleShuffle = { revealLyricsControls(); onToggleShuffle() },
+                                                onCycleRepeat = { revealLyricsControls(); onCycleRepeat() },
+                                                onPrevious = { revealLyricsControls(); onPrevious() },
+                                                onPlayPause = { revealLyricsControls(); onPlayPause() },
+                                                onNext = { revealLyricsControls(); onNext() },
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(12.dp))
+                                    Column(
+                                        modifier = Modifier.width(coverSide),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                                            PlayerScrubber(
+                                                shown = shown,
+                                                durationMs = durationMs,
+                                                loading = isLoading || audioVersionSwitching,
+                                                mixing = mixing && !scrub.scrubbing,
+                                                transitionWindow = null,
+                                                onScrub = onScrub,
+                                                onScrubFinished = onScrubFinished,
+                                            )
+                                        }
+                                        Text(
+                                            text = song.title,
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = Color.White,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                        )
+                                        Text(
+                                            text = song.artist,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 2.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

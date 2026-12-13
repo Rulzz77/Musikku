@@ -18,6 +18,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * One-tap background vocal-alignment engine for Lyrics Auto-Sync.
@@ -33,11 +34,13 @@ class LyricsAutoSyncEngine(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
+    private val runGeneration = AtomicLong(0L)
 
     private val _state = MutableStateFlow<LyricsAutoSyncState>(LyricsAutoSyncState.Idle)
     val state: StateFlow<LyricsAutoSyncState> = _state.asStateFlow()
 
     fun cancel() {
+        runGeneration.incrementAndGet()
         job?.cancel()
         job = null
         PosterSpectrumTap.autoSyncActive = false
@@ -51,7 +54,10 @@ class LyricsAutoSyncEngine(
         currentPositionMs: () -> Long,
         previousOffsetMs: Int,
     ) {
+        val runId = runGeneration.incrementAndGet()
         job?.cancel()
+        job = null
+        PosterSpectrumTap.autoSyncActive = false
         val timed = lines.filter { !it.isGap && (it.timeMs > 0L || it.sungUntilMs != null) }
         if (timed.size < 3) {
             _state.value = LyricsAutoSyncState.Failed(songId, needsPlayback = false)
@@ -64,6 +70,7 @@ class LyricsAutoSyncEngine(
 
         _state.value = LyricsAutoSyncState.Listening(songId, 0f)
         job = scope.launch {
+            if (runGeneration.get() != runId) return@launch
             PosterSpectrumTap.autoSyncActive = true
             try {
                 val frameMs = 40L
@@ -74,6 +81,8 @@ class LyricsAutoSyncEngine(
 
                 for (i in 0 until totalFrames) {
                     delay(frameMs)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (runGeneration.get() != runId) return@launch
                     if (!isPlaying()) {
                         _state.value = LyricsAutoSyncState.Failed(songId, needsPlayback = true)
                         return@launch
@@ -95,7 +104,11 @@ class LyricsAutoSyncEngine(
                     return@launch
                 }
 
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (runGeneration.get() != runId) return@launch
                 val bestOffset = computeBestOffset(timed, samplePos, heard)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (runGeneration.get() != runId) return@launch
                 if (bestOffset == null) {
                     _state.value = LyricsAutoSyncState.Failed(songId, needsPlayback = false)
                     return@launch
@@ -114,7 +127,9 @@ class LyricsAutoSyncEngine(
             } catch (_: Exception) {
                 _state.value = LyricsAutoSyncState.Failed(songId, needsPlayback = false)
             } finally {
-                PosterSpectrumTap.autoSyncActive = false
+                if (runGeneration.get() == runId) {
+                    PosterSpectrumTap.autoSyncActive = false
+                }
             }
         }
     }

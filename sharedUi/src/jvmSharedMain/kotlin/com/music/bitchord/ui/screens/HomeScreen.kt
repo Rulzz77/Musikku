@@ -713,6 +713,9 @@ internal fun localizeShelfTitle(title: String): String {
             trimmed.equals("Thịnh hành", ignoreCase = true) ||
             trimmed.equals("急上昇", ignoreCase = true) ->
             stringResource(Res.string.shelf_trending)
+        trimmed.equals("Podcasts", ignoreCase = true) ||
+            trimmed.equals("Podcast", ignoreCase = true) ->
+            stringResource(Res.string.recently_played_podcast)
         else -> title
     }
 }

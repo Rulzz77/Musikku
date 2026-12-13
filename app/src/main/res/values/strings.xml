@@ -223,7 +223,7 @@
     <string name="spatial_audio_subtitle">Widens stereo tracks for a more immersive feel</string>
     <string name="spatial_audio_atmos_subtitle">Paused for this track — Dolby Atmos is already spatial</string>
     <string name="animated_cover_cellular">Play animated cover over cellular</string>
-    <string name="replay">Replay</string>
+    <string name="replay">Music recap</string>
     <string name="replay_subtitle">Your top songs, artists, albums and genres</string>
     <string name="work_out_genres">Work out genres</string>
     <string name="export_data">Export data</string>
@@ -303,7 +303,7 @@
     <string name="blocking">Blocking</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Blends one track into the next</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Auto mix [BETA]</string>
     <string name="automix_art_transition">Art transition</string>
     <string name="automix_art_transition_subtitle">Smoothly blends cover art between tracks during AutoMix.</string>
     <string name="automix_mini_art_transition">Mini-player art transition</string>
@@ -1575,4 +1575,7 @@
     <string name="audio_pipeline_fallback_direct_unavailable">Direct playback is unavailable for the active %1$s device.</string>
     <string name="audio_pipeline_verdict_converted_downstream">converted by a later stage</string>
     <string name="audio_pipeline_bluetooth_hearing_aid">Hearing aid</string>
+    <string name="settings_footer_developer">Developer</string>
+    <string name="settings_footer_website">Website</string>
+    <string name="settings_footer_tagline">~YouTube Music &amp; Listen Together Backend</string>
 </resources>

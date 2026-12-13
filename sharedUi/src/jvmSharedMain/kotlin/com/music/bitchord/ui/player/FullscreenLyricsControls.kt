@@ -20,6 +20,10 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,14 @@ import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.audio_output
 import com.music.bitchord.sharedui.resources.like
 import com.music.bitchord.sharedui.resources.more
+import com.music.bitchord.sharedui.resources.fullscreen_lyrics_empty_description
+import com.music.bitchord.sharedui.resources.lyrics_not_available
+import com.music.bitchord.sharedui.resources.lyrics_provider_fetching
+import com.music.bitchord.sharedui.resources.open_playback_queue
+import com.music.bitchord.sharedui.resources.lyrics_sources
+import com.music.bitchord.sharedui.resources.player_lyrics_background_title
+import com.music.bitchord.sharedui.resources.lyrics_exit_fullscreen
+import com.music.bitchord.sharedui.resources.retry
 import com.music.bitchord.sharedui.resources.remove_from_liked
 import com.music.bitchord.sharedui.resources.repeat_all
 import com.music.bitchord.sharedui.resources.repeat_off
@@ -329,7 +341,7 @@ internal fun FullscreenLyricsToolbar(
     ) {
         CircleGlyph(
             icon = BitChordIcons.Queue,
-            contentDescription = "Open playback queue",
+            contentDescription = stringResource(Res.string.open_playback_queue),
             onClick = onOpenQueue,
             modifier = Modifier.size(30.dp),
         )
@@ -341,13 +353,13 @@ internal fun FullscreenLyricsToolbar(
         )
         CircleGlyph(
             icon = BitChordIcons.LyricsQuote,
-            contentDescription = "Lyrics sources",
+            contentDescription = stringResource(Res.string.lyrics_sources),
             onClick = onOpenLyricsSources,
             modifier = Modifier.size(30.dp),
         )
         CircleGlyph(
             icon = Icons.Rounded.Palette,
-            contentDescription = "Lyrics background",
+            contentDescription = stringResource(Res.string.player_lyrics_background_title),
             onClick = onOpenBackground,
             modifier = Modifier.size(30.dp),
         )
@@ -359,10 +371,68 @@ internal fun FullscreenLyricsToolbar(
         )
         CircleGlyph(
             icon = Icons.Rounded.FullscreenExit,
-            contentDescription = "Exit fullscreen lyrics",
+            contentDescription = stringResource(Res.string.lyrics_exit_fullscreen),
             onClick = onExitFullscreen,
             modifier = Modifier.size(30.dp),
         )
+    }
+}
+
+/**
+ * Full-width empty/loading state for fullscreen lyrics. Keeping this outside
+ * the split Canvas/lyrics layout gives the message the actual screen centre.
+ */
+@Composable
+internal fun FullscreenLyricsEmptyState(
+    looking: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (looking) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(30.dp),
+                color = Color.White.copy(alpha = 0.86f),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = BitChordIcons.LyricsQuote,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.82f),
+                modifier = Modifier.size(34.dp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = stringResource(
+                if (looking) Res.string.lyrics_provider_fetching
+                else Res.string.lyrics_not_available,
+            ),
+            color = Color.White,
+            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (!looking) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(Res.string.fullscreen_lyrics_empty_description),
+                color = Color.White.copy(alpha = 0.78f),
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onRetry) {
+                Text(
+                    text = stringResource(Res.string.retry),
+                    color = Color.White,
+                )
+            }
+        }
     }
 }
 

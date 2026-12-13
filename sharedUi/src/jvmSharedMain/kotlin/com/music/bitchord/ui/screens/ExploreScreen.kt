@@ -202,7 +202,7 @@ fun MoodGenreSleeve(
                 .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .24f), .62f to Color.Transparent)),
         )
         Text(
-            text = item.title,
+            text = localizeMoodGenreTitle(item.title),
             style = titleStyle.copy(
                 shadow = Shadow(Color.Black.copy(alpha = .35f), offset = Offset(0f, 1f), blurRadius = 6f),
             ),
@@ -214,6 +214,71 @@ fun MoodGenreSleeve(
                 .align(Alignment.TopStart)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         )
+    }
+}
+
+/**
+ * Explore's mood/genre names arrive as English labels from the catalog API.
+ * Translate the known catalog taxonomy while leaving unknown editorial names
+ * untouched (for example, artist names, album titles and curated playlist titles).
+ */
+@Composable
+private fun localizeMoodGenreTitle(title: String): String {
+    val label = title.trim()
+    return when {
+        label.equals("Chill", ignoreCase = true) -> stringResource(Res.string.explore_category_chill)
+        label.equals("Commute", ignoreCase = true) -> stringResource(Res.string.explore_category_commute)
+        label.equals("Energize", ignoreCase = true) -> stringResource(Res.string.explore_category_energize)
+        label.equals("Feel good", ignoreCase = true) -> stringResource(Res.string.explore_category_feel_good)
+        label.equals("Focus", ignoreCase = true) -> stringResource(Res.string.explore_category_focus)
+        label.equals("Gaming", ignoreCase = true) -> stringResource(Res.string.explore_category_gaming)
+        label.equals("Party", ignoreCase = true) -> stringResource(Res.string.explore_category_party)
+        label.equals("Romance", ignoreCase = true) -> stringResource(Res.string.explore_category_romance)
+        label.equals("Sad", ignoreCase = true) -> stringResource(Res.string.explore_category_sad)
+        label.equals("Sleep", ignoreCase = true) -> stringResource(Res.string.explore_category_sleep)
+        label.equals("Workout", ignoreCase = true) -> stringResource(Res.string.explore_category_workout)
+        label.equals("Moods & moments", ignoreCase = true) -> stringResource(Res.string.explore_category_moods_moments)
+        label.equals("African", ignoreCase = true) -> stringResource(Res.string.explore_category_african)
+        label.equals("Arabic", ignoreCase = true) -> stringResource(Res.string.explore_category_arabic)
+        label.equals("Bengali", ignoreCase = true) -> stringResource(Res.string.explore_category_bengali)
+        label.equals("Bhojpuri", ignoreCase = true) -> stringResource(Res.string.explore_category_bhojpuri)
+        label.equals("Carnatic classical", ignoreCase = true) -> stringResource(Res.string.explore_category_carnatic_classical)
+        label.equals("Classical", ignoreCase = true) -> stringResource(Res.string.explore_category_classical)
+        label.equals("Country & Americana", ignoreCase = true) -> stringResource(Res.string.explore_category_country_americana)
+        label.equals("Dance & electronic", ignoreCase = true) -> stringResource(Res.string.explore_category_dance_electronic)
+        label.equals("Decades", ignoreCase = true) -> stringResource(Res.string.explore_category_decades)
+        label.equals("Desi hip-hop", ignoreCase = true) -> stringResource(Res.string.explore_category_desi_hip_hop)
+        label.equals("Devotional", ignoreCase = true) -> stringResource(Res.string.explore_category_devotional)
+        label.equals("Family", ignoreCase = true) -> stringResource(Res.string.explore_category_family)
+        label.equals("Folk & acoustic", ignoreCase = true) -> stringResource(Res.string.explore_category_folk_acoustic)
+        label.equals("Ghazal/sufi", ignoreCase = true) -> stringResource(Res.string.explore_category_ghazal_sufi)
+        label.equals("Gujarati", ignoreCase = true) -> stringResource(Res.string.explore_category_gujarati)
+        label.equals("Haryanvi", ignoreCase = true) -> stringResource(Res.string.explore_category_haryanvi)
+        label.equals("Hindi", ignoreCase = true) -> stringResource(Res.string.explore_category_hindi)
+        label.equals("Hindustani classical", ignoreCase = true) -> stringResource(Res.string.explore_category_hindustani_classical)
+        label.equals("Hip-hop", ignoreCase = true) -> stringResource(Res.string.explore_category_hip_hop)
+        label.equals("Indian indie", ignoreCase = true) -> stringResource(Res.string.explore_category_indian_indie)
+        label.equals("Indian pop", ignoreCase = true) -> stringResource(Res.string.explore_category_indian_pop)
+        label.equals("Indie & alternative", ignoreCase = true) -> stringResource(Res.string.explore_category_indie_alternative)
+        label.equals("J-Pop", ignoreCase = true) -> stringResource(Res.string.explore_category_j_pop)
+        label.equals("Jazz", ignoreCase = true) -> stringResource(Res.string.explore_category_jazz)
+        label.equals("K-Pop", ignoreCase = true) -> stringResource(Res.string.explore_category_k_pop)
+        label.equals("Kannada", ignoreCase = true) -> stringResource(Res.string.explore_category_kannada)
+        label.equals("Latin", ignoreCase = true) -> stringResource(Res.string.explore_category_latin)
+        label.equals("Malayalam", ignoreCase = true) -> stringResource(Res.string.explore_category_malayalam)
+        label.equals("Marathi", ignoreCase = true) -> stringResource(Res.string.explore_category_marathi)
+        label.equals("Metal", ignoreCase = true) -> stringResource(Res.string.explore_category_metal)
+        label.equals("Monsoon", ignoreCase = true) -> stringResource(Res.string.explore_category_monsoon)
+        label.equals("Pop", ignoreCase = true) -> stringResource(Res.string.explore_category_pop)
+        label.equals("Punjabi", ignoreCase = true) -> stringResource(Res.string.explore_category_punjabi)
+        label.equals("R&B & soul", ignoreCase = true) -> stringResource(Res.string.explore_category_r_b_soul)
+        label.equals("Reggae & caribbean", ignoreCase = true) -> stringResource(Res.string.explore_category_reggae_caribbean)
+        label.equals("Rock", ignoreCase = true) -> stringResource(Res.string.explore_category_rock)
+        label.equals("Tamil", ignoreCase = true) -> stringResource(Res.string.explore_category_tamil)
+        label.equals("Telugu", ignoreCase = true) -> stringResource(Res.string.explore_category_telugu)
+        label.equals("Genres", ignoreCase = true) -> stringResource(Res.string.explore_category_genres)
+        label.equals("Moods & genres", ignoreCase = true) -> stringResource(Res.string.explore_category_moods_genres)
+        else -> title
     }
 }
 

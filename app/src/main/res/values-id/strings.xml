@@ -153,7 +153,7 @@
     <string name="spatial_audio_subtitle">Melebarkan trek stereo untuk pengalaman yang lebih imersif</string>
     <string name="spatial_audio_atmos_subtitle">Dijeda untuk lagu ini — Dolby Atmos sudah spasial</string>
     <string name="animated_cover_cellular">Putar sampul animasi lewat data seluler</string>
-    <string name="replay">Replay</string>
+    <string name="replay">Rekap Musik</string>
     <string name="replay_subtitle">Lagu, artis, album, dan genre teratas Anda</string>
     <string name="work_out_genres">Hitung genre</string>
     <string name="export_data">Ekspor data</string>
@@ -205,7 +205,7 @@
     <string name="blocking">Memblokir</string>
     <string name="crossfade">Transisi silang</string>
     <string name="crossfade_subtitle">Memadukan satu trek ke trek berikutnya</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Campur otomatis [BETA]</string>
     <string name="skip_silence">Lewati keheningan</string>
     <string name="skip_silence_subtitle">Memotong jeda lebih dari satu detik</string>
     <string name="skip_silence_float_subtitle">Tidak tersedia pada keluaran float 32-bit</string>
@@ -634,7 +634,7 @@
     <string name="smb_folder_hint">Folder (opsional)</string>
     <string name="smb_disconnect">Putuskan</string>
     <string name="smb_test_failed">Tidak bisa dijangkau: %1$s</string>
-    <string name="playlist">playlist</string>
+    <string name="playlist">daftar putar</string>
     <string name="open">Buka</string>
     <string name="open_playlist">Buka playlist</string>
     <string name="pin">Sematkan</string>
@@ -900,7 +900,7 @@
     <string name="personal">Pribadi</string>
 
 
-    <string name="playlist_action">Playlist</string>
+    <string name="playlist_action">Daftar putar</string>
 
     <string name="prefer_usb_dac">Pilih DAC USB</string>
     <string name="loudness_normalization">Normalisasi kenyaringan</string>
@@ -910,7 +910,7 @@
     <string name="loudness_target_subtitle">Lebih pelan cocok untuk headphone; lebih keras cocok untuk mobil atau speaker ponsel</string>
     <string name="loudness_target_value">%1$s LUFS</string>
     <string name="pipeline_loudness">Kenyaringan</string>
-    <string name="pipeline_loudness_gain">Gain</string>
+    <string name="pipeline_loudness_gain">Penguatan</string>
     <string name="pipeline_loudness_measured">Terukur</string>
     <string name="pipeline_bit_exact">Bit-exact</string>
     <string name="loudness_measuring">Mengukur…</string>
@@ -1716,4 +1716,8 @@
     <string name="audio_pipeline_fallback_direct_unavailable">Pemutaran langsung tidak tersedia untuk perangkat %1$s yang aktif.</string>
     <string name="audio_pipeline_verdict_converted_downstream">dikonversi pada tahap berikutnya</string>
     <string name="audio_pipeline_bluetooth_hearing_aid">Alat bantu dengar</string>
+    <string name="search_source_youtube">YouTube</string>
+    <string name="settings_footer_developer">Pengembang</string>
+    <string name="settings_footer_website">Situs web</string>
+    <string name="settings_footer_tagline">~YouTube Music &amp; Backend Dengarkan Bersama</string>
 </resources>

@@ -1189,9 +1189,23 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         copy: Copy,
         effectiveDuration: Double,
     ): Structural {
+        val input = structuralPcm(trackId, uri, copy, effectiveDuration)
+        return Structural(input.samples?.let { TrackFeatures.analyze(it, effectiveDuration) }, input.decodedShort)
+    }
+
+    private class StructuralPcm(val samples: FloatArray?, val decodedShort: Boolean = false)
+
+    /** Only DSP-rate PCM leaves this frame; source-rate chunks are released before model inference. */
+    private fun structuralPcm(
+        trackId: String,
+        uri: Uri,
+        copy: Copy,
+        effectiveDuration: Double,
+    ): StructuralPcm {
         val structRate = TrackFeatures.sampleRate
-        val decoded = copy.open()?.use { AudioDecoder.decodeRegion(it, 0.0, effectiveDuration) { stopped } }
-            ?: return Structural(null)
+        val decoded = copy.open()?.use {
+            AudioDecoder.decodeRegionChunks(it, 0.0, effectiveDuration) { stopped }
+        } ?: return StructuralPcm(null)
         val (pcm, _) = decoded
 
         // A decode that stops early is indistinguishable, downstream, from a
@@ -1203,7 +1217,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // track being faded out minutes early. Refused outright rather than
         // published, because a missing analysis degrades to a plain crossfade
         // while a confidently wrong one does not degrade at all.
-        val decodedSeconds = if (pcm.sampleRate > 0) pcm.samples.size / pcm.sampleRate else 0.0
+        val decodedSeconds = if (pcm.sampleRate > 0) pcm.sampleCount / pcm.sampleRate else 0.0
         if (decodedSeconds < effectiveDuration * MIN_DECODED_FRACTION) {
             Log.w(
                 TAG,
@@ -1254,16 +1268,17 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                     shortDecodes.remove(trackId)
                 }
             }
-            return Structural(null, decodedShort = true)
+            return StructuralPcm(null, decodedShort = true)
         }
 
         val samples = if (abs(pcm.sampleRate - structRate) > 1.0) {
-            TrackFeatures.resample(pcm.samples, pcm.sampleRate, structRate) ?: return Structural(null)
+            TrackFeatures.resampleChunks(pcm.chunks, pcm.sampleRate, structRate)
+                ?: return StructuralPcm(null)
         } else {
-            pcm.samples
+            pcm.flatten()
         }
 
-        return Structural(TrackFeatures.analyze(samples, effectiveDuration))
+        return StructuralPcm(samples)
     }
 
     /**

@@ -163,7 +163,9 @@ internal object BsdiffPatchApplier {
         if (offset < 0 || offset + 8 > bytes.size) {
             throw IOException("Nilai offset delta tidak lengkap.")
         }
-        var magnitude = 0L
+        // BSDIFF40 stores a little-endian 64-bit sign-magnitude value;
+        // the high bit of byte 7 is the sign and the remaining 7 bits are data.
+        var magnitude = bytes[offset + 7].toLong() and 0x7fL
         for (index in 6 downTo 0) {
             val value = bytes[offset + index].toLong() and 0xffL
             if (magnitude > (Long.MAX_VALUE - value) / 256L) {

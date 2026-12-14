@@ -447,13 +447,105 @@ jobs:
           echo "All $APK_COUNT phone APK signatures are valid."
 
       # ==========================================
+      # 9.5 CREATE DELTA PATCHES FROM THE PREVIOUS RELEASE
+      # ==========================================
+      - name: Create and verify delta APK patches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PATCHES='[]'
+          PREVIOUS_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // empty' || true)"
+
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            echo "Creating deltas from previous release: $PREVIOUS_TAG"
+            PREVIOUS_VERSION="${PREVIOUS_TAG#v}"
+
+            if sudo apt-get update -qq && sudo apt-get install -y bsdiff; then
+              mkdir -p previous-release
+              if gh release download "$PREVIOUS_TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --pattern 'MusikKu-*.apk' \
+                --dir previous-release; then
+
+                for variant in arm64-v8a armeabi-v7a x86_64 universal; do
+                  old_apk="previous-release/MusikKu-$variant.apk"
+                  new_apk="release-assets/MusikKu-$variant.apk"
+                  patch="release-assets/MusikKu-delta-$variant-from-$PREVIOUS_VERSION.bsdiff"
+                  rebuilt="$RUNNER_TEMP/MusikKu-$variant-rebuilt.apk"
+
+                  if [[ ! -s "$old_apk" || ! -s "$new_apk" ]]; then
+                    echo "::warning::Skipping $variant delta; previous or current APK is missing."
+                    continue
+                  fi
+
+                  if ! bsdiff "$old_apk" "$new_apk" "$patch"; then
+                    echo "::warning::Could not generate $variant delta."
+                    rm -f "$patch"
+                    continue
+                  fi
+
+                  # Never publish a patch unless bspatch recreates the exact APK.
+                  if ! bspatch "$old_apk" "$rebuilt" "$patch" || ! cmp -s "$new_apk" "$rebuilt"; then
+                    echo "::warning::Delta verification failed for $variant; patch omitted."
+                    rm -f "$patch" "$rebuilt"
+                    continue
+                  fi
+
+                  patch_size="$(stat -c '%s' "$patch")"
+                  target_size="$(stat -c '%s' "$new_apk")"
+                  if (( patch_size * 10 >= target_size * 9 )); then
+                    echo "Skipping $variant delta: savings are below 10%."
+                    rm -f "$patch" "$rebuilt"
+                    continue
+                  fi
+
+                  old_sha="$(sha256sum "$old_apk" | awk '{print $1}')"
+                  new_sha="$(sha256sum "$new_apk" | awk '{print $1}')"
+                  asset_name="$(basename "$patch")"
+                  entry="$(jq -n \
+                    --arg fromVersion "$PREVIOUS_VERSION" \
+                    --arg variant "$variant" \
+                    --arg assetName "$asset_name" \
+                    --arg fromSha256 "$old_sha" \
+                    --argjson fromSizeBytes "$(stat -c '%s' "$old_apk")" \
+                    --arg toSha256 "$new_sha" \
+                    --argjson toSizeBytes "$target_size" \
+                    '{fromVersion:$fromVersion,variant:$variant,assetName:$assetName,fromSha256:$fromSha256,fromSizeBytes:$fromSizeBytes,toSha256:$toSha256,toSizeBytes:$toSizeBytes}')"
+                  PATCHES="$(jq --argjson entry "$entry" '. + [$entry]' <<< "$PATCHES")"
+                  echo "Verified $asset_name: $patch_size bytes for a $target_size-byte APK."
+                  rm -f "$rebuilt"
+                done
+              else
+                echo "::warning::Previous release APKs could not be downloaded; publishing full APKs only."
+              fi
+            else
+              echo "::warning::bsdiff could not be installed; publishing full APKs only."
+            fi
+          else
+            echo "No previous stable release; publishing full APKs only."
+          fi
+
+          jq -n \
+            --arg applicationId "id.musikku.player" \
+            --arg toVersion "$RELEASE_VERSION" \
+            --argjson patches "$PATCHES" \
+            '{schemaVersion:1,applicationId:$applicationId,toVersion:$toVersion,patches:$patches}' \
+            > release-assets/MusikKu-delta-index.json
+
+          echo "Delta entries: $(jq 'length' <<< "$PATCHES")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # ==========================================
       # 10. UPLOAD BUILD ARTIFACTS
       # ==========================================
       - name: Upload APK build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: MusikKu-Android-APKs
-          path: release-assets/*.apk
+          path: release-assets/*
           retention-days: 14
           if-no-files-found: error
 

@@ -31,7 +31,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val KAWARP_COVER_DECODE_PX = 512
 private const val KAWARP_BLUR_PASSES = 8
-private const val KAWARP_ANIMATION_SPEED = 0.1f
+/** Keep the album-art warp visibly fluid without turning it into a fast visualizer. */
+private const val KAWARP_ANIMATION_SPEED = 0.7f
 
 /**
  * Android's native AGSL port of Kawarp. It pre-blurs the 128px source with

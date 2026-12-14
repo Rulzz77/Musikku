@@ -532,25 +532,25 @@ internal fun ArtworkMeshBackdrop(
                 .background(fallback),
         ) {
             val seamY = seam().toPx().coerceIn(0f, size.height)
-        if (outgoing != null && mix != null) {
-            outgoing.base?.let { drawMesh(it, seamY, alpha = outgoing.baseAlpha) }
-            outgoing.overlay?.let { drawMesh(it, seamY, alpha = outgoing.alpha) }
-            mix.prepared?.mesh?.let { drawMesh(it, seamY, alpha = mix.ease()) }
-        } else {
-            drawn.wasDrawn = true
-            // Paint the selected mesh (or the regular fallback) even before the effect settles.
-            drawn.base = if (immediate) mesh else shown
-            drawn.baseAlpha = if (!immediate && fadingToFallback) 1f - fade.value else 1f
-            drawn.overlay = incoming.takeUnless { immediate }
-            drawn.alpha = fade.value
-            drawn.base?.let { drawMesh(it, seamY, alpha = drawn.baseAlpha) }
-            drawn.overlay?.let { drawMesh(it, seamY, alpha = drawn.alpha) }
-        }
+            if (outgoing != null && mix != null) {
+                outgoing.base?.let { drawMesh(it, seamY, alpha = outgoing.baseAlpha) }
+                outgoing.overlay?.let { drawMesh(it, seamY, alpha = outgoing.alpha) }
+                mix.prepared?.mesh?.let { drawMesh(it, seamY, alpha = mix.ease()) }
+            } else {
+                drawn.wasDrawn = true
+                // Paint the selected mesh (or the regular fallback) even before the effect settles.
+                drawn.base = if (immediate) mesh else shown
+                drawn.baseAlpha = if (!immediate && fadingToFallback) 1f - fade.value else 1f
+                drawn.overlay = incoming.takeUnless { immediate }
+                drawn.alpha = fade.value
+                drawn.base?.let { drawMesh(it, seamY, alpha = drawn.baseAlpha) }
+                drawn.overlay?.let { drawMesh(it, seamY, alpha = drawn.alpha) }
+            }
 
-        // Enough of a scrim to keep white text off a bright sleeve, and no
-        // more. The old backdrop needed a heavier one because it lightened
-        // every colour it drew to a fixed band; these are the sleeve's own,
-        // and a sleeve that ends dark should leave a dark screen.
+            // Enough of a scrim to keep white text off a bright sleeve, and no
+            // more. The old backdrop needed a heavier one because it lightened
+            // every colour it drew to a fixed band; these are the sleeve's own,
+            // and a sleeve that ends dark should leave a dark screen.
             val scrim = scrimStrength.coerceIn(0f, 1f)
             drawRect(
                 brush = Brush.verticalGradient(

@@ -265,7 +265,21 @@ public final class KawarpEngine implements Runnable {
                     return;
                 }
             }
-            process(small, token);
+            try {
+                process(small, token);
+            } catch (RuntimeException | Error failure) {
+                // Do not leave the engine permanently marked as scheduled if a
+                // platform bitmap/blur failure aborts this worker. A newer frame,
+                // if one arrived in the meantime, gets one fresh loader task.
+                synchronized (coverLoadLock) {
+                    coverLoadScheduled = false;
+                    if (pendingCover != null) {
+                        coverLoadScheduled = true;
+                        LOADER.execute(this);
+                    }
+                }
+                throw failure;
+            }
         }
     }
 

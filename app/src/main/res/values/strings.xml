@@ -170,6 +170,17 @@
     <string name="update_ready_body">MusikKu %1$s is ready to install.</string>
     <string name="update_failed_body">Couldn’t download MusikKu %1$s.</string>
     <string name="update_paused_body">MusikKu %1$s download is paused. Continue from where it stopped.</string>
+    <string name="update_size_estimate_delta">Estimated download: Delta %1$s · Full APK %2$s</string>
+    <string name="update_size_estimate_delta_only">Estimated Delta download: %1$s</string>
+    <string name="update_size_estimate_full">Full APK download size: %1$s</string>
+    <string name="update_stage_delta">Downloading update data (Delta)</string>
+    <string name="update_stage_full_apk">Downloading full APK</string>
+    <string name="update_stage_rebuild">Rebuilding APK on device</string>
+    <string name="update_progress_amount">%1$s / %2$s</string>
+    <string name="update_progress_downloaded_only">%1$s downloaded</string>
+    <string name="update_progress_remaining">%1$s remaining</string>
+    <string name="update_progress_local_note">Local processing on this device, not additional download data.</string>
+    <string name="update_progress_percent">%1$d%% complete</string>
     <string name="continue_download">Continue Download</string>
     <string name="download_now">Download Now</string>
     <string name="install_now">Install Now</string>

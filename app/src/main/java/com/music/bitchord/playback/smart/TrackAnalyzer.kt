@@ -1198,16 +1198,19 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         if (!sourceResolutions.add(trackId)) return null
         val target = SourceResolver.targetIn(playbackUri)
         sourceResolutionScope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
             try {
                 val match = findYouTubeMatch(target)
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
                 if (match != null) {
                     sourceAnalysisUris[trackId] = Uri.parse(AutomixAnalysisSource.opusUri(match.videoId))
-                    Log.d(TAG, "Automix analysis for $trackId will use YouTube Opus ${match.videoId}")
+                    Log.d(TAG, "Automix analysis for $trackId will use YouTube Opus ${match.videoId} (match=${elapsed}ms)")
                 } else {
-                    Log.d(TAG, "No YouTube match for Automix analysis of $trackId")
+                    Log.d(TAG, "No YouTube match for Automix analysis of $trackId (match=${elapsed}ms)")
                 }
             } catch (error: Throwable) {
-                Log.d(TAG, "YouTube match failed for Automix analysis of $trackId: ${error.message}")
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                Log.d(TAG, "YouTube match failed for Automix analysis of $trackId after ${elapsed}ms: ${error.message}")
             } finally {
                 sourceResolutionAttempted.add(trackId)
                 sourceResolutions.remove(trackId)

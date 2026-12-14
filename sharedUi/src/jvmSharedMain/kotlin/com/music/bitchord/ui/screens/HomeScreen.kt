@@ -195,7 +195,9 @@ fun HomeScreen(
             when (state) {
                 is UiState.Loading -> {
                     if (recentlyPlayedLoading) {
-                        HomeQuickAccessSkeleton()
+                        item(key = "home-quick-access-loading") {
+                            HomeQuickAccessSkeleton()
+                        }
                     }
                     if (onTopPickClick != null && topPicks == null && topPicksLoading) {
                         topPicksSkeleton()
@@ -207,7 +209,9 @@ fun HomeScreen(
                 }
                 is UiState.Success -> {
                     if (recentlyPlayedLoading) {
-                        HomeQuickAccessSkeleton()
+                        item(key = "home-quick-access-loading") {
+                            HomeQuickAccessSkeleton()
+                        }
                     }
                     val recentShelf = state.data.firstOrNull {
                         it.title.equals(RECENTS_TITLE, ignoreCase = true)

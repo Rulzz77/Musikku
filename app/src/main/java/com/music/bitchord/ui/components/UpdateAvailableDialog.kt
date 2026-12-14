@@ -1,10 +1,3 @@
-private fun formatUpdateBytes(bytes: Long): String =
-    String.format(
-        Locale.getDefault(),
-        "%.1f MB",
-        bytes.coerceAtLeast(0L).toDouble() / (1024.0 * 1024.0),
-    )
-
 package com.music.bitchord.ui.components
 
 import androidx.compose.foundation.background
@@ -50,6 +43,13 @@ import com.music.bitchord.data.settings.AppSettings
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
+
+private fun formatUpdateBytes(bytes: Long): String =
+    String.format(
+        Locale.getDefault(),
+        "%.1f MB",
+        bytes.coerceAtLeast(0L).toDouble() / (1024.0 * 1024.0),
+    )
 
 /** UIAlertController's own metrics: fixed narrow width, 14pt corner, 44pt rows. */
 internal val ALERT_WIDTH = 270.dp
@@ -183,9 +183,7 @@ fun UpdateAvailableDialog(
 
                 // Byte counts are kept separate from the overall APK size:
                 // Delta shows network bytes, while reconstruction shows local output bytes.
-                val downloading = state as? AppUpdateChecker.DownloadState.Downloading
-                val paused = state as? AppUpdateChecker.DownloadState.Paused
-                val transfer = downloading ?: paused
+                val transfer = state as? AppUpdateChecker.DownloadState.Progress
                 if (transfer != null) {
                     val stageLabel = when (transfer.stage) {
                         AppUpdateChecker.DownloadStage.DELTA_PATCH ->

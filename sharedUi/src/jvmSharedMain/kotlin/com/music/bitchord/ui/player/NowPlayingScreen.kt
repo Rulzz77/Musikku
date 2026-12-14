@@ -545,8 +545,8 @@ private fun LyricsViewBackdrop(
 
 /**
  * The default theme's backdrop — see [ArtworkMeshBackdrop] — in a scope of its
- * own: a clip's new frame every few seconds, and the seam moving, reach only
- * this rather than the whole of the player.
+ * own. Canvas samples and the slow ambient drift invalidate only this layer,
+ * not the whole player, while the artwork seam follows the sleeve.
  */
 @Composable
 private fun PlayerMeshBackdrop(
@@ -581,7 +581,7 @@ private fun PlayerMeshBackdrop(
     )
 }
 
-/** The legacy theme's backdrop, in a scope of its own for the same reason. */
+/** The legacy theme's continuously drifting palette backdrop, isolated from player recomposition. */
 @Composable
 private fun LegacyMeshBackdrop(
     imageUrl: String?,
@@ -3991,9 +3991,9 @@ fun NowPlayingScreen(
                 // Legacy mesh is the whole backdrop on every page, so the lyrics and
                 // queue panels must not crossfade the blurred artwork over it.
                 //
-                // Default: the artwork's own mesh under the main player, with the
-                // blurred cover fading in over it for the lyrics and queue, which
-                // have no sleeve for a mesh to carry on from.
+                // Default: keep the artwork mesh as the shared ambient surface. When
+                // lyrics or the queue opens its seam returns to the top, so the
+                // same continuously moving layer remains behind the panel text.
                 val legacyMeshBackdrop = !tabletArtworkBackdrop &&
                     (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
                     playerTheme == PlayerTheme.LEGACY
@@ -4047,9 +4047,9 @@ fun NowPlayingScreen(
                                 else -> 0.dp
                             }
                         },
-                        // Whole until the blurred cover has covered it, rather than
-                        // the two fading through each other and dipping toward the
-                        // black beneath, and out of the frame altogether after that.
+                        // Hidden while the live Spotify Canvas owns the full player.
+                        // Once a lyrics/queue panel opens, its last valid captured frame
+                        // becomes the ambient source behind the panel instead.
                         alpha = {
                             if (spotifyCanvasPresentation && !lyricsOpen && !queueOpen) 0f else 1f
                         },

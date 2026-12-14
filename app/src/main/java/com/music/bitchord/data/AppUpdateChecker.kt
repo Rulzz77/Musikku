@@ -828,6 +828,8 @@ object AppUpdateChecker {
                     downloadAndRebuildDelta(context, info, delta, target)
                     _download.value = DownloadState.Ready(target)
                     return@withContext
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (deltaError: Exception) {
                     target.delete()
                     if (downloadCancelled) throw deltaError

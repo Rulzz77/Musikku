@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -427,11 +428,21 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     private val shortDecodes = ConcurrentHashMap<String, Int>()
 
-    /** Tracks already looked for on disk this session; see [restoreOnce]. */
-    private val restoreAttempted = ConcurrentHashMap.newKeySet<String>()
-
     /** Results that survive the process, so a track is measured once and stays measured. */
     private val store = AnalysisStore { context.filesDir }
+
+    /**
+     * Disk lookups must not sit behind the CPU-heavy decode/model queue. Otherwise a
+     * long analysis of the current track can delay restoring the next track's already
+     * persisted result, making it look as though that next track needs a fresh analysis.
+     */
+    private val restoreExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "bitchord-analysis-restore").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY
+        }
+    }
+    private val restoreJobs = ConcurrentHashMap<String, CompletableFuture<TrackAnalysis?>>()
 
     /**
      * Cache keys of renditions that decoded short despite the cache calling them
@@ -491,16 +502,19 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * against the seconds a real analysis takes — and against the alternative,
      * which is not having it at all.
      */
-    private fun restoreOnce(trackId: String) {
-        if (results.containsKey(trackId)) return
-        // The set doubles as the once-guard: add() is true only for the first
-        // caller, so a track with nothing stored is looked for once per session
-        // rather than on every tick.
-        if (!restoreAttempted.add(trackId)) return
-        executor.execute {
-            val stored = store.load(trackId) ?: return@execute
-            Log.d(TAG, "Restored analysis for $trackId: bpm=${stored.bpm} conf=${stored.beatConfidence}")
-            results.putIfAbsent(trackId, stored)
+    private fun restoreOnce(trackId: String): CompletableFuture<TrackAnalysis?> {
+        results[trackId]?.let { return CompletableFuture.completedFuture(it) }
+        // One off-thread lookup per track. The analysis worker can wait for this
+        // short disk read without waiting behind another track's decode/inference.
+        return restoreJobs.computeIfAbsent(trackId) {
+            CompletableFuture.supplyAsync({
+                val stored = store.load(trackId)
+                if (stored != null) {
+                    Log.d(TAG, "Restored analysis for $trackId: bpm=${stored.bpm} conf=${stored.beatConfidence}")
+                    results.putIfAbsent(trackId, stored)
+                }
+                results[trackId]
+            }, restoreExecutor)
         }
     }
 
@@ -546,22 +560,20 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // mix. See [stopped].
         if (stopped) return
         if (trackId in running) return
+        // Start restoring a persisted result before any source matching or analysis
+        // work. This lookup runs separately from the single-threaded CPU analysis queue.
+        val restore = restoreOnce(trackId)
         // A track measured in an earlier session costs nothing to restore, so
         // only the work below waits for the phone to cool.
-        if (overheated) {
-            restoreOnce(trackId)
-            return
-        }
+        if (overheated) return
         val analysisUri = analysisUriFor(trackId, uri) ?: return
 
         // Only the canonical YouTube rendition of this recording will do, not
         // the source substitute the player happens to be on: see
         // [chooseRendition]. Waiting on the live URI is what made analysis
         // arrive after the transition that needed it.
-        // Queued before the cache is even consulted, so a track measured in an
-        // earlier session short-circuits the whole path rather than being
-        // re-earned from audio the cache may since have evicted.
-        restoreOnce(trackId)
+        // The restore future above is already running while cache/rendition state
+        // is checked. A persisted result is confirmed before any decode starts.
 
         // A track playing off the device is not a download in progress. Every
         // byte of it is already there, and none of those bytes are in the cache:
@@ -654,14 +666,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                         Process.THREAD_PRIORITY_DEFAULT
                     },
                 )
-                // [restoreOnce] queues onto this same single-threaded executor,
-                // so a stored result for this track has landed by now if there
-                // was one — but the decision to get here was taken a tick
-                // earlier, when it had not. Without this check a track measured
-                // in an earlier session is restored and then immediately spends
-                // seven seconds recomputing the identical numbers. A provisional
-                // result is exempt: superseding one is the whole point of it.
-                val landed = results[trackId]
+                // Wait only for this track's small disk lookup, which runs on
+                // restoreExecutor rather than behind another track's analysis.
+                // Without this gate, moving restore off the analysis queue could
+                // start a duplicate full decode before a saved result is loaded.
+                val restored = runCatching { restore.join() }.getOrNull()
+                val landed = results[trackId] ?: restored
                 if (landed != null && landed.isUsable && trackId !in provisional) return@execute
                 // The queue this task sat in is single-threaded, so a party
                 // started while the track ahead of it was being measured. Every
@@ -681,7 +691,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                         // would freeze a deliberately partial answer in place of
                         // the complete one that supersedes it minutes later.
                         store.save(trackId, whole)
-                        restoreAttempted.add(trackId)
                     } else if (outcome.decodedShort &&
                         shortDecodes.merge(trackId, 1, Int::plus)!! >= MAX_SHORT_DECODE_ATTEMPTS
                     ) {
@@ -1802,6 +1811,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     fun release() {
         executor.shutdownNow()
+        restoreExecutor.shutdownNow()
         sourceResolutionScope.cancel()
         sourceAnalysisUris.clear()
         sourceResolutions.clear()
@@ -1809,7 +1819,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         headAttempts.clear()
         headSkipLogged.clear()
         provisional.clear()
-        restoreAttempted.clear()
+        restoreJobs.clear()
         shortDecodes.clear()
         badRenditions.clear()
         triedRenditions.clear()

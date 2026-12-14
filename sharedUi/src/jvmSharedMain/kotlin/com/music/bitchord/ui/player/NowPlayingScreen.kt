@@ -545,8 +545,8 @@ private fun LyricsViewBackdrop(
 
 /**
  * The default theme's backdrop — see [ArtworkMeshBackdrop] — in a scope of its
- * own. Canvas samples and the slow ambient drift invalidate only this layer,
- * not the whole player, while the artwork seam follows the sleeve.
+ * own: a clip's new frame every few seconds, and the seam moving, reach only
+ * this rather than the whole of the player.
  */
 @Composable
 private fun PlayerMeshBackdrop(
@@ -555,7 +555,6 @@ private fun PlayerMeshBackdrop(
     canvasFrame: () -> ImageBitmap?,
     seamTarget: () -> Dp,
     alpha: () -> Float,
-    isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val mesh = key(trackKey) { rememberArtworkMesh(imageUrl, canvasFrame(), ART_PX) }
@@ -576,26 +575,21 @@ private fun PlayerMeshBackdrop(
         mesh = mesh,
         seam = { seam.value },
         modifier = modifier.graphicsLayer { this.alpha = alpha() },
-        ambientMotion = true,
-        isPlaying = isPlaying,
     )
 }
 
-/** The legacy theme's continuously drifting palette backdrop, isolated from player recomposition. */
+/** The legacy theme's backdrop, in a scope of its own for the same reason. */
 @Composable
 private fun LegacyMeshBackdrop(
     imageUrl: String?,
     canvasFrame: () -> ImageBitmap?,
     trackKey: String,
-    isPlaying: Boolean,
     modifier: Modifier,
 ) {
     MeshGradientBackground(
         palette = rememberArtworkColors(imageUrl, canvasFrame()),
         trackKey = trackKey,
         modifier = modifier,
-        continuous = true,
-        paused = !isPlaying,
     )
 }
 
@@ -3991,11 +3985,10 @@ fun NowPlayingScreen(
                 // Legacy mesh is the whole backdrop on every page, so the lyrics and
                 // queue panels must not crossfade the blurred artwork over it.
                 //
-                // Default: keep the artwork mesh as the shared ambient surface. When
-                // lyrics or the queue opens its seam returns to the top, so the
-                // same continuously moving layer remains behind the panel text.
-                val legacyMeshBackdrop = !tabletArtworkBackdrop &&
-                    (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
+                // Default: the artwork's own mesh under the main player, with the
+                // blurred cover fading in over it for the lyrics and queue, which
+                // have no sleeve for a mesh to carry on from.
+                val legacyMeshBackdrop = !tabletArtworkBackdrop && !spotifyCanvasPresentation &&
                     playerTheme == PlayerTheme.LEGACY
                 val artworkMeshBackdrop = !tabletArtworkBackdrop && playerTheme == PlayerTheme.DEFAULT
                 val fullArtworkBackdropAlpha by animateFloatAsState(
@@ -4003,7 +3996,7 @@ fun NowPlayingScreen(
                         !legacyMeshBackdrop &&
                         (tabletArtworkBackdrop || fullArtworkBlurImage != null) &&
                         (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
-                        !artworkMeshBackdrop
+                        (!artworkMeshBackdrop || lyricsOpen || queueOpen)
                     ) 1f else 0f,
                     animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                     label = "fullArtworkBackdropCrossfade",
@@ -4017,7 +4010,6 @@ fun NowPlayingScreen(
                         imageUrl = remoteArt,
                         canvasFrame = { canvasFrame },
                         trackKey = song.videoId,
-                        isPlaying = isPlaying,
                         modifier = Modifier
                             .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
                             .graphicsLayer { alpha = 1f - fullArtworkBackdropAlpha },
@@ -4047,13 +4039,12 @@ fun NowPlayingScreen(
                                 else -> 0.dp
                             }
                         },
-                        // Hidden while the live Spotify Canvas owns the full player.
-                        // Once a lyrics/queue panel opens, its last valid captured frame
-                        // becomes the ambient source behind the panel instead.
+                        // Whole until the blurred cover has covered it, rather than
+                        // the two fading through each other and dipping toward the
+                        // black beneath, and out of the frame altogether after that.
                         alpha = {
-                            if (spotifyCanvasPresentation && !lyricsOpen && !queueOpen) 0f else 1f
+                            if (spotifyCanvasPresentation || fullArtworkBackdropAlpha >= 1f) 0f else 1f
                         },
-                        isPlaying = isPlaying,
                     )
                 }
                 fullArtworkBlurContent(

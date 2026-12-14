@@ -453,6 +453,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     }
     /** Only in-flight restores are retained; completed results live in the bounded LRU. */
     private val restoreJobs = ConcurrentHashMap<String, CompletableFuture<TrackAnalysis?>>()
+    private val restoreCleanupRegistered = ConcurrentHashMap.newKeySet<String>()
     private val restoreMissing = ConcurrentHashMap.newKeySet<String>()
 
     /**
@@ -537,7 +538,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 resultFor(trackId)
             }, restoreExecutor)
         }
-        future.whenComplete { _, _ -> restoreJobs.remove(trackId, future) }
+        if (restoreCleanupRegistered.add(trackId)) {
+            future.whenComplete { _, _ ->
+                restoreJobs.remove(trackId, future)
+                restoreCleanupRegistered.remove(trackId)
+            }
+        }
         return future
     }
 
@@ -1893,6 +1899,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         headSkipLogged.clear()
         provisional.clear()
         restoreJobs.clear()
+        restoreCleanupRegistered.clear()
         restoreMissing.clear()
         results.clear()
         shortDecodes.clear()

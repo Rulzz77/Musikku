@@ -363,6 +363,7 @@ private fun FullscreenLyricsAmbientBackdrop(
     trackKey: String,
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
+    isPlaying: Boolean,
     onMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -383,6 +384,7 @@ private fun FullscreenLyricsAmbientBackdrop(
             imageUrl = imageUrl,
             canvasFrame = canvasFrame,
             fallbackMesh = mesh,
+            isPlaying = isPlaying,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -463,6 +465,7 @@ private fun LyricsViewBackdrop(
     artistImageUrl: String?,
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
+    isPlaying: Boolean,
     onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -475,6 +478,7 @@ private fun LyricsViewBackdrop(
                 trackKey = trackKey,
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
+                isPlaying = isPlaying,
                 onMeshAvailable = onAmbientMeshAvailable,
                 modifier = modifier,
             )
@@ -551,6 +555,7 @@ private fun PlayerMeshBackdrop(
     canvasFrame: () -> ImageBitmap?,
     seamTarget: () -> Dp,
     alpha: () -> Float,
+    isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val mesh = key(trackKey) { rememberArtworkMesh(imageUrl, canvasFrame(), ART_PX) }
@@ -571,6 +576,8 @@ private fun PlayerMeshBackdrop(
         mesh = mesh,
         seam = { seam.value },
         modifier = modifier.graphicsLayer { this.alpha = alpha() },
+        ambientMotion = true,
+        isPlaying = isPlaying,
     )
 }
 
@@ -580,12 +587,15 @@ private fun LegacyMeshBackdrop(
     imageUrl: String?,
     canvasFrame: () -> ImageBitmap?,
     trackKey: String,
+    isPlaying: Boolean,
     modifier: Modifier,
 ) {
     MeshGradientBackground(
         palette = rememberArtworkColors(imageUrl, canvasFrame()),
         trackKey = trackKey,
         modifier = modifier,
+        continuous = true,
+        paused = !isPlaying,
     )
 }
 
@@ -2484,6 +2494,7 @@ fun NowPlayingScreen(
         LaunchedEffect(
             song.videoId,
             reduceFullscreenAmbientAnimation,
+            isPlaying,
             canvas?.url,
             lyricsBackgroundMode,
         ) {
@@ -2493,6 +2504,8 @@ fun NowPlayingScreen(
                 lyricsBackgroundMode != LyricsBackgroundMode.DYNAMIC_KAWARP
             ) {
                 fullscreenAmbientDrift.snapTo(0f)
+            } else if (!isPlaying) {
+                return@LaunchedEffect
             } else {
                 while (true) {
                     fullscreenAmbientDrift.animateTo(
@@ -2525,6 +2538,7 @@ fun NowPlayingScreen(
                     artistImageUrl = artistImageUrl,
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
+                    isPlaying = isPlaying,
                     onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )
@@ -3980,7 +3994,8 @@ fun NowPlayingScreen(
                 // Default: the artwork's own mesh under the main player, with the
                 // blurred cover fading in over it for the lyrics and queue, which
                 // have no sleeve for a mesh to carry on from.
-                val legacyMeshBackdrop = !tabletArtworkBackdrop && !spotifyCanvasPresentation &&
+                val legacyMeshBackdrop = !tabletArtworkBackdrop &&
+                    (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
                     playerTheme == PlayerTheme.LEGACY
                 val artworkMeshBackdrop = !tabletArtworkBackdrop && playerTheme == PlayerTheme.DEFAULT
                 val fullArtworkBackdropAlpha by animateFloatAsState(
@@ -3988,7 +4003,7 @@ fun NowPlayingScreen(
                         !legacyMeshBackdrop &&
                         (tabletArtworkBackdrop || fullArtworkBlurImage != null) &&
                         (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
-                        (!artworkMeshBackdrop || lyricsOpen || queueOpen)
+                        !artworkMeshBackdrop
                     ) 1f else 0f,
                     animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                     label = "fullArtworkBackdropCrossfade",
@@ -4002,6 +4017,7 @@ fun NowPlayingScreen(
                         imageUrl = remoteArt,
                         canvasFrame = { canvasFrame },
                         trackKey = song.videoId,
+                        isPlaying = isPlaying,
                         modifier = Modifier
                             .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
                             .graphicsLayer { alpha = 1f - fullArtworkBackdropAlpha },
@@ -4035,8 +4051,9 @@ fun NowPlayingScreen(
                         // the two fading through each other and dipping toward the
                         // black beneath, and out of the frame altogether after that.
                         alpha = {
-                            if (spotifyCanvasPresentation || fullArtworkBackdropAlpha >= 1f) 0f else 1f
+                            if (spotifyCanvasPresentation && !lyricsOpen && !queueOpen) 0f else 1f
                         },
+                        isPlaying = isPlaying,
                     )
                 }
                 fullArtworkBlurContent(

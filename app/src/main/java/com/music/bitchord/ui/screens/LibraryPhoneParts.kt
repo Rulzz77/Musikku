@@ -1,61 +1,20 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.music.bitchord.data.model.ROW_ART_PX
-import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.stats.ListeningStats
-import com.music.bitchord.data.stats.RankedSong
-import com.music.bitchord.data.stats.RecentListeningHistory
-import com.music.bitchord.ui.components.SearchPlayingBars
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.sharedui.resources.Res
@@ -217,183 +176,5 @@ fun LibraryReplayEntry(
             modifier = Modifier.padding(vertical = 6.dp),
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         )
-    }
-}
-
-
-/** A preview row retains its listening date so repeated songs can be deduplicated by recency. */
-internal data class LibraryRecentPreviewItem(
-    val date: LocalDate,
-    val ranked: RankedSong,
-)
-
-/**
- * Uses the same on-device listening aggregates as RecentlyPlayedScreen.
- * ListeningStats already returns days and tracks in descending recency order.
- */
-internal fun libraryRecentPreview(
-    history: RecentListeningHistory,
-    limit: Int = 5,
-): List<LibraryRecentPreviewItem> {
-    if (limit <= 0) return emptyList()
-    return history.days.asSequence()
-        .flatMap { day -> day.songs.asSequence().map { LibraryRecentPreviewItem(day.date, it) } }
-        .sortedWith(
-            compareByDescending<LibraryRecentPreviewItem> { it.ranked.lastPlayedAt }
-                .thenByDescending { it.date },
-        )
-        .distinctBy { recentPreviewIdentity(it.ranked.song) }
-        .take(limit)
-        .toList()
-}
-
-private fun recentPreviewIdentity(song: Song): String {
-    fun normalize(value: String) = value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-    val title = normalize(song.title)
-    val artist = normalize(song.artist)
-    return if (title.isNotBlank()) "$title|$artist" else song.videoId.trim()
-}
-
-/**
- * A compact Library preview. The source is entirely local: no account or
- * network request is needed, and the full timeline stays on Recently Played.
- */
-@Composable
-fun LibraryRecentEntry(
-    currentSong: Song?,
-    isPlaying: Boolean,
-    onSongClick: (List<Song>, Int) -> Unit,
-    onSongLongPress: (Song) -> Unit,
-    onOpenAll: () -> Unit,
-) {
-    val revision by ListeningStats.revision.collectAsStateWithLifecycle()
-    var recent by remember { mutableStateOf<List<LibraryRecentPreviewItem>>(emptyList()) }
-
-    LaunchedEffect(revision) {
-        // recentHistory() performs its file reads and flush on Dispatchers.IO.
-        // Keep the last visible preview until the replacement snapshot is ready.
-        runCatching { ListeningStats.recentHistory(maxDays = 7) }
-            .onSuccess { recent = libraryRecentPreview(it) }
-    }
-
-    if (recent.isEmpty()) return
-
-    val songs = remember(recent) { recent.map { it.ranked.song } }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 20.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.recently_played_title),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            androidx.compose.material3.TextButton(onClick = onOpenAll) {
-                Text(
-                    text = stringResource(R.string.show_all),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            recent.forEachIndexed { index, item ->
-                val song = item.ranked.song
-                val today = LocalDate.now()
-                val dayLabel = when (item.date) {
-                    today -> stringResource(R.string.library_recent_today)
-                    today.minusDays(1) -> stringResource(R.string.library_recent_yesterday)
-                    else -> DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()).format(item.date)
-                }
-                Card(
-                    modifier = Modifier.width(166.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSongClick(songs, index) }
-                            .padding(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(138.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surface),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AsyncImage(
-                                model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.matchParentSize(),
-                            )
-                            if (currentSong?.videoId == song.videoId && isPlaying) {
-                                Box(
-                                    Modifier
-                                        .matchParentSize()
-                                        .background(Color.Black.copy(alpha = 0.38f)),
-                                )
-                                SearchPlayingBars(Modifier.align(Alignment.Center))
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.Black.copy(alpha = 0.38f)),
-                            ) {
-                                IconButton(
-                                    onClick = { onSongLongPress(song) },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreHoriz,
-                                        contentDescription = stringResource(R.string.more),
-                                        tint = Color.White,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(9.dp))
-                        Text(
-                            text = song.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            minLines = 2,
-                        )
-                        Text(
-                            text = listOfNotNull(
-                                song.artist.takeIf(String::isNotBlank),
-                                dayLabel,
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
     }
 }

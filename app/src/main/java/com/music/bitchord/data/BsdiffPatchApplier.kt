@@ -1,7 +1,6 @@
 package com.music.bitchord.data
 
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
-import java.io.ByteArray
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream

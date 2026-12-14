@@ -87,6 +87,14 @@ import kotlinx.coroutines.launch
  * Compact, Library-native entry to dynamic playlists. The cards are generated
  * from the existing listening aggregates; only custom rules are persisted.
  */
+/**
+ * The Library already has a dedicated, richer Baru Diputar preview above.
+ * Keep the built-in rule available to the stats engine, but don't show the
+ * same destination again in the Smart Playlists carousel.
+ */
+internal fun visibleLibrarySmartPlaylistItems(items: List<SmartPlaylistItem>): List<SmartPlaylistItem> =
+    items.filterNot { it.id == "recently_played" }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmartPlaylistsSection(
@@ -130,10 +138,12 @@ fun SmartPlaylistsSection(
 
     LaunchedEffect(summary, rules, artistRevision, nowMs) {
         playlistItems = withContext(Dispatchers.Default) {
-            buildSmartPlaylistItems(
-                tracks = summary?.songs.orEmpty(),
-                rules = rules,
-                nowMs = nowMs,
+            visibleLibrarySmartPlaylistItems(
+                buildSmartPlaylistItems(
+                    tracks = summary?.songs.orEmpty(),
+                    rules = rules,
+                    nowMs = nowMs,
+                ),
             )
         }
     }

@@ -336,28 +336,17 @@ private val PortraitClipScrim = Brush.verticalGradient(
 )
 
 /**
- * A living colour field for fullscreen lyrics. The cover or latest Canvas
- * frame is reduced to a blurred colour field before it reaches the screen: no
- * recognisable cover/video frame is ever stretched behind the lyrics.
- *
- * Canvas samples arrive at a capped cadence. Kawarp crossfades the latest sample
- * while its GPU warp keeps moving between captures; no second decoder is started.
+ * A live, low-resolution copy of the fullscreen Canvas feeds the blurred
+ * ambient layer behind the lyric column. Still covers retain Kawarp fallback.
  */
-private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
-/** Sample often enough to follow visible Canvas scene changes; stale captures are coalesced. */
-private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 160L
-/** The wrap is heavily blurred, so a 96px sample retains the colour layout at lower readback cost. */
-private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 96
-/** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
-private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.34f
-/** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
+/** PixelCopy samples the existing Canvas Surface at roughly 30fps without a synchronous view readback. */
+private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 34L
+/** Spicy's ambient layer is intentionally tiny; blur and scaling happen on the GPU. */
+private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 80
+/** Feather the video into its own enlarged, blurred live frame to hide the pane boundary. */
+private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
+/** The top of the Canvas also dissolves into the same live ambient frame. */
 private const val FULLSCREEN_CANVAS_TOP_EDGE_FADE_FRACTION = 0.18f
-/** A small moving colour veil over the top edge of the fullscreen Canvas pane. */
-private const val FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT = 0.22f
-private const val FULLSCREEN_CANVAS_TOP_HAZE_ALPHA = 0.22f
-/** Ambient meshes need only a faint text scrim; keep the sampled artwork colours bright. */
-private const val FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH = 0.20f
-private const val FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP = 24f
 
 @Composable
 private fun FullscreenLyricsAmbientBackdrop(
@@ -365,20 +354,17 @@ private fun FullscreenLyricsAmbientBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
     isPlaying: Boolean,
-    onMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Keep the mesh for pre-AGSL devices and the soft veil over the Canvas
-    // pane. The main DYNAMIC_KAWARP background now uses the native Kawarp
-    // engine: Kawase blur is baked into a 128px source and domain-warped on GPU.
+    // The static cover mesh is only a fallback while Canvas is not yet available.
+    // Live Canvas samples have their own full-window ambient renderer below.
     val mesh = rememberArtworkMesh(
         imageUrl = imageUrl,
-        canvasFrame = canvasFrame,
+        canvasFrame = null,
         artPx = ART_PX,
         seed = null,
         clipKey = trackKey,
     )
-    SideEffect { onMeshAvailable(mesh) }
 
     Box(modifier = modifier.background(Color(0xFF25212D))) {
         KawarpLyricsBackdrop(
@@ -387,72 +373,6 @@ private fun FullscreenLyricsAmbientBackdrop(
             fallbackMesh = mesh,
             isPlaying = isPlaying,
             modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-/**
- * A restrained, moving colour haze over only the upper edge of the Canvas pane.
- * It reuses the same abstract mesh as the backdrop: the video remains readable
- * underneath, while the soft colour wash drifts on its own and fades away below.
- */
-@Composable
-private fun FullscreenCanvasTopAmbientHaze(
-    meshState: State<ArtworkMesh?>,
-    ambientDrift: Animatable<Float, AnimationVector1D>,
-    modifier: Modifier = Modifier,
-) {
-    val mesh by meshState
-    Box(
-        modifier = modifier
-            .clipToBounds()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                // Let the colour veil disappear downwards and into the same
-                // right-edge blend as the Canvas texture beneath it. Masking
-                // both axes keeps the clipped blur from drawing its own seam.
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.White,
-                            0.62f to Color.White.copy(alpha = 0.72f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
-                            val t = i / FADE_CURVE_STOPS.toFloat()
-                            (1f - FULLSCREEN_CANVAS_EDGE_FADE_FRACTION +
-                                FULLSCREEN_CANVAS_EDGE_FADE_FRACTION * t) to
-                                Color.White.copy(alpha = 1f - smootherStep(t))
-                        },
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
-    ) {
-        ArtworkMeshBackdrop(
-            mesh = mesh,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = FULLSCREEN_CANVAS_TOP_HAZE_ALPHA
-                    scaleX = 1.34f
-                    scaleY = 1.55f
-                    val phase = ambientDrift.value
-                    translationX =
-                        kotlin.math.sin(phase * 0.61f) * size.width * 0.105f +
-                            kotlin.math.cos(phase * 0.29f) * size.width * 0.038f
-                    translationY = kotlin.math.cos(phase * 0.43f) * size.height * 0.13f
-                    rotationZ = kotlin.math.sin(phase * 0.35f) * 2.2f
-                }
-                .blur(FULLSCREEN_CANVAS_TOP_HAZE_BLUR_DP.dp),
-            fallback = Color.Transparent,
-            scrimStrength = FULLSCREEN_CANVAS_AMBIENT_SCRIM_STRENGTH,
         )
     }
 }
@@ -467,7 +387,6 @@ private fun LyricsViewBackdrop(
     blurPx: Int,
     canvasFrameState: State<ImageBitmap?>,
     isPlaying: Boolean,
-    onAmbientMeshAvailable: (ArtworkMesh?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Keep high-frequency Canvas frame invalidation inside this backdrop only;
@@ -480,7 +399,6 @@ private fun LyricsViewBackdrop(
                 imageUrl = imageUrl,
                 canvasFrame = canvasFrame,
                 isPlaying = isPlaying,
-                onMeshAvailable = onAmbientMeshAvailable,
                 modifier = modifier,
             )
         }
@@ -2484,38 +2402,6 @@ fun NowPlayingScreen(
     // is the background itself, not a framed cover beside the lyrics. Portrait
     // keeps the regular player lyrics layout unchanged.
     if (lyricsFullscreenVisible) {
-        val reduceFullscreenAmbientAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
-        val fullscreenAmbientDrift = remember(song.videoId) { Animatable(0f) }
-        LaunchedEffect(
-            song.videoId,
-            reduceFullscreenAmbientAnimation,
-            isPlaying,
-            canvas?.url,
-            lyricsBackgroundMode,
-        ) {
-            if (
-                reduceFullscreenAmbientAnimation ||
-                canvas == null ||
-                lyricsBackgroundMode != LyricsBackgroundMode.DYNAMIC_KAWARP
-            ) {
-                fullscreenAmbientDrift.snapTo(0f)
-            } else if (!isPlaying) {
-                return@LaunchedEffect
-            } else {
-                while (true) {
-                    fullscreenAmbientDrift.animateTo(
-                        targetValue = fullscreenAmbientDrift.value + (2f * kotlin.math.PI.toFloat()),
-                        animationSpec = tween(FULLSCREEN_AMBIENT_DRIFT_MS, easing = LinearEasing),
-                    )
-                }
-            }
-        }
-        val fullscreenAmbientMesh = remember(song.videoId) { mutableStateOf<ArtworkMesh?>(null) }
-        val onFullscreenAmbientMeshAvailable: (ArtworkMesh?) -> Unit =
-            remember(fullscreenAmbientMesh) {
-                { mesh -> fullscreenAmbientMesh.value = mesh }
-            }
-
         PlayerFullscreenDialog(onDismissRequest = exitLyricsFullscreen) {
             // Fullscreen lyrics owns a separate Dialog window. Apply the same
             // player preference to that window as well as the portrait host.
@@ -2534,7 +2420,6 @@ fun NowPlayingScreen(
                     blurPx = lyricsBackgroundBlurPx,
                     canvasFrameState = fullscreenCanvasFrame,
                     isPlaying = isPlaying,
-                    onAmbientMeshAvailable = onFullscreenAmbientMeshAvailable,
                     modifier = Modifier.fillMaxSize().hazeSource(queueHaze),
                 )
                 Box(
@@ -2597,8 +2482,8 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { canvasRendered = it },
                                         onFrameCaptured = { fullscreenCanvasFrame.value = it },
                                         refreshFrameEveryMs = if (
-                                    isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
-                                ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                         frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                         nowPlaying = true,
                                     )
@@ -2898,11 +2783,11 @@ fun NowPlayingScreen(
                                 contentMode = CanvasContentMode.CROP,
                                 onRenderedChanged = { canvasRendered = it },
                                 onFrameCaptured = { fullscreenCanvasFrame.value = it },
-                                // Capture a small frame only to derive the ambient colour mesh.
-                                // The actual Canvas video remains confined to its own pane.
+                                // Capture the same live Canvas frame used by the decoder;
+                                // its tiny copy is GPU-blurred behind both the video and lyrics.
                                 refreshFrameEveryMs = if (
-                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
-                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                    isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                 frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                 rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,
                                 topEdgeFade = if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {
@@ -2912,16 +2797,6 @@ fun NowPlayingScreen(
                                 },
                                 nowPlaying = true,
                             )
-                            if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {
-                                FullscreenCanvasTopAmbientHaze(
-                                    meshState = fullscreenAmbientMesh,
-                                    ambientDrift = fullscreenAmbientDrift,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .fillMaxWidth()
-                                        .fillMaxHeight(FULLSCREEN_CANVAS_TOP_HAZE_HEIGHT),
-                                )
-                            }
                             // Keep the lower Canvas area legible, but fade this
                             // scrim with the video so it cannot leave its own hard
                             // vertical edge at the Canvas/lyrics boundary.

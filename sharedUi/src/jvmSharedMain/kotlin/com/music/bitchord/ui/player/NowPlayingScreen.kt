@@ -345,8 +345,10 @@ private val PortraitClipScrim = Brush.verticalGradient(
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
 /** Let each colour-mesh transition finish before the next Canvas sample arrives. */
-private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 1_200L
-private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 128
+/** Sample often enough to follow visible Canvas scene changes without mirroring every video frame. */
+private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 160L
+/** The wrap is heavily blurred, so a 96px sample retains the colour layout at lower readback cost. */
+private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 96
 /** Wider overlap so the fullscreen Canvas dissolves into the lyric backdrop, not at a visible pane edge. */
 private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.34f
 /** Height of the soft dissolve from the top edge of the fullscreen Canvas video. */
@@ -2595,7 +2597,9 @@ fun NowPlayingScreen(
                                         onAspectRatioChanged = { canvasAspect = it },
                                         onRenderedChanged = { canvasRendered = it },
                                         onFrameCaptured = { fullscreenCanvasFrame.value = it },
-                                        refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                        refreshFrameEveryMs = if (
+                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                         frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                         nowPlaying = true,
                                     )
@@ -2897,7 +2901,9 @@ fun NowPlayingScreen(
                                 onFrameCaptured = { fullscreenCanvasFrame.value = it },
                                 // Capture a small frame only to derive the ambient colour mesh.
                                 // The actual Canvas video remains confined to its own pane.
-                                refreshFrameEveryMs = if (isPlaying) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                refreshFrameEveryMs = if (
+                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                 frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                 rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,
                                 topEdgeFade = if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {

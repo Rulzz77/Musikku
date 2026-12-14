@@ -24,7 +24,6 @@ sealed interface AppRoute {
     data object Replay : AppRoute
     data object History : AppRoute
     data object RecentlyPlayed : AppRoute
-    data object Discord : AppRoute
     data object Spotify : AppRoute
     data object Downloads : AppRoute
 

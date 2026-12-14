@@ -96,10 +96,10 @@ class AuthStore(context: Context) {
     val isSignedIn: Boolean
         get() = activeSession?.cookie?.let { hasApiSid(it) } == true
 
-    /** The Discord account's bearer token. See DiscordRPC for why a user token. */
-    var discordToken: String?
-        get() = prefs.getString(KEY_DISCORD_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_DISCORD_TOKEN, value).apply()
+    /** Deletes the legacy Discord user token saved by older MusikKu builds. */
+    fun clearDiscordToken() {
+        prefs.edit().remove(KEY_DISCORD_TOKEN).apply()
+    }
 
     /**
      * The WebDAV server password. Encrypted like every other credential here:
@@ -234,9 +234,7 @@ class AuthStore(context: Context) {
         clearChannel()
     }
 
-    /**
-     * Signs out of YouTube Music only — the Discord login is a separate account.
-     */
+    /** Signs out of YouTube Music without touching other provider integrations. */
     fun signOut() {
         prefs.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
             .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE).apply()

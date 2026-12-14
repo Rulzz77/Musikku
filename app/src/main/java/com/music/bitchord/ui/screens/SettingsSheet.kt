@@ -984,19 +984,17 @@ fun SettingsScreen(
                 }
             }
             val skipSilenceTitle = stringResource(R.string.skip_silence)
+            val skipSilenceAvailable = outputStatus.actualEncoding != AudioFormat.ENCODING_PCM_FLOAT
             row(skipSilenceTitle, "silence") {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
                         icon = SfIcons.VolumeOff,
                         title = skipSilenceTitle,
-                        // Silence skipping is Media3's own processor, and
-                        // `DefaultAudioSink.configure` appends that processor list
-                        // only on its 16-bit branch — the float branch gets the
-                        // format converter and nothing else. So on a float track
-                        // this switch really does nothing, and the row says so
-                        // rather than letting someone toggle it and wonder. The
-                        // equaliser is unaffected: it runs upstream of that sink.
-                        subtitle = if (outputStatus.actualEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                        enabled = skipSilenceAvailable,
+                        // Media3 attaches silence skipping only to the 16-bit
+                        // PCM sink. Float output cannot honour it, so disable
+                        // both the row and switch instead of accepting a no-op.
+                        subtitle = if (!skipSilenceAvailable) {
                             stringResource(R.string.skip_silence_float_subtitle)
                         } else {
                             stringResource(R.string.skip_silence_subtitle)
@@ -1005,6 +1003,7 @@ fun SettingsScreen(
                             IosSwitch(
                                 checked = skipSilence,
                                 onCheckedChange = AppSettings::setSkipSilence,
+                                enabled = skipSilenceAvailable,
                             )
                         },
                         onClick = { AppSettings.setSkipSilence(!skipSilence) },
@@ -1013,18 +1012,22 @@ fun SettingsScreen(
             }
             val sleepTimerFadeOutTitle = stringResource(R.string.sleep_timer_fade_out)
             row(sleepTimerFadeOutTitle, "sleep", "timer", "fade") {
-                SettingsRow(
-                    icon = SfIcons.SleepTimer,
-                    title = sleepTimerFadeOutTitle,
-                    subtitle = stringResource(R.string.sleep_timer_fade_out_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = sleepTimerFadeOut,
-                            onCheckedChange = AppSettings::setSleepTimerFadeOut,
-                        )
-                    },
-                    onClick = { AppSettings.setSleepTimerFadeOut(!sleepTimerFadeOut) },
-                )
+                // Bit-perfect output ignores software volume, so this fade
+                // cannot be heard while that output path is active.
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.SleepTimer,
+                        title = sleepTimerFadeOutTitle,
+                        subtitle = stringResource(R.string.sleep_timer_fade_out_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = sleepTimerFadeOut,
+                                onCheckedChange = AppSettings::setSleepTimerFadeOut,
+                            )
+                        },
+                        onClick = { AppSettings.setSleepTimerFadeOut(!sleepTimerFadeOut) },
+                    )
+                }
             }
             val spatialAudioTitle = stringResource(R.string.spatial_audio)
             row(spatialAudioTitle, "surround", "3d") {

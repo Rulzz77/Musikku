@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -38,6 +39,11 @@ object AppUpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Rulzz77/Musikku/releases/latest"
+    private const val PRODUCTION_APP_ID = "id.musikku.player"
+    private const val DELTA_INDEX_ASSET = "MusikKu-delta-index.json"
+    private const val MAX_DELTA_INDEX_BYTES = 64L * 1024L
+    private const val MAX_RECONSTRUCTED_APK_BYTES = 512L * 1024L * 1024L
+    private val DELTA_ASSET_NAME = Regex("^MusikKu-delta-[A-Za-z0-9._-]+\\.bsdiff$")
 
     // Use the active Android variant's version for both local installs and CI releases.
     private val APP_VERSION = BuildConfig.VERSION_NAME
@@ -51,6 +57,17 @@ object AppUpdateChecker {
         ignoreUnknownKeys = true
     }
 
+    data class DeltaUpdate(
+        val patchUrl: String,
+        val patchSha256: String,
+        val patchSizeBytes: Long,
+        val fromVersion: String,
+        val fromSha256: String,
+        val fromSizeBytes: Long,
+        val toSha256: String,
+        val toSizeBytes: Long,
+    )
+
     data class UpdateInfo(
         val version: String,
         val apkUrl: String?,
@@ -58,6 +75,8 @@ object AppUpdateChecker {
         /** SHA-256 published by GitHub for the selected APK asset. */
         val apkSha256: String? = null,
         val apkSizeBytes: Long? = null,
+        /** Optional patch from the exact installed release; full APK stays the fallback. */
+        val delta: DeltaUpdate? = null,
     )
 
     private val _available = MutableStateFlow<UpdateInfo?>(null)
@@ -148,17 +167,30 @@ object AppUpdateChecker {
                 apkPrefix = APK_PREFIX,
             )
 
-            // Do not offer a release unless it contains a verified APK for this
-            // exact application variant and one of the device's supported ABIs.
+            // A delta is only an optimization. The verified full APK remains
+            // available whenever the index is missing, malformed, or incompatible.
             _available.value = if (
                 isNewer(latestVersion, APP_VERSION) && apkAsset != null
             ) {
+                val delta = if (BuildConfig.APPLICATION_ID == PRODUCTION_APP_ID) {
+                    runCatching {
+                        loadDeltaAsset(
+                            release = release,
+                            currentVersion = APP_VERSION,
+                            latestVersion = latestVersion,
+                            fullApk = apkAsset,
+                        )
+                    }.getOrNull()
+                } else {
+                    null
+                }
                 UpdateInfo(
                     version = latestVersion,
-                    apkUrl = apkAsset?.url,
+                    apkUrl = apkAsset.url,
                     notes = notes,
-                    apkSha256 = apkAsset?.sha256,
-                    apkSizeBytes = apkAsset?.sizeBytes,
+                    apkSha256 = apkAsset.sha256,
+                    apkSizeBytes = apkAsset.sizeBytes,
+                    delta = delta,
                 )
             } else {
                 null
@@ -441,6 +473,156 @@ object AppUpdateChecker {
         } ?: assets.firstOrNull { it.variant.equals("universal", ignoreCase = true) }
     }
 
+    /**
+     * Fetches and verifies the small release index before considering a patch.
+     * The index itself is pinned by GitHub's uploaded asset digest and size.
+     */
+    private fun loadDeltaAsset(
+        release: JsonObject,
+        currentVersion: String,
+        latestVersion: String,
+        fullApk: VerifiedApkAsset,
+    ): DeltaUpdate? {
+        val indexAsset = release["assets"]
+            ?.jsonArray
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { asset ->
+                asset["name"]?.jsonPrimitive?.contentOrNull == DELTA_INDEX_ASSET &&
+                    asset["state"]?.jsonPrimitive?.contentOrNull == "uploaded"
+            } ?: return null
+
+        val url = indexAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.startsWith("https://github.com/", ignoreCase = true) }
+            ?: return null
+        val sha256 = indexAsset["digest"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
+            ?.substringAfter(':')
+            ?.takeIf(::isValidSha256)
+            ?: return null
+        val size = indexAsset["size"]?.jsonPrimitive?.contentOrNull
+            ?.toLongOrNull()
+            ?.takeIf { it in 1L..MAX_DELTA_INDEX_BYTES }
+            ?: return null
+
+        val bytes = Http.client.newCall(
+            Request.Builder()
+                .url(url)
+                .header("User-Agent", "MusikKu-Android")
+                .build(),
+        ).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body ?: return null
+            if (body.contentLength() > MAX_DELTA_INDEX_BYTES) return null
+            body.byteStream().use { input ->
+                val output = ByteArrayOutputStream(size.toInt())
+                val buffer = ByteArray(8 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size().toLong() + count > MAX_DELTA_INDEX_BYTES) return null
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray().takeIf { it.size.toLong() == size } ?: return null
+            }
+        }
+        val actualHash = MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        if (!sha256Matches(sha256, actualHash)) return null
+
+        val index = runCatching {
+            json.parseToJsonElement(bytes.toString(Charsets.UTF_8)) as? JsonObject
+        }.getOrNull() ?: return null
+
+        return selectDeltaAsset(
+            release = release,
+            index = index,
+            currentVersion = currentVersion,
+            latestVersion = latestVersion,
+            fullApk = fullApk,
+            applicationId = BuildConfig.APPLICATION_ID,
+        )
+    }
+
+    /**
+     * Only accepts a patch whose source version/hash/size exactly match the
+     * installed APK and whose target matches the already-verified full APK.
+     */
+    internal fun selectDeltaAsset(
+        release: JsonObject,
+        index: JsonObject,
+        currentVersion: String,
+        latestVersion: String,
+        fullApk: VerifiedApkAsset,
+        applicationId: String,
+    ): DeltaUpdate? {
+        if (
+            applicationId != PRODUCTION_APP_ID ||
+            index["schemaVersion"]?.jsonPrimitive?.contentOrNull != "1" ||
+            index["applicationId"]?.jsonPrimitive?.contentOrNull != PRODUCTION_APP_ID ||
+            index["toVersion"]?.jsonPrimitive?.contentOrNull != latestVersion
+        ) {
+            return null
+        }
+        val fullSize = fullApk.sizeBytes?.takeIf { it in 1L..MAX_RECONSTRUCTED_APK_BYTES } ?: return null
+        val patchEntry = index["patches"]
+            ?.jsonArray
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { entry ->
+                entry["fromVersion"]?.jsonPrimitive?.contentOrNull == currentVersion &&
+                    entry["variant"]?.jsonPrimitive?.contentOrNull
+                        ?.equals(fullApk.variant, ignoreCase = true) == true
+            } ?: return null
+
+        val fromSha256 = patchEntry["fromSha256"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf(::isValidSha256)
+            ?: return null
+        val fromSizeBytes = patchEntry["fromSizeBytes"]?.jsonPrimitive?.contentOrNull
+            ?.toLongOrNull()
+            ?.takeIf { it in 1L..MAX_RECONSTRUCTED_APK_BYTES }
+            ?: return null
+        val toSha256 = patchEntry["toSha256"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { sha256Matches(fullApk.sha256, it) }
+            ?: return null
+        val toSizeBytes = patchEntry["toSizeBytes"]?.jsonPrimitive?.contentOrNull
+            ?.toLongOrNull()
+            ?.takeIf { it == fullSize }
+            ?: return null
+        val assetName = patchEntry["assetName"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { DELTA_ASSET_NAME.matches(it) }
+            ?: return null
+
+        val patchAsset = release["assets"]
+            ?.jsonArray
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it["name"]?.jsonPrimitive?.contentOrNull == assetName }
+            ?: return null
+        if (patchAsset["state"]?.jsonPrimitive?.contentOrNull != "uploaded") return null
+        val patchUrl = patchAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.startsWith("https://github.com/", ignoreCase = true) }
+            ?: return null
+        val patchSha256 = patchAsset["digest"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
+            ?.substringAfter(':')
+            ?.takeIf(::isValidSha256)
+            ?: return null
+        val patchSizeBytes = patchAsset["size"]?.jsonPrimitive?.contentOrNull
+            ?.toLongOrNull()
+            ?.takeIf { it in 1L until (fullSize - fullSize / 10L) }
+            ?: return null
+
+        return DeltaUpdate(
+            patchUrl = patchUrl,
+            patchSha256 = patchSha256,
+            patchSizeBytes = patchSizeBytes,
+            fromVersion = currentVersion,
+            fromSha256 = fromSha256,
+            fromSizeBytes = fromSizeBytes,
+            toSha256 = toSha256,
+            toSizeBytes = toSizeBytes,
+        )
+    }
+
     internal fun isValidSha256(value: String): Boolean =
         value.length == 64 && value.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }
 
@@ -467,6 +649,133 @@ object AppUpdateChecker {
         }
         clearPersistedUpdateInfo(context)
         _download.value = DownloadState.Idle
+    }
+
+    /**
+     * Downloads a small BSDIFF patch, verifies it, then reconstructs a complete
+     * APK from the exact installed base APK. Android's package installer still
+     * receives a normal, full APK after the reconstructed bytes match GitHub.
+     */
+    private fun downloadAndRebuildDelta(
+        context: Context,
+        info: UpdateInfo,
+        delta: DeltaUpdate,
+        target: File,
+    ) {
+        if (
+            delta.fromVersion != APP_VERSION ||
+            delta.toSha256 != info.apkSha256 ||
+            delta.toSizeBytes != info.apkSizeBytes ||
+            !isValidSha256(delta.fromSha256) ||
+            !isValidSha256(delta.patchSha256) ||
+            !delta.patchUrl.startsWith("https://github.com/", ignoreCase = true)
+        ) {
+            throw IOException("Informasi delta tidak cocok dengan pembaruan ini.")
+        }
+
+        val installedApk = File(context.applicationInfo.sourceDir)
+        if (
+            !installedApk.isFile ||
+            installedApk.length() != delta.fromSizeBytes ||
+            !sha256Matches(delta.fromSha256, sha256Of(installedApk))
+        ) {
+            throw IOException("APK terpasang bukan versi dasar yang cocok untuk delta.")
+        }
+
+        val directory = updateDirectory(context)
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Tidak dapat membuat folder sementara pembaruan.")
+        }
+        val patchFile = File(directory, "musikku-${info.version}.delta.part")
+        val rebuiltFile = File(directory, "musikku-${info.version}.rebuilt.part")
+        patchFile.delete()
+        rebuiltFile.delete()
+
+        val call = Http.client.newCall(
+            Request.Builder()
+                .url(delta.patchUrl)
+                .header("User-Agent", "MusikKu-Android")
+                .build(),
+        )
+        activeDownloadCall = call
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var downloaded = 0L
+            call.execute().use { response ->
+                if (response.code != 200) {
+                    throw IOException("Unduhan delta gagal: HTTP ${response.code}.")
+                }
+                val body = response.body ?: throw IOException("Respons delta kosong.")
+                if (body.contentLength() > delta.patchSizeBytes) {
+                    throw IOException("Ukuran delta melebihi batas yang diumumkan.")
+                }
+                body.byteStream().use { input ->
+                    FileOutputStream(patchFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var bytesSinceSync = 0L
+                        while (true) {
+                            if (downloadCancelled) {
+                                throw IOException("Unduhan delta dijeda.")
+                            }
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            downloaded += count
+                            if (downloaded > delta.patchSizeBytes) {
+                                throw IOException("Ukuran delta tidak sesuai.")
+                            }
+                            output.write(buffer, 0, count)
+                            digest.update(buffer, 0, count)
+                            bytesSinceSync += count
+                            if (bytesSinceSync >= 1024L * 1024L) {
+                                output.fd.sync()
+                                bytesSinceSync = 0L
+                            }
+                            _download.value = DownloadState.Downloading(
+                                downloadProgress(downloaded, delta.patchSizeBytes) * 0.85f,
+                            )
+                        }
+                        output.flush()
+                        output.fd.sync()
+                    }
+                }
+            }
+            if (downloadCancelled) throw IOException("Unduhan delta dijeda.")
+            if (downloaded != delta.patchSizeBytes) {
+                throw IOException("Unduhan delta belum lengkap.")
+            }
+            val actualPatchHash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!sha256Matches(delta.patchSha256, actualPatchHash)) {
+                throw IOException("Verifikasi integritas delta gagal.")
+            }
+
+            BsdiffPatchApplier.apply(
+                oldFile = installedApk,
+                patchFile = patchFile,
+                outputFile = rebuiltFile,
+                expectedOutputBytes = delta.toSizeBytes,
+            ) { written, total ->
+                if (downloadCancelled) throw IOException("Rekonstruksi delta dijeda.")
+                _download.value = DownloadState.Downloading(
+                    0.85f + downloadProgress(written, total) * 0.15f,
+                )
+            }
+
+            if (!isVerifiedApk(rebuiltFile, info)) {
+                throw IOException("Verifikasi APK hasil rekonstruksi gagal.")
+            }
+            if (target.exists() && !target.delete()) {
+                throw IOException("Tidak dapat mengganti APK hasil pembaruan.")
+            }
+            if (!rebuiltFile.renameTo(target)) {
+                throw IOException("APK hasil rekonstruksi tidak dapat disiapkan untuk pemasangan.")
+            }
+        } catch (error: Exception) {
+            rebuiltFile.delete()
+            throw error
+        } finally {
+            patchFile.delete()
+            if (activeDownloadCall === call) activeDownloadCall = null
+        }
     }
 
     /**
@@ -523,6 +832,22 @@ object AppUpdateChecker {
                 return@withContext
             }
             if (target.exists()) target.delete()
+
+            info.delta?.let { delta ->
+                try {
+                    _download.value = DownloadState.Downloading(0f)
+                    downloadAndRebuildDelta(context, info, delta, target)
+                    _download.value = DownloadState.Ready(target)
+                    return@withContext
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (deltaError: Exception) {
+                    target.delete()
+                    if (downloadCancelled) throw deltaError
+                    // Patch is optional. Keep the original full-APK flow as a safe fallback.
+                    _download.value = DownloadState.Downloading(0f)
+                }
+            }
 
             var existingBytes = if (part.isFile) part.length() else 0L
             val expectedSize = info.apkSizeBytes
@@ -728,11 +1053,15 @@ object AppUpdateChecker {
         file: File,
     ) {
         val info = _available.value
+        val readyFile = (_download.value as? DownloadState.Ready)?.file
         val expectedFile = info?.let { targetApk(context, it.version) }
         val expectedSize = info?.apkSizeBytes
         if (
             !file.isFile ||
             file.length() <= 0L ||
+            info == null ||
+            readyFile == null ||
+            runCatching { readyFile.canonicalFile != file.canonicalFile }.getOrDefault(true) ||
             expectedFile == null ||
             runCatching { file.canonicalFile != expectedFile.canonicalFile }.getOrDefault(true) ||
             (expectedSize != null && file.length() != expectedSize)

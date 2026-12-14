@@ -1,38 +1,47 @@
-# Menjaga ukuran update MusikKu tetap kecil
+# Ukuran unduhan pembaruan MusikKu
 
-Ada dua ukuran berbeda yang sering tertukar: ukuran APK yang diunduh pengguna dan ukuran repository saat developer melakukan `git push`.
+MusikKu tetap menerbitkan APK lengkap untuk setiap versi. APK penuh diperlukan sebagai jalur cadangan dan sebagai file akhir yang dipasang Android. Untuk perangkat yang memenuhi syarat, updater dapat mengunduh patch delta yang lebih kecil lalu menyusun kembali APK lengkap di penyimpanan privat aplikasi.
 
-## 1. APK yang diunduh pengguna
+## 1. Pembaruan delta APK
 
-Workflow `MusikKu Secure Release` menerbitkan dua APK:
+Saat GitHub Actions membuat rilis baru, workflow membandingkan APK rilis tersebut dengan APK rilis stabil sebelumnya untuk setiap ABI:
 
-- `app-arm64-v8a-release.apk` untuk ponsel ARM64. Updater MusikKu memeriksa ABI perangkat dan memilih file ini lebih dulu.
-- `app-release.apk` sebagai fallback universal untuk perangkat lama atau instalasi MusikKu yang belum mengenali APK khusus ABI.
+- `arm64-v8a`
+- `armeabi-v7a`
+- `x86_64`
+- `universal`
 
-Ini mengecilkan unduhan untuk mayoritas ponsel Android modern. Namun APK tetap paket instalasi penuh, bukan patch delta; perubahan satu file Dart tetap harus diunduh sebagai APK baru. Jangan commit APK ke repository. Biarkan GitHub Actions menerbitkannya sebagai Release asset.
+Workflow membuat patch BSDIFF40, menjalankan `bspatch`, lalu membandingkan hasil rekonstruksi dengan APK target byte-per-byte. Patch hanya disertakan apabila ukurannya setidaknya 10% lebih kecil daripada APK penuh. Rilis juga memuat `MusikKu-delta-index.json`, yang mencatat versi dasar, ABI, ukuran, serta SHA-256 APK lama dan baru.
 
-Workflow release berjalan saat `pubspec.yaml` berubah atau dijalankan manual. Untuk membuat rilis baru, naikkan `version:` di `pubspec.yaml` agar nama tag versi tidak bentrok dengan release sebelumnya.
+Updater hanya menggunakan delta untuk paket produksi `id.musikku.player`, versi dasar yang persis sama, dan ABI yang cocok. Sebelum patch dipakai, updater memverifikasi hash dan ukuran APK yang sedang terpasang serta hash patch dari metadata aset GitHub. Setelah rekonstruksi, hash dan ukuran APK lengkap harus cocok dengan aset APK rilis. Android kemudian memasang APK lengkap tersebut seperti pembaruan biasa.
 
-## 2. Ukuran repository Git
+Apabila pengguna melewati versi, APK lama tidak cocok byte-per-byte, patch tidak tersedia, patch terlalu besar, atau salah satu verifikasi gagal, updater kembali mengunduh APK penuh. Pengguna tidak akan terkunci hanya karena delta tidak tersedia. Build Dev juga tetap memakai APK penuh.
 
-Folder `.gradle`, `build`, `.dart_tool`, `ephemeral`, `.idea`, APK, AAB, IPA, dan ZIP lokal tidak perlu ikut di Git. `.gitignore` sudah mencegah file baru tersebut ikut ter-stage. Aturan `.gitignore` tidak otomatis mengeluarkan file yang sudah pernah di-commit.
+## 2. APK penuh dan ABI
 
-Dari root repository, keluarkan artefak generated yang telanjur tracked dari index Git (file lokal tetap ada):
+Empat APK penuh tetap menjadi aset utama setiap rilis:
 
-```powershell
-git rm -r --cached --ignore-unmatch .dart_tool build android/.gradle android/build android/app/build ios/Pods ios/Flutter/ephemeral linux/flutter/ephemeral macos/Flutter/ephemeral windows/flutter/ephemeral .idea
-git rm --cached --ignore-unmatch -- '*.apk' '*.aab' '*.ipa' '*.zip'
-git add .gitignore
-git add -A
-git status --short
-```
+- `MusikKu-arm64-v8a.apk` untuk mayoritas ponsel Android 64-bit.
+- `MusikKu-armeabi-v7a.apk` untuk perangkat ARM 32-bit.
+- `MusikKu-x86_64.apk` untuk perangkat x86_64.
+- `MusikKu-universal.apk` sebagai fallback kompatibilitas.
 
-Periksa hasil `git status --short` sebelum commit. Jangan menghapus `assets/`, source code, `pubspec.lock`, atau file konfigurasi yang memang dibutuhkan build hanya demi mengecilkan push.
+APK tidak disimpan di Git repository; GitHub Actions menerbitkannya sebagai GitHub Release asset. Updater memilih APK sesuai ABI perangkat, lalu memakai universal jika tidak ada kecocokan.
 
-Periksa ukuran Git lokal dengan:
+## 3. Unduhan terputus dan penyimpanan
+
+Unduhan APK penuh yang terputus dapat dilanjutkan melalui HTTP Range. Unduhan delta saat ini dimulai ulang ketika terputus; apabila patch gagal atau basisnya tidak cocok, updater memakai unduhan APK penuh yang dapat dilanjutkan.
+
+File patch dan APK hasil rekonstruksi hanya sementara di penyimpanan privat aplikasi. Setelah berhasil disiapkan, patch dibersihkan dan hanya APK lengkap yang menunggu pemasangan. APK tidak dipasang sebagai aplikasi kedua. Application ID dan kunci tanda tangan produksi tetap harus dipertahankan agar Android memperbarui instalasi yang sama dan menjaga data aplikasi.
+
+## 4. Ukuran repository Git
+
+Ukuran unduhan pengguna berbeda dari ukuran repository saat developer melakukan `git push`. Folder `.gradle`, `build`, `.dart_tool`, `ephemeral`, `.idea`, APK, AAB, IPA, dan ZIP hasil build tidak perlu di-commit.
+
+Periksa ukuran objek Git lokal dengan:
 
 ```powershell
 git count-objects -vH
 ```
 
-Mengeluarkan file dari commit terbaru tidak menghapus salinan yang sudah ada di riwayat commit lama. Kalau ukuran repository tetap besar karena file binary pernah di-commit berkali-kali, riwayat perlu dibersihkan dengan `git filter-repo`; itu mengubah commit ID dan perlu dikoordinasikan untuk semua clone. Karena repo MusikKu sebelumnya pernah mengalami remote-ahead/rebase, jangan menjalankan `git push --force` atau rewrite history tanpa backup dan rencana sinkronisasi.
+Aturan `.gitignore` mencegah file baru ikut di-stage, tetapi tidak otomatis mengeluarkan artefak yang sudah pernah di-commit. Sebelum membersihkan riwayat, buat backup dan koordinasikan perubahan karena penulisan ulang riwayat mengubah commit ID.

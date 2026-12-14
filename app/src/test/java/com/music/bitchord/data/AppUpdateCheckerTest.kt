@@ -211,6 +211,108 @@ class AppUpdateCheckerTest {
         assertEquals(0f, AppUpdateChecker.downloadProgress(50L, 0L), 0.0001f)
     }
 
+    @Test
+    fun `selects a delta only for the exact production base and verified target APK`() {
+        val oldHash = "a".repeat(64)
+        val targetHash = "b".repeat(64)
+        val patchHash = "c".repeat(64)
+        val assetName = "MusikKu-delta-arm64-v8a-from-1.1.2.bsdiff"
+        val release = releaseJson(
+            asset("MusikKu-arm64-v8a.apk", targetHash, size = 1_000_000L),
+            asset(assetName, patchHash, size = 80_000L),
+        )
+        val index = Json.parseToJsonElement(
+            """
+            {
+              "schemaVersion": 1,
+              "applicationId": "id.musikku.player",
+              "toVersion": "1.1.3",
+              "patches": [{
+                "fromVersion": "1.1.2",
+                "variant": "arm64-v8a",
+                "assetName": "$assetName",
+                "fromSha256": "$oldHash",
+                "fromSizeBytes": 900000,
+                "toSha256": "$targetHash",
+                "toSizeBytes": 1000000
+              }]
+            }
+            """.trimIndent(),
+        ).jsonObject
+
+        val selected = AppUpdateChecker.selectDeltaAsset(
+            release = release,
+            index = index,
+            currentVersion = "1.1.2",
+            latestVersion = "1.1.3",
+            fullApk = AppUpdateChecker.VerifiedApkAsset(
+                variant = "arm64-v8a",
+                url = "https://github.com/Rulzz77/Musikku/releases/download/v1.1.3/MusikKu-arm64-v8a.apk",
+                sha256 = targetHash,
+                sizeBytes = 1_000_000L,
+            ),
+            applicationId = "id.musikku.player",
+        )
+
+        assertNotNull(selected)
+        assertEquals("1.1.2", selected?.fromVersion)
+        assertEquals(oldHash, selected?.fromSha256)
+        assertEquals(targetHash, selected?.toSha256)
+        assertEquals(80_000L, selected?.patchSizeBytes)
+    }
+
+    @Test
+    fun `rejects delta for another base version another app or a large patch`() {
+        val oldHash = "a".repeat(64)
+        val targetHash = "b".repeat(64)
+        val patchHash = "c".repeat(64)
+        val assetName = "MusikKu-delta-arm64-v8a-from-1.1.2.bsdiff"
+        val release = releaseJson(
+            asset("MusikKu-arm64-v8a.apk", targetHash, size = 1_000_000L),
+            asset(assetName, patchHash, size = 950_000L),
+        )
+        val index = Json.parseToJsonElement(
+            """
+            {
+              "schemaVersion": 1,
+              "applicationId": "id.musikku.player",
+              "toVersion": "1.1.3",
+              "patches": [{
+                "fromVersion": "1.1.2",
+                "variant": "arm64-v8a",
+                "assetName": "$assetName",
+                "fromSha256": "$oldHash",
+                "fromSizeBytes": 900000,
+                "toSha256": "$targetHash",
+                "toSizeBytes": 1000000
+              }]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val fullApk = AppUpdateChecker.VerifiedApkAsset(
+            variant = "arm64-v8a",
+            url = "https://github.com/Rulzz77/Musikku/releases/download/v1.1.3/MusikKu-arm64-v8a.apk",
+            sha256 = targetHash,
+            sizeBytes = 1_000_000L,
+        )
+
+        assertNull(
+            AppUpdateChecker.selectDeltaAsset(
+                release, index, "1.1.1", "1.1.3", fullApk, "id.musikku.player",
+            ),
+        )
+        assertNull(
+            AppUpdateChecker.selectDeltaAsset(
+                release, index, "1.1.2", "1.1.3", fullApk, "id.musikku.dev",
+            ),
+        )
+        assertNull(
+            AppUpdateChecker.selectDeltaAsset(
+                release, index, "1.1.2", "1.1.3", fullApk, "id.musikku.player",
+            ),
+        )
+    }
+
     private fun releaseJson(vararg assets: String) =
         Json.parseToJsonElement(
             """{"assets":[${assets.joinToString(",")}]}""",

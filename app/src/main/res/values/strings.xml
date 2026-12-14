@@ -1403,7 +1403,7 @@
     <string name="smart_playlist_open">View track list</string>
     <string name="smart_playlist_play_all">Play all</string>
     <string name="smart_playlist_play_count">%1$d plays</string>
-    <string name="smart_playlist_empty">Play a few songs to build your smart playlists. Your saved rules will appear here too.</string>
+    <string name="smart_playlist_empty">No custom smart playlists yet. Create one to group songs with your own rules.</string>
     <string name="smart_playlist_loading">Loading your listening history…</string>
     <string name="smart_playlist_name">Playlist name</string>
     <string name="smart_playlist_artist_filter">Artist contains (optional)</string>

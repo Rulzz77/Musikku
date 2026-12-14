@@ -13,10 +13,13 @@ actual fun KawarpLyricsBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
     fallbackMesh: ArtworkMesh?,
+    isPlaying: Boolean,
     modifier: Modifier,
 ) {
     ArtworkMeshBackdrop(
         mesh = fallbackMesh,
         modifier = modifier,
+        ambientMotion = true,
+        isPlaying = isPlaying,
     )
 }

@@ -31,6 +31,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val KAWARP_COVER_DECODE_PX = 512
 private const val KAWARP_BLUR_PASSES = 8
+/** Motion artwork arrives continuously, so use a lighter per-sample preblur. */
+private const val KAWARP_CANVAS_BLUR_PASSES = 5
+private const val KAWARP_COVER_TRANSITION_MS = 500
+private const val KAWARP_CANVAS_TRANSITION_MS = 180
 /** Keep the album-art warp visibly fluid without turning it into a fast visualizer. */
 private const val KAWARP_ANIMATION_SPEED = 0.7f
 
@@ -84,7 +88,7 @@ actual fun KawarpLyricsBackdrop(
                     setDithering(0.008f)
                     setScale(1f)
                     setTintIntensity(0f)
-                    setTransitionDuration(500)
+                    setTransitionDuration(KAWARP_COVER_TRANSITION_MS)
                     // Spicy's dynamic background CSS also applies brightness(0.65).
                     setBrightness(0.65f)
                     setContrast(1f)
@@ -99,6 +103,13 @@ actual fun KawarpLyricsBackdrop(
     LaunchedEffect(engine, source) {
         val target = engine ?: return@LaunchedEffect
         val bitmap = source ?: return@LaunchedEffect
+        // Canvas frames arrive much more frequently than still covers. A slightly
+        // shorter transition keeps scene changes in step, while fewer CPU Kawase
+        // passes keep the higher refresh rate from competing with video playback.
+        target.setBlurPasses(if (canvasFrame != null) KAWARP_CANVAS_BLUR_PASSES else KAWARP_BLUR_PASSES)
+        target.setTransitionDuration(
+            if (canvasFrame != null) KAWARP_CANVAS_TRANSITION_MS else KAWARP_COVER_TRANSITION_MS,
+        )
         target.setCover(bitmap.toKawarpBitmap())
 
         // Keep the mesh visible until the first off-thread Kawase pass finishes.

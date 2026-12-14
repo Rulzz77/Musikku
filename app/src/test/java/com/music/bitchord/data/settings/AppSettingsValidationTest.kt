@@ -8,6 +8,16 @@ import org.junit.Test
 class AppSettingsValidationTest {
 
     @Test
+    fun `app font choices retain legacy stored ids and expose bundled families`() {
+        assertEquals(AppFont.DEFAULT, AppFont.valueOf("DEFAULT"))
+        assertEquals(AppFont.LEGACY, AppFont.valueOf("LEGACY"))
+        assertEquals(
+            listOf(AppFont.DEFAULT, AppFont.LEGACY, AppFont.INTER, AppFont.MANROPE),
+            AppFont.entries,
+        )
+    }
+
+    @Test
     fun `crossfade is bounded to the settings slider range`() {
         assertEquals(0, normalizeCrossfadeSeconds(Int.MIN_VALUE))
         assertEquals(0, normalizeCrossfadeSeconds(0))

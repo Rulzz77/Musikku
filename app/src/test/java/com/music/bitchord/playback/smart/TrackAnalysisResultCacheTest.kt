@@ -28,7 +28,7 @@ class TrackAnalysisResultCacheTest {
     @Test
     fun `pinned results survive trimming until the owner releases them`() {
         var pinned = setOf("active")
-        val cache = TrackAnalysisResultCache(maxEntries = 1) { it in pinned }
+        val cache = TrackAnalysisResultCache(maxEntries = 1, isPinned = { it in pinned })
         val active = analysis("active", 100.0)
 
         cache["active"] = active

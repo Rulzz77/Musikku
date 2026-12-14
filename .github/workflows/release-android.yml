@@ -394,7 +394,7 @@ jobs:
           fi
 
           APK_COUNT=0
-          for apk in release-assets/*.apk; do
+          for apk in release-assets/*; do
             echo "======================================"
             echo "Checking: $apk"
 
@@ -571,7 +571,7 @@ jobs:
           fi
 
           gh release create "$TAG" \
-            release-assets/*.apk \
+            release-assets/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "MusikKu $TAG" \

@@ -1164,7 +1164,7 @@ fun SettingsScreen(
 
         if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
             val fontTitle = stringResource(R.string.font)
-            row(fontTitle, "typeface", "sf pro", "legacy") {
+            row(fontTitle, "typeface", "font", "inter", "manrope", "system", "classic", "jenis huruf", "huruf") {
                 SettingsRow(
                     icon = SfIcons.Font,
                     title = fontTitle,

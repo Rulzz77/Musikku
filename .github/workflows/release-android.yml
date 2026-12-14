@@ -394,7 +394,7 @@ jobs:
           fi
 
           APK_COUNT=0
-          for apk in release-assets/*; do
+          for apk in release-assets/*.apk; do
             echo "======================================"
             echo "Checking: $apk"
 

@@ -49,7 +49,10 @@ class TrackAnalysisResultCacheTest {
     @Test
     fun `eviction callback can release provisional bookkeeping`() {
         val evicted = mutableListOf<String>()
-        val cache = TrackAnalysisResultCache(maxEntries = 1, onEvicted = evicted::add)
+        val cache = TrackAnalysisResultCache(maxEntries = 1, onEvicted = { key ->
+            evicted.add(key)
+            Unit
+        })
 
         cache["first"] = analysis("first", 100.0)
         cache["second"] = analysis("second", 110.0)

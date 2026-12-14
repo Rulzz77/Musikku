@@ -148,6 +148,9 @@
     <string name="downloaded">Diunduh</string>
     <string name="explore">Jelajahi</string>
     <string name="library">Perpustakaan</string>
+    <string name="library_header_subtitle">Semua musik dan koleksi tersimpan di satu tempat.</string>
+    <string name="library_quick_access">Akses cepat</string>
+    <string name="library_quick_access_subtitle">Unduhan, musik lokal, dan layanan yang terhubung.</string>
     <string name="library_sign_in_description">Masuk ke akun Google Anda untuk melihat lagu yang disukai, daftar putar, dan riwayat YouTube Music Anda.</string>
     <string name="new_playlist">Daftar putar baru</string>
     <string name="on_device">Di Perangkat</string>

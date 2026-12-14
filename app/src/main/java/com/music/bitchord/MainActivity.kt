@@ -176,7 +176,6 @@ import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.RecentlyPlayedScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
-import com.music.bitchord.ui.screens.LibraryRecentEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.libraryLinks
@@ -3995,24 +3994,6 @@ private fun BitChordApp(
                                             replayLandingPage = page
                                             navigator.push(AppRoute.Replay)
                                         },
-                                    )
-                                },
-                                recentlyPlayedContent = {
-                                    LibraryRecentEntry(
-                                        currentSong = player.song,
-                                        isPlaying = player.isPlaying,
-                                        onSongClick = { songs, index ->
-                                            playFrom(
-                                                songs,
-                                                index,
-                                                QueueSource(historyLabel, PlaybackSourceType.HISTORY),
-                                            )
-                                        },
-                                        onSongLongPress = { song ->
-                                            menuFromHistory = true
-                                            openSongMenu(song)
-                                        },
-                                        onOpenAll = { navigator.push(AppRoute.RecentlyPlayed) },
                                     )
                                 },
                                 onRetry = viewModel::loadLibrary,

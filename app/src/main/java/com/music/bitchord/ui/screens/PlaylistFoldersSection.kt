@@ -1,8 +1,9 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,61 +98,101 @@ fun PlaylistFoldersSection(
         }
 
         if (folders.isNotEmpty()) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                folders.forEach { folder ->
-                    val availableItems = playlists.filter { item -> item.browseId != null && item.browseId in folder.playlistBrowseIds }
-                    Card(
-                        modifier = Modifier.width(208.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                folders.chunked(2).forEach { rowFolders ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (availableItems.isNotEmpty()) {
-                                        onOpen(HomeShelf(folder.title, availableItems))
-                                    } else if (!storageReadOnly) {
-                                        editingFolder = folder
-                                        editorOpen = true
+                        rowFolders.forEach { folder ->
+                            val availableItems = playlists.filter { item ->
+                                item.browseId != null && item.browseId in folder.playlistBrowseIds
+                            }
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 112.dp),
+                                shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (availableItems.isNotEmpty()) {
+                                                onOpen(HomeShelf(folder.title, availableItems))
+                                            } else if (!storageReadOnly) {
+                                                editingFolder = folder
+                                                editorOpen = true
+                                            }
+                                        }
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.primaryContainer,
+                                                    MaterialTheme.shapes.medium,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Folder,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = folder.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.playlist_folder_count, availableItems.size),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                    ) {
+                                        TextButton(
+                                            enabled = !storageReadOnly,
+                                            onClick = {
+                                                editingFolder = folder
+                                                editorOpen = true
+                                            },
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                                horizontal = 8.dp,
+                                                vertical = 2.dp,
+                                            ),
+                                        ) {
+                                            Text(stringResource(R.string.edit_playlist_folder))
+                                        }
                                     }
                                 }
-                                .padding(14.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Folder,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = folder.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
-                            Text(
-                                text = stringResource(R.string.playlist_folder_count, availableItems.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 34.dp, top = 4.dp),
-                            )
-                            TextButton(
-                                enabled = !storageReadOnly,
-                                onClick = {
-                                    editingFolder = folder
-                                    editorOpen = true
-                                },
-                                modifier = Modifier.align(Alignment.End),
-                            ) {
-                                Text(stringResource(R.string.edit_playlist_folder))
-                            }
+                        }
+                        if (rowFolders.size == 1) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

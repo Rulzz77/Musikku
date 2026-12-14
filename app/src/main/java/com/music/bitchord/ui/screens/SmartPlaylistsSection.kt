@@ -84,6 +84,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
+ * Automatic listening summaries belong to their dedicated sections in the
+ * Library. This carousel is reserved for playlists created by the listener.
+ */
+internal fun visibleLibrarySmartPlaylistItems(items: List<SmartPlaylistItem>): List<SmartPlaylistItem> =
+    items.filter { it.id.startsWith("custom:") }
+
+/**
  * Compact, Library-native entry to dynamic playlists. The cards are generated
  * from the existing listening aggregates; only custom rules are persisted.
  */
@@ -130,10 +137,12 @@ fun SmartPlaylistsSection(
 
     LaunchedEffect(summary, rules, artistRevision, nowMs) {
         playlistItems = withContext(Dispatchers.Default) {
-            buildSmartPlaylistItems(
-                tracks = summary?.songs.orEmpty(),
-                rules = rules,
-                nowMs = nowMs,
+            visibleLibrarySmartPlaylistItems(
+                buildSmartPlaylistItems(
+                    tracks = summary?.songs.orEmpty(),
+                    rules = rules,
+                    nowMs = nowMs,
+                ),
             )
         }
     }
@@ -231,13 +240,7 @@ fun SmartPlaylistsSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(playlistItems, key = SmartPlaylistItem::id) { item ->
-                        val title = when (item.id) {
-                            "most_played" -> stringResource(R.string.smart_playlist_most_played)
-                            "recently_played" -> stringResource(R.string.smart_playlist_recently_played)
-                            "most_listened" -> stringResource(R.string.smart_playlist_most_listened)
-                            "forgotten_tracks" -> stringResource(R.string.smart_playlist_forgotten)
-                            else -> item.title
-                        }
+                        val title = item.title
                         SmartPlaylistCard(
                             item = item,
                             title = title,
@@ -256,13 +259,7 @@ fun SmartPlaylistsSection(
 
 
     selectedPlaylist?.let { item ->
-        val title = when (item.id) {
-            "most_played" -> stringResource(R.string.smart_playlist_most_played)
-            "recently_played" -> stringResource(R.string.smart_playlist_recently_played)
-            "most_listened" -> stringResource(R.string.smart_playlist_most_listened)
-            "forgotten_tracks" -> stringResource(R.string.smart_playlist_forgotten)
-            else -> item.title
-        }
+        val title = item.title
         ModalBottomSheet(
             onDismissRequest = { selectedPlaylist = null },
             sheetState = detailSheetState,

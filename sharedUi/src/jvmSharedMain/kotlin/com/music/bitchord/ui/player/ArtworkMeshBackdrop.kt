@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -414,8 +416,14 @@ fun ArtworkMeshBackdrop(
     fallback: Color = FallbackBackdrop,
     /** Reduces the default dark text scrim for ambient surfaces that should show more artwork colour. */
     scrimStrength: Float = 1f,
+    /** Slowly moves the blurred artwork mesh while the foreground track is playing. */
+    ambientMotion: Boolean = false,
+    isPlaying: Boolean = true,
 ) {
-    ArtworkMeshBackdrop(mesh, modifier, seam, fallback, mix = null, scrimStrength = scrimStrength)
+    ArtworkMeshBackdrop(
+        mesh, modifier, seam, fallback, mix = null,
+        scrimStrength = scrimStrength, ambientMotion = ambientMotion, isPlaying = isPlaying,
+    )
 }
 
 @Composable
@@ -424,8 +432,24 @@ internal fun ArtworkMeshBackdrop(
     mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean = false,
     directSelection: Pair<Long, QueueEntryIdentity>? = null, directStill: Boolean = false,
     scrimStrength: Float = 1f,
+    ambientMotion: Boolean = false,
+    isPlaying: Boolean = true,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val ambientDrift = remember { Animatable(0f) }
+    LaunchedEffect(ambientMotion, isPlaying, reduceAnimation) {
+        if (reduceAnimation) {
+            ambientDrift.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (!ambientMotion || !isPlaying) return@LaunchedEffect
+        while (true) {
+            ambientDrift.animateTo(
+                targetValue = ambientDrift.value + (2f * kotlin.math.PI.toFloat()),
+                animationSpec = tween(22_000, easing = LinearEasing),
+            )
+        }
+    }
 
     // The mesh on screen, and the one fading in over it. Two states rather than
     // one animated value because what crossfades here is a pair of bitmaps, not
@@ -481,14 +505,33 @@ internal fun ArtworkMeshBackdrop(
                 ?: mesh.takeIf { currentIsOutgoing }
         }
     }
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            // A flat opaque floor: the player is a sheet with the app's own pages
-            // behind it, and every pixel here has to be opaque.
-            .background(fallback),
-    ) {
-        val seamY = seam().toPx().coerceIn(0f, size.height)
+    Box(modifier = modifier.fillMaxSize().clipToBounds()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (ambientMotion && !reduceAnimation) {
+                        // The source mesh is already blurred and abstract. A slow,
+                        // oversized drift gives it the continuous Spicy-style motion
+                        // without a per-frame blur, new bitmap or video decoder.
+                        val phase = ambientDrift.value.toDouble()
+                        scaleX = 1.16f
+                        scaleY = 1.16f
+                        translationX = (
+                            kotlin.math.sin(phase * 0.61) * size.width * 0.036 +
+                                kotlin.math.cos(phase * 0.29) * size.width * 0.014
+                            ).toFloat()
+                        translationY = (
+                            kotlin.math.cos(phase * 0.43) * size.height * 0.028
+                            ).toFloat()
+                        rotationZ = (kotlin.math.sin(phase * 0.35) * 1.8).toFloat()
+                    }
+                }
+                // A flat opaque floor: every pixel inside the overscanned layer
+                // has a backing colour, so slow movement cannot expose a seam.
+                .background(fallback),
+        ) {
+            val seamY = seam().toPx().coerceIn(0f, size.height)
         if (outgoing != null && mix != null) {
             outgoing.base?.let { drawMesh(it, seamY, alpha = outgoing.baseAlpha) }
             outgoing.overlay?.let { drawMesh(it, seamY, alpha = outgoing.alpha) }
@@ -508,15 +551,16 @@ internal fun ArtworkMeshBackdrop(
         // more. The old backdrop needed a heavier one because it lightened
         // every colour it drew to a fixed band; these are the sleeve's own,
         // and a sleeve that ends dark should leave a dark screen.
-        val scrim = scrimStrength.coerceIn(0f, 1f)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.06f * scrim),
-                    Color.Black.copy(alpha = 0.30f * scrim),
+            val scrim = scrimStrength.coerceIn(0f, 1f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.06f * scrim),
+                        Color.Black.copy(alpha = 0.30f * scrim),
+                    ),
                 ),
-            ),
-        )
+            )
+        }
     }
 }
 

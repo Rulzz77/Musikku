@@ -1368,8 +1368,11 @@ class CrossfadeController(
         if (nextIndex == C.INDEX_UNSET) return
         val nextItem = player.getMediaItemAt(nextIndex)
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin) return
-        requestAnalysis(currentItem, duration)
+        // The incoming track's opening controls the cue and beat alignment.
+        // Queue it first so a not-yet-measured current track cannot occupy the
+        // single analysis worker ahead of the track this transition enters.
         requestAnalysis(nextItem, nextItemDurationMs(nextIndex, nextItem))
+        requestAnalysis(currentItem, duration)
     }
 
     /**

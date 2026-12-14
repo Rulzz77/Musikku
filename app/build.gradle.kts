@@ -275,7 +275,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
     // Streaming BSDIFF40 reconstruction for small over-the-air APK deltas.
-    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.apache.commons:commons-compress:1.28.0")
 
     // ---- Compose (Material 3) ----
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

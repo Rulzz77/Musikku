@@ -31,18 +31,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val KAWARP_COVER_DECODE_PX = 512
 private const val KAWARP_BLUR_PASSES = 8
-/** Motion artwork arrives continuously, so use a lighter per-sample preblur. */
-private const val KAWARP_CANVAS_BLUR_PASSES = 5
+/**
+ * Keep the moving Canvas close to Spicy's seven-pass page background blur.
+ * The 96px capture and latest-frame-wins loader keep the stronger blur bounded.
+ */
+private const val KAWARP_CANVAS_BLUR_PASSES = 7
 private const val KAWARP_COVER_TRANSITION_MS = 500
-private const val KAWARP_CANVAS_TRANSITION_MS = 180
-/** Keep the album-art warp visibly fluid without turning it into a fast visualizer. */
-private const val KAWARP_ANIMATION_SPEED = 0.7f
+/** Blend across more than one 160ms capture so scene cuts dissolve instead of snapping. */
+private const val KAWARP_CANVAS_TRANSITION_MS = 360
+/** Match Spicy's slow ambient drift rather than making the colour field look like a visualizer. */
+private const val KAWARP_ANIMATION_SPEED = 0.14f
 
 /**
  * Android's native AGSL port of Kawarp. Still covers use eight CPU Kawase passes;
- * frequently refreshed Canvas samples use five. The simplex domain warp and
- * colour treatment then run in one GPU shader per frame. The original Canvas
- * video remains in its own pane; only its small captured frame is used as input.
+ * frequently refreshed Canvas samples use seven, matching Spicy's page-background
+ * blur while retaining a small capture and a coalescing loader. The simplex domain
+ * warp and colour treatment then run in one GPU shader per frame. The original
+ * Canvas video remains sharp in its own pane; only its captured frame feeds this
+ * soft, full-screen colour field behind the lyrics.
  */
 @Composable
 actual fun KawarpLyricsBackdrop(
@@ -103,9 +109,10 @@ actual fun KawarpLyricsBackdrop(
     LaunchedEffect(engine, source) {
         val target = engine ?: return@LaunchedEffect
         val bitmap = source ?: return@LaunchedEffect
-        // Canvas frames arrive much more frequently than still covers. A slightly
-        // shorter transition keeps scene changes in step, while fewer CPU Kawase
-        // passes keep the higher refresh rate from competing with video playback.
+        // Canvas frames arrive much more frequently than still covers. Keep the
+        // full Spicy-like page blur, but let each new 160ms sample dissolve across
+        // 360ms. The engine's latest-frame-wins queue drops stale work if the CPU
+        // cannot finish every sample, rather than letting blur jobs accumulate.
         target.setBlurPasses(if (canvasFrame != null) KAWARP_CANVAS_BLUR_PASSES else KAWARP_BLUR_PASSES)
         target.setTransitionDuration(
             if (canvasFrame != null) KAWARP_CANVAS_TRANSITION_MS else KAWARP_COVER_TRANSITION_MS,

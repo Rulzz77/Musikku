@@ -301,6 +301,7 @@
     <string name="home_greeting_evening">Good evening</string>
     <string name="home_greeting_night">Good evening</string>
     <string name="home_greeting_headline">Enjoy your favourite music</string>
+    <string name="home_brand_subtitle">Music for every moment</string>
 
     <!-- Complete bilingual player diagnostics and audio output statuses. -->
     <string name="player_lyrics_background_title">Lyrics background</string>

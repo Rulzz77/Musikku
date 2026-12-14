@@ -102,24 +102,34 @@ internal object BsdiffPatchApplier {
                                     ) {
                                         throw IOException("Instruksi delta memiliki ukuran yang tidak valid.")
                                     }
-                                    if (
-                                        diffBytes > 0L &&
-                                        (oldPosition < 0L || oldPosition > oldLength - diffBytes)
-                                    ) {
-                                        throw IOException("Delta meminta data dari APK lama di luar batas.")
-                                    }
-
                                     var remaining = diffBytes
                                     while (remaining > 0L) {
                                         val count = minOf(BUFFER_SIZE.toLong(), remaining).toInt()
                                         readFully(diff, diffBuffer, count)
-                                        old.seek(oldPosition)
-                                        old.readFully(oldBuffer, 0, count)
+
+                                        // bspatch treats old bytes outside the source APK as zero.
+                                        // This is required for valid BSDIFF patches with negative
+                                        // or beyond-EOF old positions.
+                                        oldBuffer.fill(0.toByte(), 0, count)
+                                        val oldBlockStart = oldPosition
+                                        val oldBlockEnd = try {
+                                            Math.addExact(oldBlockStart, count.toLong())
+                                        } catch (error: ArithmeticException) {
+                                            throw IOException("Posisi data delta melampaui batas.", error)
+                                        }
+                                        val validOldStart = maxOf(oldBlockStart, 0L)
+                                        val validOldEnd = minOf(oldBlockEnd, oldLength)
+                                        if (validOldEnd > validOldStart) {
+                                            val destinationOffset = (validOldStart - oldBlockStart).toInt()
+                                            val validCount = (validOldEnd - validOldStart).toInt()
+                                            old.seek(validOldStart)
+                                            old.readFully(oldBuffer, destinationOffset, validCount)
+                                        }
                                         for (index in 0 until count) {
                                             diffBuffer[index] = (diffBuffer[index].toInt() + oldBuffer[index].toInt()).toByte()
                                         }
                                         output.write(diffBuffer, 0, count)
-                                        oldPosition += count
+                                        oldPosition = oldBlockEnd
                                         newPosition += count
                                         remaining -= count
                                         onProgress?.invoke(newPosition, outputLength)

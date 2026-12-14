@@ -2,6 +2,7 @@ package com.music.bitchord.auth
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebViewUserAgentTest {
@@ -16,8 +17,8 @@ class WebViewUserAgentTest {
 
         assertFalse(result.contains("; wv"))
         assertFalse(result.contains("Version/4.0"))
-        assert(result.contains("Chrome/121.0.6167.143"))
-        assert(result.contains("Android 14"))
+        assertTrue(result.contains("Chrome/121.0.6167.143"))
+        assertTrue(result.contains("Android 14"))
     }
 
     @Test
@@ -26,7 +27,7 @@ class WebViewUserAgentTest {
         val unsupported = browserUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
 
         assertEquals(missing, unsupported)
-        assert(missing.contains("Android 14"))
-        assert(missing.contains("Chrome/"))
+        assertTrue(missing.contains("Android 14"))
+        assertTrue(missing.contains("Chrome/"))
     }
 }

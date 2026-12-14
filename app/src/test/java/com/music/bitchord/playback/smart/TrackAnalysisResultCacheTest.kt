@@ -47,6 +47,19 @@ class TrackAnalysisResultCacheTest {
     }
 
     @Test
+    fun `eviction callback can release provisional bookkeeping`() {
+        val evicted = mutableListOf<String>()
+        val cache = TrackAnalysisResultCache(maxEntries = 1, onEvicted = evicted::add)
+
+        cache["first"] = analysis("first", 100.0)
+        cache["second"] = analysis("second", 110.0)
+
+        assertEquals(listOf("first"), evicted)
+        assertNull(cache["first"])
+        assertNotNull(cache["second"])
+    }
+
+    @Test
     fun `putIfAbsent does not replace a previously analysed track`() {
         val cache = TrackAnalysisResultCache(maxEntries = 2)
         val original = analysis("song", 100.0)

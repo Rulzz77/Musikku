@@ -301,6 +301,7 @@
     <string name="home_greeting_evening">Selamat sore</string>
     <string name="home_greeting_night">Selamat malam</string>
     <string name="home_greeting_headline">Nikmati musik favoritmu</string>
+    <string name="home_brand_subtitle">Musik untuk setiap momen</string>
 
     <!-- Complete bilingual player diagnostics and audio output statuses. -->
     <string name="player_lyrics_background_title">Latar belakang lirik</string>

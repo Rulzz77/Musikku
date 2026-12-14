@@ -399,9 +399,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private val provisional = ConcurrentHashMap.newKeySet<String>()
 
     /** Large curves are persisted; keep only a small recent working set in heap. */
-    private val results = TrackAnalysisResultCache(MAX_IN_MEMORY_RESULTS) { trackId ->
-        trackId in running || trackId in provisional
-    }
+    private val results = TrackAnalysisResultCache(
+        maxEntries = MAX_IN_MEMORY_RESULTS,
+        isPinned = { trackId -> trackId in running },
+        onEvicted = { trackId -> provisional.remove(trackId) },
+    )
 
     /**
      * Cached prefix size, in bytes, at the last head attempt on each
@@ -581,9 +583,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // Start restoring a persisted result before any source matching or analysis
         // work. This lookup runs separately from the single-threaded CPU analysis queue.
         val restore = restoreOnce(trackId)
-        // A usable result never needs another source lookup or rendition scan.
-        // request() is called repeatedly by the playback ticker.
-        val existing = resultFor(trackId)
+        // A disk restore is short and independent of analysis. Let it complete
+        // before starting source matching or inspecting audio renditions; most
+        // previously analysed tracks can then return without any further work.
+        if (!restore.isDone) return
+        val restored = runCatching { restore.getNow(null) }.getOrNull()
+        val existing = resultFor(trackId) ?: restored
         if (existing?.isUsable == true && trackId !in provisional) return
         // A track measured in an earlier session costs nothing to restore, so
         // only the work below waits for the phone to cool.

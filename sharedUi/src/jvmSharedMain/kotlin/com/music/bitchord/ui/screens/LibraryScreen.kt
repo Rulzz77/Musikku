@@ -136,22 +136,64 @@ fun LibraryScreen(
         ) {
             if (showTitle) {
                 item(key = "library:heading") {
-                    Text(
-                        text = stringResource(Res.string.library),
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    Column(
+                        modifier = Modifier.padding(
+                            start = PAGE_GUTTER,
+                            end = PAGE_GUTTER,
+                            top = 16.dp,
+                            bottom = 12.dp,
                         ),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 14.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.library),
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(Res.string.library_header_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             item(key = "replay") { replay() }
             item(key = "library:recently-played") { recentlyPlayedContent() }
             if (links.isNotEmpty()) {
-                item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
+                item(key = "links") {
+                    Column {
+                        Column(
+                            modifier = Modifier.padding(
+                                start = PAGE_GUTTER,
+                                end = PAGE_GUTTER,
+                                top = 16.dp,
+                                bottom = 2.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.library_quick_access),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = stringResource(Res.string.library_quick_access_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        LibraryLinkList(links = links, onClick = onShelfItemClick)
+                    }
+                }
             }
             item(key = "playlist-folders") { playlistFolderContent() }
             item(key = "smart-playlists") { smartPlaylistContent() }
@@ -244,74 +286,89 @@ data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: Dra
 @Composable
 private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
     Column(
-        modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp)
-            .clip(MusikKuShapes.panel)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)),
+        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        links.forEachIndexed { index, link ->
+        links.chunked(2).forEach { rowLinks ->
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 68.dp)
-                    .clickable { onClick(link.item) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(MusikKuShapes.iconTile)
-                        .background(
+                rowLinks.forEach { link ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 82.dp)
+                            .clip(MusikKuShapes.panel)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
+                            .clickable { onClick(link.item) }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(MusikKuShapes.iconTile)
+                                .background(
+                                    if (link.logo != null) {
+                                        MaterialTheme.colorScheme.surface
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             if (link.logo != null) {
-                                MaterialTheme.colorScheme.surface
+                                Icon(
+                                    painter = painterResource(link.logo),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(LINK_ICON_SIZE),
+                                )
                             } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (link.logo != null) {
-                        // Keep service marks neutral inside the shared tonal tile.
+                                Icon(
+                                    imageVector = link.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(LINK_ICON_SIZE),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = link.item.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (link.item.subtitle.isNotBlank()) {
+                                Text(
+                                    text = link.item.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         Icon(
-                            painter = painterResource(link.logo),
+                            imageVector = BitChordIcons.ChevronRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(LINK_ICON_SIZE),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = link.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(LINK_ICON_SIZE),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
-                Spacer(Modifier.width(LINK_ICON_GAP))
-                Text(
-                    text = link.item.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = BitChordIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            if (index < links.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 70.dp, end = 14.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f),
-                )
+                if (rowLinks.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }

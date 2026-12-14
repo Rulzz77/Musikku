@@ -82,16 +82,29 @@ object AppUpdateChecker {
     private val _available = MutableStateFlow<UpdateInfo?>(null)
     val available = _available.asStateFlow()
 
+    enum class DownloadStage {
+        DELTA_PATCH,
+        FULL_APK,
+        REBUILDING,
+    }
+
     sealed interface DownloadState {
 
         data object Idle : DownloadState
 
         data class Downloading(
+            /** Progress within the current stage, not the whole Delta pipeline. */
             val fraction: Float,
+            val downloadedBytes: Long = 0L,
+            val totalBytes: Long? = null,
+            val stage: DownloadStage = DownloadStage.FULL_APK,
         ) : DownloadState
 
         data class Paused(
             val fraction: Float,
+            val downloadedBytes: Long = 0L,
+            val totalBytes: Long? = null,
+            val stage: DownloadStage = DownloadStage.FULL_APK,
         ) : DownloadState
 
         data class Ready(
@@ -418,7 +431,12 @@ object AppUpdateChecker {
                 _available.value = info
                 return@withContext
             }
-            _download.value = DownloadState.Paused(downloadProgress(partialLength, size))
+            _download.value = DownloadState.Paused(
+                fraction = downloadProgress(partialLength, size),
+                downloadedBytes = partialLength,
+                totalBytes = size,
+                stage = DownloadStage.FULL_APK,
+            )
         } else {
             if (partial.exists()) partial.delete()
             _download.value = DownloadState.Idle
@@ -731,7 +749,10 @@ object AppUpdateChecker {
                                 bytesSinceSync = 0L
                             }
                             _download.value = DownloadState.Downloading(
-                                downloadProgress(downloaded, delta.patchSizeBytes) * 0.85f,
+                                fraction = downloadProgress(downloaded, delta.patchSizeBytes),
+                                downloadedBytes = downloaded,
+                                totalBytes = delta.patchSizeBytes,
+                                stage = DownloadStage.DELTA_PATCH,
                             )
                         }
                         output.flush()
@@ -756,7 +777,10 @@ object AppUpdateChecker {
             ) { written, total ->
                 if (downloadCancelled) throw IOException("Rekonstruksi delta dijeda.")
                 _download.value = DownloadState.Downloading(
-                    0.85f + downloadProgress(written, total) * 0.15f,
+                    fraction = downloadProgress(written, total),
+                    downloadedBytes = written,
+                    totalBytes = total,
+                    stage = DownloadStage.REBUILDING,
                 )
             }
 
@@ -776,6 +800,34 @@ object AppUpdateChecker {
             patchFile.delete()
             if (activeDownloadCall === call) activeDownloadCall = null
         }
+    }
+
+    /**
+     * A Delta patch is temporary and is deleted when that attempt is paused.
+     * Report it as 0 bytes on resume; a full-APK partial remains resumable.
+     */
+    private fun pausedDownloadState(partialApk: File?): DownloadState.Paused {
+        val current = _download.value as? DownloadState.Downloading
+        if (
+            current?.stage == DownloadStage.DELTA_PATCH ||
+            current?.stage == DownloadStage.REBUILDING
+        ) {
+            return DownloadState.Paused(
+                fraction = 0f,
+                downloadedBytes = 0L,
+                totalBytes = _available.value?.delta?.patchSizeBytes,
+                stage = DownloadStage.DELTA_PATCH,
+            )
+        }
+
+        val savedBytes = partialApk?.takeIf { it.isFile }?.length() ?: 0L
+        val totalBytes = _available.value?.apkSizeBytes
+        return DownloadState.Paused(
+            fraction = downloadProgress(savedBytes, totalBytes),
+            downloadedBytes = savedBytes,
+            totalBytes = totalBytes,
+            stage = DownloadStage.FULL_APK,
+        )
     }
 
     /**
@@ -835,7 +887,12 @@ object AppUpdateChecker {
 
             info.delta?.let { delta ->
                 try {
-                    _download.value = DownloadState.Downloading(0f)
+                    _download.value = DownloadState.Downloading(
+                        fraction = 0f,
+                        downloadedBytes = 0L,
+                        totalBytes = delta.patchSizeBytes,
+                        stage = DownloadStage.DELTA_PATCH,
+                    )
                     downloadAndRebuildDelta(context, info, delta, target)
                     _download.value = DownloadState.Ready(target)
                     return@withContext
@@ -845,7 +902,12 @@ object AppUpdateChecker {
                     target.delete()
                     if (downloadCancelled) throw deltaError
                     // Patch is optional. Keep the original full-APK flow as a safe fallback.
-                    _download.value = DownloadState.Downloading(0f)
+                    _download.value = DownloadState.Downloading(
+                        fraction = 0f,
+                        downloadedBytes = 0L,
+                        totalBytes = info.apkSizeBytes,
+                        stage = DownloadStage.FULL_APK,
+                    )
                 }
             }
 
@@ -865,7 +927,12 @@ object AppUpdateChecker {
                 existingBytes = 0L
             }
 
-            _download.value = DownloadState.Downloading(downloadProgress(existingBytes, expectedSize))
+            _download.value = DownloadState.Downloading(
+                fraction = downloadProgress(existingBytes, expectedSize),
+                downloadedBytes = existingBytes,
+                totalBytes = expectedSize,
+                stage = DownloadStage.FULL_APK,
+            )
 
             val digest = MessageDigest.getInstance("SHA-256")
             if (existingBytes > 0L) {
@@ -893,7 +960,12 @@ object AppUpdateChecker {
             activeCall = createCall(existingBytes)
             activeDownloadCall = activeCall
             if (downloadCancelled) {
-                _download.value = DownloadState.Paused(downloadProgress(existingBytes, expectedSize))
+                _download.value = DownloadState.Paused(
+                    fraction = downloadProgress(existingBytes, expectedSize),
+                    downloadedBytes = existingBytes,
+                    totalBytes = expectedSize,
+                    stage = DownloadStage.FULL_APK,
+                )
                 return@withContext
             }
 
@@ -908,7 +980,12 @@ object AppUpdateChecker {
                 activeCall = createCall(0L)
                 activeDownloadCall = activeCall
                 if (downloadCancelled) {
-                    _download.value = DownloadState.Paused(0f)
+                    _download.value = DownloadState.Paused(
+                        fraction = 0f,
+                        downloadedBytes = 0L,
+                        totalBytes = expectedSize,
+                        stage = DownloadStage.FULL_APK,
+                    )
                     return@withContext
                 }
                 response = activeCall!!.execute()
@@ -948,7 +1025,10 @@ object AppUpdateChecker {
                             if (downloadCancelled) {
                                 output.fd.sync()
                                 _download.value = DownloadState.Paused(
-                                    downloadProgress(downloadedBytes, totalBytes),
+                                    fraction = downloadProgress(downloadedBytes, totalBytes),
+                                    downloadedBytes = downloadedBytes,
+                                    totalBytes = totalBytes,
+                                    stage = DownloadStage.FULL_APK,
                                 )
                                 return@withContext
                             }
@@ -967,7 +1047,10 @@ object AppUpdateChecker {
                                 bytesSinceSync = 0L
                             }
                             _download.value = DownloadState.Downloading(
-                                downloadProgress(downloadedBytes, totalBytes),
+                                fraction = downloadProgress(downloadedBytes, totalBytes),
+                                downloadedBytes = downloadedBytes,
+                                totalBytes = totalBytes,
+                                stage = DownloadStage.FULL_APK,
                             )
                         }
                         output.flush()
@@ -978,7 +1061,10 @@ object AppUpdateChecker {
 
             if (downloadCancelled) {
                 _download.value = DownloadState.Paused(
-                    downloadProgress(part.length(), expectedSize),
+                    fraction = downloadProgress(part.length(), expectedSize),
+                    downloadedBytes = part.length(),
+                    totalBytes = expectedSize,
+                    stage = DownloadStage.FULL_APK,
                 )
                 return@withContext
             }
@@ -1006,19 +1092,11 @@ object AppUpdateChecker {
             }
             _download.value = DownloadState.Ready(target)
         } catch (cancelled: CancellationException) {
-            val part = temporary
-            _download.value = if (part?.isFile == true) {
-                DownloadState.Paused(downloadProgress(part.length(), _available.value?.apkSizeBytes))
-            } else {
-                DownloadState.Idle
-            }
+            _download.value = pausedDownloadState(temporary)
             throw cancelled
         } catch (error: Exception) {
-            val part = temporary
             _download.value = if (downloadCancelled) {
-                DownloadState.Paused(
-                    if (part?.isFile == true) downloadProgress(part.length(), _available.value?.apkSizeBytes) else 0f,
-                )
+                pausedDownloadState(temporary)
             } else {
                 DownloadState.Failed(error.message ?: "Download gagal.")
             }
@@ -1039,12 +1117,32 @@ object AppUpdateChecker {
     /** Leave the last durable bytes available for the next attempt. */
     fun resetDownload() {
         cancelDownload()
-        val fraction = when (val current = _download.value) {
-            is DownloadState.Downloading -> current.fraction
-            is DownloadState.Paused -> current.fraction
-            else -> 0f
+        _download.value = when (val current = _download.value) {
+            is DownloadState.Downloading -> {
+                if (current.stage == DownloadStage.FULL_APK) {
+                    DownloadState.Paused(
+                        fraction = current.fraction,
+                        downloadedBytes = current.downloadedBytes,
+                        totalBytes = current.totalBytes,
+                        stage = current.stage,
+                    )
+                } else {
+                    DownloadState.Paused(
+                        fraction = 0f,
+                        downloadedBytes = 0L,
+                        totalBytes = _available.value?.delta?.patchSizeBytes,
+                        stage = DownloadStage.DELTA_PATCH,
+                    )
+                }
+            }
+            is DownloadState.Paused -> current
+            else -> DownloadState.Paused(
+                fraction = 0f,
+                downloadedBytes = 0L,
+                totalBytes = _available.value?.apkSizeBytes,
+                stage = DownloadStage.FULL_APK,
+            )
         }
-        _download.value = DownloadState.Paused(fraction)
     }
 
     /** Open Android package installer after the completed APK has been verified. */

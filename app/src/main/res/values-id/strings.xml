@@ -1525,7 +1525,7 @@
     <string name="smart_playlist_open">Lihat daftar lagu</string>
     <string name="smart_playlist_play_all">Putar semua</string>
     <string name="smart_playlist_play_count">%1$d kali diputar</string>
-    <string name="smart_playlist_empty">Putar beberapa lagu untuk membangun daftar putar pintarmu. Aturan yang disimpan juga akan muncul di sini.</string>
+    <string name="smart_playlist_empty">Belum ada daftar putar pintar buatan. Buat sendiri untuk mengelompokkan lagu sesuai aturanmu.</string>
     <string name="smart_playlist_loading">Memuat riwayat mendengarkan…</string>
     <string name="smart_playlist_name">Nama daftar putar</string>
     <string name="smart_playlist_artist_filter">Nama artis mengandung (opsional)</string>

@@ -253,32 +253,42 @@ public final class KawarpEngine implements Runnable {
 
     /** Loader-thread entry point (an implementation detail; do not call). */
     public void run() {
-        while (true) {
-            Bitmap small;
-            int token;
+        Bitmap small;
+        int token;
+        synchronized (coverLoadLock) {
+            small = pendingCover;
+            token = coverToken;
+            pendingCover = null;
+            if (small == null) {
+                coverLoadScheduled = false;
+                return;
+            }
+        }
+
+        try {
+            process(small, token);
+        } catch (RuntimeException | Error failure) {
+            // Do not leave the engine permanently marked as scheduled if a
+            // platform bitmap/blur failure aborts this worker. A newer frame,
+            // if one arrived in the meantime, gets one fresh loader task.
             synchronized (coverLoadLock) {
-                small = pendingCover;
-                token = coverToken;
-                pendingCover = null;
-                if (small == null) {
-                    coverLoadScheduled = false;
-                    return;
+                coverLoadScheduled = false;
+                if (pendingCover != null) {
+                    coverLoadScheduled = true;
+                    LOADER.execute(this);
                 }
             }
-            try {
-                process(small, token);
-            } catch (RuntimeException | Error failure) {
-                // Do not leave the engine permanently marked as scheduled if a
-                // platform bitmap/blur failure aborts this worker. A newer frame,
-                // if one arrived in the meantime, gets one fresh loader task.
-                synchronized (coverLoadLock) {
-                    coverLoadScheduled = false;
-                    if (pendingCover != null) {
-                        coverLoadScheduled = true;
-                        LOADER.execute(this);
-                    }
-                }
-                throw failure;
+            throw failure;
+        }
+
+        // Yield back to the shared loader between samples. If this engine is
+        // still receiving frames, its single pending task goes to the back of
+        // the executor queue so another visible engine cannot be starved.
+        synchronized (coverLoadLock) {
+            if (pendingCover == null) {
+                coverLoadScheduled = false;
+            } else {
+                LOADER.execute(this);
             }
         }
     }

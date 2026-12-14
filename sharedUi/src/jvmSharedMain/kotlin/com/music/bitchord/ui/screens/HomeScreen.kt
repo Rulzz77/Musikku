@@ -95,7 +95,6 @@ import com.music.bitchord.ui.player.MeshPalette
 private val HOME_TITLE_LIFT = 28.dp
 
 private const val RECENTS_TITLE = "Recents"
-private const val HOME_RECENT_ITEMS = 12
 private val HOME_RECENT_CARD_WIDTH = 168.dp
 
 private fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
@@ -334,10 +333,7 @@ private fun RecentShelf(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(
-                items = shelf.items.take(HOME_RECENT_ITEMS),
-                key = { it.videoId ?: it.title },
-            ) { item ->
+            items(shelf.items) { item ->
                 HomeRecentCard(
                     item = item,
                     onClick = { onItemClick(item) },

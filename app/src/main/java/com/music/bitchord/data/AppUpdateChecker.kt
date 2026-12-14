@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -512,7 +513,17 @@ object AppUpdateChecker {
             if (!response.isSuccessful) return null
             val body = response.body ?: return null
             if (body.contentLength() > MAX_DELTA_INDEX_BYTES) return null
-            body.bytes().takeIf { it.size.toLong() == size } ?: return null
+            body.byteStream().use { input ->
+                val output = ByteArrayOutputStream(size.toInt())
+                val buffer = ByteArray(8 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size().toLong() + count > MAX_DELTA_INDEX_BYTES) return null
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray().takeIf { it.size.toLong() == size } ?: return null
+            }
         }
         val actualHash = MessageDigest.getInstance("SHA-256")
             .digest(bytes)
@@ -1042,13 +1053,15 @@ object AppUpdateChecker {
         file: File,
     ) {
         val info = _available.value
+        val readyFile = (_download.value as? DownloadState.Ready)?.file
         val expectedFile = info?.let { targetApk(context, it.version) }
         val expectedSize = info?.apkSizeBytes
         if (
             !file.isFile ||
             file.length() <= 0L ||
             info == null ||
-            !isVerifiedApk(file, info) ||
+            readyFile == null ||
+            runCatching { readyFile.canonicalFile != file.canonicalFile }.getOrDefault(true) ||
             expectedFile == null ||
             runCatching { file.canonicalFile != expectedFile.canonicalFile }.getOrDefault(true) ||
             (expectedSize != null && file.length() != expectedSize)

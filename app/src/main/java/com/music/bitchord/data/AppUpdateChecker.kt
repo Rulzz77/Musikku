@@ -564,7 +564,7 @@ object AppUpdateChecker {
         ) {
             return null
         }
-        val fullSize = fullApk.sizeBytes?.takeIf { it > 0L } ?: return null
+        val fullSize = fullApk.sizeBytes?.takeIf { it in 1L..MAX_RECONSTRUCTED_APK_BYTES } ?: return null
         val patchEntry = index["patches"]
             ?.jsonArray
             ?.mapNotNull { it as? JsonObject }
@@ -608,7 +608,7 @@ object AppUpdateChecker {
             ?: return null
         val patchSizeBytes = patchAsset["size"]?.jsonPrimitive?.contentOrNull
             ?.toLongOrNull()
-            ?.takeIf { it > 0L && it * 10L < fullSize * 9L }
+            ?.takeIf { it in 1L until (fullSize - fullSize / 10L) }
             ?: return null
 
         return DeltaUpdate(

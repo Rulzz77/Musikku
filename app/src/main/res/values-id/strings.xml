@@ -207,7 +207,7 @@
     <string name="blocking">Memblokir</string>
     <string name="crossfade">Transisi silang</string>
     <string name="crossfade_subtitle">Memadukan satu trek ke trek berikutnya</string>
-    <string name="automix">Campur otomatis [BETA]</string>
+    <string name="automix">AutoMix</string>
     <string name="skip_silence">Lewati keheningan</string>
     <string name="skip_silence_subtitle">Memotong jeda lebih dari satu detik</string>
     <string name="skip_silence_float_subtitle">Tidak tersedia pada keluaran float 32-bit</string>

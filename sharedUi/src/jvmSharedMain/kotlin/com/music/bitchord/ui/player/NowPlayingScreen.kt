@@ -337,14 +337,14 @@ private val PortraitClipScrim = Brush.verticalGradient(
 
 /**
  * A living colour field for fullscreen lyrics. The cover or latest Canvas
- * frame is reduced to an abstract mesh before it reaches the screen: no
+ * frame is reduced to a blurred colour field before it reaches the screen: no
  * recognisable cover/video frame is ever stretched behind the lyrics.
  *
- * Canvas samples only update the palette. A slow drift keeps those colours
- * moving between samples without a second full-screen blur or live video layer.
+ * Canvas samples arrive at a capped cadence. Kawarp crossfades the latest sample
+ * while its GPU warp keeps moving between captures; no second decoder is started.
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
-/** Let each colour-mesh transition finish before the next Canvas sample arrives. */
+/** The blur engine coalesces pending captures if processing falls behind the sampling cadence. */
 /** Sample often enough to follow visible Canvas scene changes without mirroring every video frame. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 160L
 /** The wrap is heavily blurred, so a 96px sample retains the colour layout at lower readback cost. */
@@ -2598,8 +2598,8 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { canvasRendered = it },
                                         onFrameCaptured = { fullscreenCanvasFrame.value = it },
                                         refreshFrameEveryMs = if (
-                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
-                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                    isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                         frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                         nowPlaying = true,
                                     )

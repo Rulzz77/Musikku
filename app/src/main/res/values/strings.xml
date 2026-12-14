@@ -1445,6 +1445,8 @@
     <string name="listen_together_invalid_qr">This is not a valid party invite QR code.</string>
 
     <string name="recently_played_title">Recently Played</string>
+    <string name="library_recent_today">Today</string>
+    <string name="library_recent_yesterday">Yesterday</string>
     <string name="recently_played_music">Music</string>
     <string name="recently_played_podcast">Podcast</string>
     <string name="recently_played_song_count">%1$d songs played</string>

@@ -118,6 +118,8 @@ fun LibraryScreen(
     playlistFolderContent: @Composable () -> Unit = {},
     /** Optional generated Smart Playlists, composed by the Android app. */
     smartPlaylistContent: @Composable () -> Unit = {},
+    /** A compact preview of locally recorded recent plays, directly below Replay. */
+    recentlyPlayedContent: @Composable () -> Unit = {},
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
@@ -147,6 +149,7 @@ fun LibraryScreen(
                 }
             }
             item(key = "replay") { replay() }
+            item(key = "library:recently-played") { recentlyPlayedContent() }
             if (links.isNotEmpty()) {
                 item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
             }

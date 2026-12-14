@@ -1567,6 +1567,8 @@
     <string name="player_more_song_details">Detail lagu</string>
 
     <string name="recently_played_title">Baru Diputar</string>
+    <string name="library_recent_today">Hari ini</string>
+    <string name="library_recent_yesterday">Kemarin</string>
     <string name="recently_played_music">Musik</string>
     <string name="recently_played_podcast">Podcast</string>
     <string name="recently_played_song_count">%1$d lagu diputar</string>

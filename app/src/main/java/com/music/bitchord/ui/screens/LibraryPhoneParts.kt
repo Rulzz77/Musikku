@@ -1,20 +1,63 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.RankedSong
+import com.music.bitchord.data.stats.RecentListeningHistory
+import com.music.bitchord.ui.components.SearchPlayingBars
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.sharedui.resources.Res
@@ -176,5 +219,172 @@ fun LibraryReplayEntry(
             modifier = Modifier.padding(vertical = 6.dp),
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         )
+    }
+}
+
+
+/** A preview row retains its listening date so repeated songs can be deduplicated by recency. */
+internal data class LibraryRecentPreviewItem(
+    val date: LocalDate,
+    val ranked: RankedSong,
+)
+
+/**
+ * Uses the same on-device listening aggregates as RecentlyPlayedScreen.
+ * ListeningStats already returns days and tracks in descending recency order.
+ */
+internal fun libraryRecentPreview(
+    history: RecentListeningHistory,
+    limit: Int = 3,
+): List<LibraryRecentPreviewItem> {
+    if (limit <= 0) return emptyList()
+    return history.days.asSequence()
+        .flatMap { day -> day.songs.asSequence().map { LibraryRecentPreviewItem(day.date, it) } }
+        .distinctBy { it.ranked.song.videoId }
+        .take(limit)
+        .toList()
+}
+
+/**
+ * A compact Library preview. The source is entirely local: no account or
+ * network request is needed, and the full timeline stays on Recently Played.
+ */
+@Composable
+fun LibraryRecentEntry(
+    currentSong: Song?,
+    isPlaying: Boolean,
+    onSongClick: (List<Song>, Int) -> Unit,
+    onSongLongPress: (Song) -> Unit,
+    onOpenAll: () -> Unit,
+) {
+    val revision by ListeningStats.revision.collectAsStateWithLifecycle()
+    var recent by remember { mutableStateOf<List<LibraryRecentPreviewItem>>(emptyList()) }
+
+    LaunchedEffect(revision) {
+        // recentHistory() performs its file reads and flush on Dispatchers.IO.
+        // Keep the last visible preview until the replacement snapshot is ready.
+        runCatching { ListeningStats.recentHistory(maxDays = 7) }
+            .onSuccess { recent = libraryRecentPreview(it) }
+    }
+
+    if (recent.isEmpty()) return
+
+    val songs = remember(recent) { recent.map { it.ranked.song } }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 18.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.recently_played_title),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            androidx.compose.material3.TextButton(onClick = onOpenAll) {
+                Text(
+                    text = stringResource(R.string.show_all),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+            ),
+        ) {
+            Column {
+                recent.forEachIndexed { index, item ->
+                    val song = item.ranked.song
+                    val today = LocalDate.now()
+                    val dayLabel = when (item.date) {
+                        today -> stringResource(R.string.library_recent_today)
+                        today.minusDays(1) -> stringResource(R.string.library_recent_yesterday)
+                        else -> DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()).format(item.date)
+                    }
+                    val timeLabel = item.ranked.lastPlayedAt.takeIf { it > 0L }?.let { timestamp ->
+                        DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+                            .format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))
+                    }
+                    val subtitle = listOfNotNull(song.artist.takeIf(String::isNotBlank), dayLabel, timeLabel)
+                        .joinToString(" · ")
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSongClick(songs, index) }
+                            .padding(start = 12.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AsyncImage(
+                                model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                            if (currentSong?.videoId == song.videoId && isPlaying) {
+                                Box(
+                                    Modifier
+                                        .matchParentSize()
+                                        .background(Color.Black.copy(alpha = 0.34f)),
+                                )
+                                SearchPlayingBars(Modifier.align(Alignment.Center))
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = { onSongLongPress(song) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = stringResource(R.string.more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (index != recent.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 76.dp, end = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                        )
+                    }
+                }
+            }
+        }
     }
 }

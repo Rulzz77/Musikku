@@ -7,14 +7,30 @@ import org.junit.Test
 
 class LibrarySmartPlaylistVisibilityTest {
     @Test
-    fun libraryHidesOnlyTheBuiltInRecentlyPlayedCard() {
-        val mostPlayed = SmartPlaylistItem("most_played", "Most played", emptyList())
-        val recentlyPlayed = SmartPlaylistItem("recently_played", "Recently played", emptyList())
+    fun libraryShowsOnlyUserCreatedSmartPlaylists() {
+        val builtIns = listOf(
+            SmartPlaylistItem("most_played", "Most played", emptyList()),
+            SmartPlaylistItem("recently_played", "Recently played", emptyList()),
+            SmartPlaylistItem("most_listened", "Most listened", emptyList()),
+            SmartPlaylistItem("forgotten_tracks", "Forgotten tracks", emptyList()),
+        )
         val custom = SmartPlaylistItem("custom:my-mix", "My mix", emptyList())
 
         assertEquals(
-            listOf(mostPlayed, custom),
-            visibleLibrarySmartPlaylistItems(listOf(mostPlayed, recentlyPlayed, custom)),
+            listOf(custom),
+            visibleLibrarySmartPlaylistItems(builtIns + custom),
         )
+    }
+
+    @Test
+    fun libraryHasNoGeneratedCardsWhenNoCustomRulesExist() {
+        val builtIns = listOf(
+            SmartPlaylistItem("most_played", "Most played", emptyList()),
+            SmartPlaylistItem("recently_played", "Recently played", emptyList()),
+            SmartPlaylistItem("most_listened", "Most listened", emptyList()),
+            SmartPlaylistItem("forgotten_tracks", "Forgotten tracks", emptyList()),
+        )
+
+        assertEquals(emptyList<SmartPlaylistItem>(), visibleLibrarySmartPlaylistItems(builtIns))
     }
 }

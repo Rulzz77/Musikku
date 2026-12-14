@@ -5,7 +5,7 @@ package com.music.bitchord.playback.smart
  *
  * Full analyses are persisted by [AnalysisStore], so the playback service does not
  * need to retain every large energy/vocal curve for the lifetime of a long session.
- * Active or provisional tracks are pinned by the owner until their work completes.
+ * In-flight tracks are pinned by the owner; stale provisional markers are removed on eviction.
  */
 internal class TrackAnalysisResultCache(
     private val maxEntries: Int,

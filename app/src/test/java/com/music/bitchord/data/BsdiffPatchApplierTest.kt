@@ -39,8 +39,8 @@ class BsdiffPatchApplierTest {
 
     @Test
     fun `decodes signed BSDIFF offsets`() {
-        assertEquals(123_456L, BsdiffPatchApplier.decodeOffset(encodeOffset(123_456L)))
-        assertEquals(-654_321L, BsdiffPatchApplier.decodeOffset(encodeOffset(-654_321L)))
+        assertEquals(0x12345678L, BsdiffPatchApplier.decodeOffset(encodeOffset(0x12345678L)))
+        assertEquals(-0x12345678L, BsdiffPatchApplier.decodeOffset(encodeOffset(-0x12345678L)))
     }
 
     @Test(expected = IOException::class)

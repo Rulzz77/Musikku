@@ -336,14 +336,9 @@ private val PortraitClipScrim = Brush.verticalGradient(
 )
 
 /**
- * A living colour field for fullscreen lyrics. The cover or latest Canvas
- * frame is reduced to a blurred colour field before it reaches the screen: no
- * recognisable cover/video frame is ever stretched behind the lyrics.
- *
- * Canvas samples arrive at a capped cadence. Kawarp crossfades the latest sample
- * while its GPU warp keeps moving between captures; no second decoder is started.
+ * A live, low-resolution copy of the fullscreen Canvas feeds the blurred
+ * ambient layer behind the lyric column. Still covers retain Kawarp fallback.
  */
-private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
 /** PixelCopy samples the existing Canvas Surface at roughly 30fps without a synchronous view readback. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 34L
 /** Spicy's ambient layer is intentionally tiny; blur and scaling happen on the GPU. */
@@ -2487,8 +2482,8 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { canvasRendered = it },
                                         onFrameCaptured = { fullscreenCanvasFrame.value = it },
                                         refreshFrameEveryMs = if (
-                                    isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
-                                ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                         frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                         nowPlaying = true,
                                     )
@@ -2791,8 +2786,8 @@ fun NowPlayingScreen(
                                 // Capture the same live Canvas frame used by the decoder;
                                 // its tiny copy is GPU-blurred behind both the video and lyrics.
                                 refreshFrameEveryMs = if (
-                                            isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
-                                        ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
+                                    isPlaying && lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP
+                                ) FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS else null,
                                 frameCapturePx = FULLSCREEN_CANVAS_AMBIENT_FRAME_PX,
                                 rightEdgeFade = FULLSCREEN_CANVAS_EDGE_FADE_FRACTION,
                                 topEdgeFade = if (lyricsBackgroundMode == LyricsBackgroundMode.DYNAMIC_KAWARP) {

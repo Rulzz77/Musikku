@@ -1,3 +1,10 @@
+private fun formatUpdateBytes(bytes: Long): String =
+    String.format(
+        Locale.getDefault(),
+        "%.1f MB",
+        bytes.coerceAtLeast(0L).toDouble() / (1024.0 * 1024.0),
+    )
+
 package com.music.bitchord.ui.components
 
 import androidx.compose.foundation.background
@@ -33,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
 import com.halilibo.richtext.markdown.Markdown
 import com.halilibo.richtext.ui.RichTextStyle
 import com.halilibo.richtext.ui.material3.RichText
@@ -95,6 +103,7 @@ fun UpdateAvailableDialog(
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val state by AppUpdateChecker.download.collectAsStateWithLifecycle()
+    val updateInfo by AppUpdateChecker.available.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(ALERT_CORNER)
     BackHandler(enabled = mandatory) { /* Mandatory updates cannot be dismissed. */ }
 
@@ -172,21 +181,120 @@ fun UpdateAvailableDialog(
                     textAlign = TextAlign.Center,
                 )
 
-                // The download's progress, drawn as a thin fill across a
-                // hairline track — same weight as [AlertRule], so it reads as
-                // part of the card rather than a widget bolted onto it.
+                // Byte counts are kept separate from the overall APK size:
+                // Delta shows network bytes, while reconstruction shows local output bytes.
                 val downloading = state as? AppUpdateChecker.DownloadState.Downloading
                 val paused = state as? AppUpdateChecker.DownloadState.Paused
-                if (downloading != null || paused != null || state is AppUpdateChecker.DownloadState.Failed) {
+                val transfer = downloading ?: paused
+                if (transfer != null) {
+                    val stageLabel = when (transfer.stage) {
+                        AppUpdateChecker.DownloadStage.DELTA_PATCH ->
+                            stringResource(R.string.update_stage_delta)
+                        AppUpdateChecker.DownloadStage.FULL_APK ->
+                            stringResource(R.string.update_stage_full_apk)
+                        AppUpdateChecker.DownloadStage.REBUILDING ->
+                            stringResource(R.string.update_stage_rebuild)
+                    }
+                    Text(
+                        text = stageLabel,
+                        modifier = Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.W600,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        textAlign = TextAlign.Center,
+                    )
+                    val totalBytes = transfer.totalBytes
+                    val amountText = if (totalBytes != null) {
+                        stringResource(
+                            R.string.update_progress_amount,
+                            formatUpdateBytes(transfer.downloadedBytes),
+                            formatUpdateBytes(totalBytes),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.update_progress_downloaded_only,
+                            formatUpdateBytes(transfer.downloadedBytes),
+                        )
+                    }
+                    Text(
+                        text = amountText,
+                        modifier = Modifier.padding(top = 3.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (transfer.stage == AppUpdateChecker.DownloadStage.REBUILDING) {
+                        Text(
+                            text = stringResource(R.string.update_progress_local_note),
+                            modifier = Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                            textAlign = TextAlign.Center,
+                        )
+                    } else if (totalBytes != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.update_progress_remaining,
+                                formatUpdateBytes((totalBytes - transfer.downloadedBytes).coerceAtLeast(0L)),
+                            ),
+                            modifier = Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.update_progress_percent,
+                            (transfer.fraction * 100f).toInt().coerceIn(0, 100),
+                        ),
+                        modifier = Modifier.padding(top = 2.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                        textAlign = TextAlign.Center,
+                    )
+                } else if (state !is AppUpdateChecker.DownloadState.Ready) {
+                    val deltaBytes = updateInfo?.delta?.patchSizeBytes
+                    val apkBytes = updateInfo?.apkSizeBytes
+                    val estimateText = when {
+                        deltaBytes != null && apkBytes != null -> stringResource(
+                            R.string.update_size_estimate_delta,
+                            formatUpdateBytes(deltaBytes),
+                            formatUpdateBytes(apkBytes),
+                        )
+                        deltaBytes != null -> stringResource(
+                            R.string.update_size_estimate_delta_only,
+                            formatUpdateBytes(deltaBytes),
+                        )
+                        apkBytes != null -> stringResource(
+                            R.string.update_size_estimate_full,
+                            formatUpdateBytes(apkBytes),
+                        )
+                        else -> null
+                    }
+                    if (estimateText != null) {
+                        Text(
+                            text = estimateText,
+                            modifier = Modifier.padding(top = 10.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                if (transfer != null || state is AppUpdateChecker.DownloadState.Failed) {
                     Box(
                         Modifier
-                            .padding(top = 12.dp)
+                            .padding(top = 10.dp)
                             .fillMaxWidth()
                             .height(DOWNLOAD_ROW_HEIGHT)
                             .clip(RoundedCornerShape(DOWNLOAD_ROW_HEIGHT / 2))
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
                     ) {
-                        val progress = downloading?.fraction ?: paused?.fraction ?: 0f
+                        val progress = transfer?.fraction ?: 0f
                         if (progress > 0f) {
                             Box(
                                 Modifier

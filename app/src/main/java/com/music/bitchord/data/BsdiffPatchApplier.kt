@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets
 internal object BsdiffPatchApplier {
     private const val HEADER_SIZE = 32L
     private const val MAX_OUTPUT_SIZE = 512L * 1024L * 1024L
+    private const val MAX_CONTROL_RECORDS = 1_000_000L
     private const val BUFFER_SIZE = 64 * 1024
 
     fun apply(
@@ -31,8 +32,11 @@ internal object BsdiffPatchApplier {
         if (!oldFile.isFile || !oldFile.canRead()) {
             throw IOException("APK versi lama tidak dapat dibaca.")
         }
-        if (!patchFile.isFile || patchFile.length() <= HEADER_SIZE) {
-            throw IOException("File delta tidak lengkap.")
+        if (!patchFile.isFile || patchFile.length() <= HEADER_SIZE || patchFile.length() > MAX_OUTPUT_SIZE) {
+            throw IOException("File delta tidak lengkap atau terlalu besar.")
+        }
+        if (oldFile.length() > MAX_OUTPUT_SIZE) {
+            throw IOException("APK versi lama melebihi batas rekonstruksi.")
         }
         if (expectedOutputBytes <= 0L || expectedOutputBytes > MAX_OUTPUT_SIZE) {
             throw IOException("Ukuran APK hasil rekonstruksi tidak valid.")
@@ -89,8 +93,13 @@ internal object BsdiffPatchApplier {
                             FileOutputStream(outputFile).use { output ->
                                 var oldPosition = 0L
                                 var newPosition = 0L
+                                var controlRecords = 0L
 
                                 while (newPosition < outputLength) {
+                                    controlRecords++
+                                    if (controlRecords > MAX_CONTROL_RECORDS) {
+                                        throw IOException("Instruksi delta terlalu banyak.")
+                                    }
                                     val diffBytes = readOffset(control)
                                     val extraBytes = readOffset(control)
                                     val seekBytes = readOffset(control)

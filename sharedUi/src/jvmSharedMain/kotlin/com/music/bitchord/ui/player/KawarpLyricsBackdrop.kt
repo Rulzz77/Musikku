@@ -16,5 +16,6 @@ expect fun KawarpLyricsBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
     fallbackMesh: ArtworkMesh?,
+    isPlaying: Boolean,
     modifier: Modifier = Modifier,
 )

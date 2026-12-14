@@ -45,6 +45,7 @@ actual fun KawarpLyricsBackdrop(
     imageUrl: String?,
     canvasFrame: ImageBitmap?,
     fallbackMesh: ArtworkMesh?,
+    isPlaying: Boolean,
     modifier: Modifier,
 ) {
     val context = LocalPlatformContext.current
@@ -112,8 +113,8 @@ actual fun KawarpLyricsBackdrop(
 
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     var frameTick by remember(engine) { mutableIntStateOf(0) }
-    LaunchedEffect(engine, engineReady, reduceAnimation) {
-        if (engine == null || !engineReady || reduceAnimation) return@LaunchedEffect
+    LaunchedEffect(engine, engineReady, reduceAnimation, isPlaying) {
+        if (engine == null || !engineReady || reduceAnimation || !isPlaying) return@LaunchedEffect
         while (isActive) {
             withFrameNanos { frameTick++ }
         }
@@ -127,6 +128,8 @@ actual fun KawarpLyricsBackdrop(
             modifier = Modifier.fillMaxSize(),
             fallback = androidx.compose.ui.graphics.Color(0xFF2A2532),
             scrimStrength = FULLSCREEN_KAWARP_FALLBACK_SCRIM,
+            ambientMotion = engine == null || !engineReady,
+            isPlaying = isPlaying,
         )
 
         if (engine != null && engineReady) {

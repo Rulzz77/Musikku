@@ -389,7 +389,10 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     private val resolver by lazy { context.contentResolver }
 
+    /** Includes queued and active work; used for deduplication and pinning. */
     private val running = ConcurrentHashMap.newKeySet<String>()
+    /** Only tasks that have actually started on the analysis worker. */
+    private val processing = ConcurrentHashMap.newKeySet<String>()
     private val sourceAnalysisUris = ConcurrentHashMap<String, Uri>()
     private val sourceResolutions = ConcurrentHashMap.newKeySet<String>()
     private val sourceResolutionAttempted = ConcurrentHashMap.newKeySet<String>()
@@ -549,7 +552,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * is the difference between something being wrong and something simply
      * taking the several seconds it takes.
      */
-    fun isAnalysing(trackId: String): Boolean = trackId in running
+    fun isAnalysing(trackId: String): Boolean = trackId in processing
 
     /**
      * Queues [trackId] (playing at [uri]) for analysis if it is not already
@@ -684,6 +687,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val queuedAt = SystemClock.elapsedRealtime()
 
         executor.execute {
+            processing.add(trackId)
             val workerStartedAt = SystemClock.elapsedRealtime()
             var restoreWaitMs = 0L
             var workStartedAt = 0L
@@ -787,6 +791,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                     provisional.remove(trackId)
                 }
             } finally {
+                processing.remove(trackId)
                 running.remove(trackId)
                 results.trim()
                 val finishedAt = SystemClock.elapsedRealtime()
@@ -1879,6 +1884,8 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         executor.shutdownNow()
         restoreExecutor.shutdownNow()
         sourceResolutionScope.cancel()
+        running.clear()
+        processing.clear()
         sourceAnalysisUris.clear()
         sourceResolutions.clear()
         sourceResolutionAttempted.clear()

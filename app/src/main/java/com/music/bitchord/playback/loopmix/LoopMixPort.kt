@@ -51,9 +51,17 @@ class LoopMixPort {
     @Volatile var generation: Int = 0
         private set
 
+    /**
+     * True only while this arm can contribute to an audible Automix overlap.
+     * The audio sink reads it on the audio thread to keep its final peak
+     * limiter engaged while the loop renderer is summing decks.
+     */
+    @Volatile var peakProtectionRequired: Boolean = false
+
     fun armOutgoing(arm: OutArm) {
         inArm = null
         outArm = arm
+        peakProtectionRequired = false
         generation++
     }
 
@@ -61,6 +69,7 @@ class LoopMixPort {
         outArm = null
         inArm = arm
         pendingShift.set(0)
+        peakProtectionRequired = false
         generation++
     }
 
@@ -68,6 +77,7 @@ class LoopMixPort {
         outArm = null
         inArm = null
         pendingShift.set(0)
+        peakProtectionRequired = false
         generation++
     }
 

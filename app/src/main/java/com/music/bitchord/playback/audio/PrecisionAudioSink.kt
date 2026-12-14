@@ -530,6 +530,7 @@ class PrecisionAudioSink(
         loopInStarted = false
         port.tookOver = false
         port.interrupted = false
+        port.peakProtectionRequired = false
         port.resetSplice()
     }
 
@@ -563,6 +564,9 @@ class PrecisionAudioSink(
                 port.spliceDeck[at] = (loopScratch[2 * i] + loopScratch[2 * i + 1]) * 0.5f
             }
             if (frame < -handover) continue
+            // From the first audible splice sample, the renderer's deck sum
+            // can exceed either source track's peak even with every effect off.
+            port.peakProtectionRequired = true
             val keep = if (frame < 0) (-frame).toFloat() / handover else 0f
             val l = 2 * i
             samples[l] = samples[l] * keep + loopScratch[l]
@@ -615,6 +619,9 @@ class PrecisionAudioSink(
         val handoverFrames = HANDOVER_SECONDS * rate
         // Frames from the handover to this block's start (negative: still before it).
         val past = (start - arm.handoverUs) * rate / 1_000_000.0
+        // The first incoming samples overlap the outgoing loop mix. Set this
+        // before the full-gain early return as the first buffer can arrive late.
+        if (past + frames > 0.0) loop.peakProtectionRequired = true
         if (past >= handoverFrames) return
         val channels = audioBlock.channelCount
         val samples = audioBlock.samples

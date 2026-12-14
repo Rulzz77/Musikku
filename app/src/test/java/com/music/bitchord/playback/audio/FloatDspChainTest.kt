@@ -481,6 +481,32 @@ class FloatDspChainTest {
     }
 
     @Test
+    fun `loop mix keeps the peak limiter active with EQ and normalization disabled`() {
+        val chain = DspChain()
+        chain.configure(sampleRate, 2)
+        chain.spatial.enabled = false
+        chain.transition.open()
+        chain.transition.loop.peakProtectionRequired = true
+
+        val frames = 4096
+        val block = AudioBlock(channelCount = 2, capacityFrames = frames)
+        for (frame in 0 until frames) {
+            val sample = (1.5 * sin(2.0 * PI * 440.0 * frame / sampleRate)).toFloat()
+            block.samples[frame * 2] = sample
+            block.samples[frame * 2 + 1] = sample
+        }
+        block.reset(frames)
+
+        chain.process(block)
+
+        var peak = 0f
+        for (i in 0 until block.sampleCount) peak = maxOf(peak, abs(block.samples[i]))
+        assertTrue("Automix output must stay below the final limiter ceiling (got $peak)",
+            peak <= PeakLimiter.CEILING + 1e-5f)
+        assertTrue("Limiter must preserve audible output (got $peak)", peak > 0.9f)
+    }
+
+    @Test
     fun `zero length input is handled safely across entire chain`() {
         val chain = DspChain()
         chain.configure(sampleRate, 2)

@@ -80,9 +80,10 @@ class DspChain(
         spatial.process(block)
         equalizer.process(block)
         transition.process(block)
-        // The equaliser leaves its overs in place for the stages after it to
-        // see; the loudness stage's limiter is what catches whatever survives.
-        loudness.holdLimiter = equalizer.isShaping
+        // The equaliser can leave overs for the final stage, and Automix can
+        // sum two decks above either source peak. Keep the same final catcher
+        // engaged only for those cases; normal playback remains bit-exact.
+        loudness.holdLimiter = equalizer.isShaping || transition.loop.peakProtectionRequired
         loudness.process(block)
     }
 

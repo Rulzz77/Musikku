@@ -90,22 +90,29 @@ object AppUpdateChecker {
 
     sealed interface DownloadState {
 
+        interface Progress : DownloadState {
+            val fraction: Float
+            val downloadedBytes: Long
+            val totalBytes: Long?
+            val stage: DownloadStage
+        }
+
         data object Idle : DownloadState
 
         data class Downloading(
             /** Progress within the current stage, not the whole Delta pipeline. */
-            val fraction: Float,
-            val downloadedBytes: Long = 0L,
-            val totalBytes: Long? = null,
-            val stage: DownloadStage = DownloadStage.FULL_APK,
-        ) : DownloadState
+            override val fraction: Float,
+            override val downloadedBytes: Long = 0L,
+            override val totalBytes: Long? = null,
+            override val stage: DownloadStage = DownloadStage.FULL_APK,
+        ) : Progress
 
         data class Paused(
-            val fraction: Float,
-            val downloadedBytes: Long = 0L,
-            val totalBytes: Long? = null,
-            val stage: DownloadStage = DownloadStage.FULL_APK,
-        ) : DownloadState
+            override val fraction: Float,
+            override val downloadedBytes: Long = 0L,
+            override val totalBytes: Long? = null,
+            override val stage: DownloadStage = DownloadStage.FULL_APK,
+        ) : Progress
 
         data class Ready(
             val file: File,

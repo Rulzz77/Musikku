@@ -39,10 +39,10 @@ private const val KAWARP_CANVAS_TRANSITION_MS = 180
 private const val KAWARP_ANIMATION_SPEED = 0.7f
 
 /**
- * Android's native AGSL port of Kawarp. It pre-blurs the 128px source with
- * eight Kawase passes off-thread, then runs the simplex domain warp and
- * colour treatment in one GPU shader per frame. The original Canvas video
- * remains in its own pane; only its small captured frame is used as input.
+ * Android's native AGSL port of Kawarp. Still covers use eight CPU Kawase passes;
+ * frequently refreshed Canvas samples use five. The simplex domain warp and
+ * colour treatment then run in one GPU shader per frame. The original Canvas
+ * video remains in its own pane; only its small captured frame is used as input.
  */
 @Composable
 actual fun KawarpLyricsBackdrop(

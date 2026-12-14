@@ -302,6 +302,7 @@ private fun HomeQuickAccessGrid(
 ) {
     val visibleItems = items.take(HOME_QUICK_ACCESS_LIMIT)
     if (visibleItems.isEmpty()) return
+    val isCurrentItem = items.playingItemMatcher(currentSong)
 
     Column(Modifier.padding(bottom = 22.dp)) {
         Text(
@@ -329,7 +330,7 @@ private fun HomeQuickAccessGrid(
                             modifier = Modifier.weight(1f),
                             onClick = { onItemClick(item) },
                             onLongPress = onItemLongPress?.let { { it(item) } },
-                            isCurrent = items.playingItemMatcher(currentSong)(item),
+                            isCurrent = isCurrentItem(item),
                             isPlaying = isPlaying,
                         )
                     }
@@ -392,13 +393,15 @@ private fun HomeQuickAccessCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = localizeCardSubtitle(item.subtitle),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (item.subtitle.isNotBlank()) {
+                Text(
+                    text = localizeCardSubtitle(item.subtitle),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

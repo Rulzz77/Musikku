@@ -10,6 +10,7 @@ package com.music.bitchord.playback.smart
 internal class TrackAnalysisResultCache(
     private val maxEntries: Int,
     private val isPinned: (String) -> Boolean = { false },
+    private val onEvicted: (String) -> Unit = {},
 ) {
     private val lock = Any()
     private val entries = LinkedHashMap<String, TrackAnalysis>(16, 0.75f, true)
@@ -62,6 +63,7 @@ internal class TrackAnalysisResultCache(
                 val candidate = iterator.next().key
                 if (!isPinned(candidate)) {
                     iterator.remove()
+                    onEvicted(candidate)
                     removed = true
                     break
                 }

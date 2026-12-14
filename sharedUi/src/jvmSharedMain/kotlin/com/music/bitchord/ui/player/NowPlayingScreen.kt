@@ -454,40 +454,6 @@ private fun FullscreenCanvasTopAmbientHaze(
     }
 }
 
-/**
- * Reuses a small frame captured from the foreground Canvas as an ambient side
- * layer. The live Canvas is drawn separately and sharply in the centre, so
- * this never starts a second decoder or competes with the visible video.
- */
-@Composable
-private fun FullscreenCanvasBlurredSides(
-    canvasFrameState: State<ImageBitmap?>,
-    modifier: Modifier = Modifier,
-) {
-    val frame = canvasFrameState.value
-    Crossfade(
-        targetState = frame,
-        animationSpec = tween(durationMillis = 650),
-        label = "fullscreen-canvas-side-ambience",
-    ) { capturedFrame ->
-        if (capturedFrame != null) {
-            Image(
-                bitmap = capturedFrame,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = modifier
-                    .graphicsLayer {
-                        // Keep the blur from exposing transparent edges at the window bounds.
-                        scaleX = 1.14f
-                        scaleY = 1.14f
-                        alpha = 0.92f
-                    }
-                    .blur(38.dp),
-            )
-        }
-    }
-}
-
 /** The configurable backdrop used only by the dedicated fullscreen lyrics reader. */
 @Composable
 private fun LyricsViewBackdrop(
@@ -2578,10 +2544,10 @@ fun NowPlayingScreen(
                         if (canvas != null) {
                             // Canvas mode is intentionally unchanged: its live video
                             // and all controls stay inside the centred 46% video pane.
-                            FullscreenCanvasBlurredSides(
-                                canvasFrameState = fullscreenCanvasFrame,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            // The Kawarp backdrop below already uses the latest captured
+                            // Canvas frame and keeps its domain warp moving continuously.
+                            // Do not cover it with a blurred still-frame layer: that layer
+                            // only updates on capture and makes the background look frozen.
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,

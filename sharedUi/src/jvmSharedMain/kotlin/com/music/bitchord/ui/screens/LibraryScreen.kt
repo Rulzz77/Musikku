@@ -95,8 +95,6 @@ fun LibraryScreen(
      * their placeholders while the history is read, or nothing at all.
      */
     replay: @Composable () -> Unit,
-    /** A compact preview of locally recorded recent plays, directly below Replay. */
-    recentlyPlayedContent: @Composable () -> Unit = {},
     onRetry: () -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
@@ -120,6 +118,8 @@ fun LibraryScreen(
     playlistFolderContent: @Composable () -> Unit = {},
     /** Optional generated Smart Playlists, composed by the Android app. */
     smartPlaylistContent: @Composable () -> Unit = {},
+    /** A compact preview of locally recorded recent plays, directly below Replay. */
+    recentlyPlayedContent: @Composable () -> Unit = {},
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)

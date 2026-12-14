@@ -344,8 +344,7 @@ private val PortraitClipScrim = Brush.verticalGradient(
  * while its GPU warp keeps moving between captures; no second decoder is started.
  */
 private const val FULLSCREEN_AMBIENT_DRIFT_MS = 28_000
-/** The blur engine coalesces pending captures if processing falls behind the sampling cadence. */
-/** Sample often enough to follow visible Canvas scene changes without mirroring every video frame. */
+/** Sample often enough to follow visible Canvas scene changes; stale captures are coalesced. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 160L
 /** The wrap is heavily blurred, so a 96px sample retains the colour layout at lower readback cost. */
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 96

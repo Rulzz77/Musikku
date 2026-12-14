@@ -446,7 +446,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             priority = Thread.NORM_PRIORITY
         }
     }
+    /** Only in-flight restores are retained; completed results live in the bounded LRU. */
     private val restoreJobs = ConcurrentHashMap<String, CompletableFuture<TrackAnalysis?>>()
+    private val restoreMissing = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Cache keys of renditions that decoded short despite the cache calling them
@@ -510,18 +512,28 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      */
     private fun restoreOnce(trackId: String): CompletableFuture<TrackAnalysis?> {
         resultFor(trackId)?.let { return CompletableFuture.completedFuture(it) }
-        // One off-thread lookup per track. The analysis worker can wait for this
-        // short disk read without waiting behind another track's decode/inference.
-        return restoreJobs.computeIfAbsent(trackId) {
+        if (trackId in restoreMissing) return CompletableFuture.completedFuture(null)
+        // One off-thread lookup per track. Keep only the in-flight future: once
+        // complete, the bounded result cache owns successful data and a missing
+        // marker owns the negative lookup. This prevents futures retaining every
+        // analysed track outside the LRU's memory limit.
+        val future = restoreJobs.computeIfAbsent(trackId) {
             CompletableFuture.supplyAsync({
+                val startedAt = SystemClock.elapsedRealtime()
                 val stored = store.load(trackId)
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
                 if (stored != null) {
-                    Log.d(TAG, "Restored analysis for $trackId: bpm=${stored.bpm} conf=${stored.beatConfidence}")
+                    Log.d(TAG, "Restored analysis for $trackId: bpm=${stored.bpm} conf=${stored.beatConfidence} in ${elapsed}ms")
                     results.putIfAbsent(trackId, stored)
+                } else {
+                    restoreMissing.add(trackId)
+                    Log.d(TAG, "No saved analysis for $trackId (${elapsed}ms)")
                 }
                 resultFor(trackId)
             }, restoreExecutor)
         }
+        future.whenComplete { _, _ -> restoreJobs.remove(trackId, future) }
+        return future
     }
 
     /** True once [trackId] has a result, including a failure. Nothing more will arrive. */
@@ -716,6 +728,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                         // would freeze a deliberately partial answer in place of
                         // the complete one that supersedes it minutes later.
                         store.save(trackId, whole)
+                        restoreMissing.remove(trackId)
                         stage = "whole-track-ready"
                     } else if (outcome.decodedShort &&
                         shortDecodes.merge(trackId, 1, Int::plus)!! >= MAX_SHORT_DECODE_ATTEMPTS
@@ -1336,7 +1349,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * merely absent, and the only one that counts as a strike.
      */
     private fun analyze(trackId: String, uri: Uri, durationSeconds: Double): WholeTrack {
+        val analysisStartedAt = SystemClock.elapsedRealtime()
         val copy = copyToRead(trackId, uri, durationSeconds) ?: return WholeTrack(null)
+        val copyReadyAt = SystemClock.elapsedRealtime()
         // Recorded before the outcome is known, because what this gates is
         // whether a *written-off* track is worth reopening, and the answer is
         // only ever "yes" for a copy that has not been read yet. Recording it on
@@ -1367,7 +1382,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // held while the models ran, in a process that was reaching a 256 MB heap limit and had
         // died on it. Returning is what releases them — a `val` cannot be nulled, and a narrower
         // scope alone does not make ART treat one as dead.
+        val structureStartedAt = SystemClock.elapsedRealtime()
         val structural = structure(trackId, uri, copy, effectiveDuration)
+        val structureFinishedAt = SystemClock.elapsedRealtime()
         // A party started while Pass 1 was decoding. Dropped as "no result"
         // rather than as a failure — the track was never measured, so nothing
         // should be recorded against it and nothing should stop it being
@@ -1386,6 +1403,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // moments, so the middle is never decoded for this. Both models read the same decoded
         // window, so its stereo buffer is paid for once. The spans match the loop mix's searches:
         // its incoming loop is looked for in the first 45 s, its outgoing one in the last 60.
+        val modelStartedAt = SystemClock.elapsedRealtime()
         val span = modelWindowSeconds()
         // Spans that the windows tile exactly, overlaps included: one window more
         // here is a whole extra pass of both models.
@@ -1419,6 +1437,10 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 "conf=${leading?.beatConfidence ?: features.beatConfidence} " +
                 "key=${features.key} contentEnd=${features.contentEndTime} " +
                 "mixOutCandidates=${features.mixOutCandidates.size} " +
+                "timing copy=${copyReadyAt - analysisStartedAt}ms " +
+                "structure=${structureFinishedAt - structureStartedAt}ms " +
+                "models=${SystemClock.elapsedRealtime() - modelStartedAt}ms " +
+                "total=${SystemClock.elapsedRealtime() - analysisStartedAt}ms " +
                 "grid=${if (leading != null) "model" else "dsp"} " +
                 "beats=${headGrid?.beats?.size ?: 0}+${tailGrid?.beats?.size ?: 0} " +
                 "downbeats=${headGrid?.downbeats?.size ?: 0}+${tailGrid?.downbeats?.size ?: 0} " +
@@ -1859,6 +1881,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         headSkipLogged.clear()
         provisional.clear()
         restoreJobs.clear()
+        restoreMissing.clear()
         results.clear()
         shortDecodes.clear()
         badRenditions.clear()

@@ -168,25 +168,21 @@ internal fun AndroidCanvasArtworkPlayer(
      * a clip is a clip, and one that pans or cuts changes colour under its own
      * still sleeve exactly the same way regardless of who published it. Null
      * when a caller has nothing worth re-tinting off a moving colour at all —
-     * re-reading a texture off the GPU costs a frame stall, so this stays
-     * opt-in rather than always-on.
+     * repeated samples use asynchronous PixelCopy from the decoder's existing
+     * Surface and are downscaled before they reach Compose. This stays opt-in
+     * rather than always-on.
      */
     refreshFrameEveryMs: Long? = null,
     /**
      * The longest edge of the bitmap [onFrameCaptured] is handed.
      *
-     * This is the whole cost of following a clip. `getBitmap()` with no
-     * arguments hands back a copy at the view's own size — full-bleed, so most
-     * of a phone screen, five or six megabytes read back off the GPU and
-     * allocated afresh on every call. Nobody wants that resolution: the one
-     * caller there is averages the frame down to a handful of colours. Asking
-     * for a small copy instead makes the readback scale during the blit, which
-     * is what turns a refresh from something worth doing every few seconds into
-     * something affordable several times a second.
+     * The one-time initial capture uses TextureView.getBitmap() at this size;
+     * repeated captures use PixelCopy's asynchronous Surface path and write
+     * directly into a downscaled bitmap, avoiding synchronous main-thread
+     * texture readback.
      *
-     * 0 for no frames at all: even a small one is read back on the main
-     * thread, and a caller with no use for it should not pay that on every
-     * fade-in.
+     * 0 for no frames at all. Callers without a moving-colour consumer should
+     * not pay even the small sampling cost on every fade-in.
      */
     frameCapturePx: Int = FRAME_CAPTURE_PX,
     /**

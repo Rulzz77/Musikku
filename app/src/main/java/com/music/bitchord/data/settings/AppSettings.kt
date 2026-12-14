@@ -137,10 +137,10 @@ enum class ThemeMode(val label: String) {
 }
 
 /**
- * Typography preference for the app. [DEFAULT] uses balanced system sans-serif
- * weights; [LEGACY] keeps the original heavier, tighter type scale.
+ * Typography preference for the app. Existing DEFAULT and LEGACY identifiers
+ * remain stable so saved settings from older installs continue to load.
  */
-enum class AppFont { DEFAULT, LEGACY }
+enum class AppFont { DEFAULT, LEGACY, INTER, MANROPE }
 
 /**
  * Which of the equaliser's two tabs is driving the sound.

@@ -14,9 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.ThemeMode
 
@@ -116,19 +118,28 @@ internal fun resolveDarkTheme(mode: ThemeMode, systemDarkTheme: Boolean): Boolea
     ThemeMode.DARK, ThemeMode.PINK -> true
 }
 
-/**
- * Use the Android system sans-serif family instead of bundling Apple's SF Pro.
- *
- * The typography scale below still controls size, weight, line height and
- * letter spacing. Keeping the legacy alias lets saved font preferences survive
- * upgrades without referencing removed font resources.
- */
+/** System sans-serif remains the default and preserves the historic preference. */
 val SFProDisplay = FontFamily.SansSerif
 
 /*
  * Legacy keeps its original type scale and spacing, but uses the system family.
  */
 val SFProDisplayLegacy = FontFamily.SansSerif
+
+// Offline, bundled variable fonts from Google Fonts (SIL Open Font License 1.1).
+private val InterFontFamily = FontFamily(
+    Font(R.font.inter_variable, FontWeight.Normal),
+    Font(R.font.inter_variable, FontWeight.Medium),
+    Font(R.font.inter_variable, FontWeight.SemiBold),
+    Font(R.font.inter_variable, FontWeight.Bold),
+)
+private val ManropeFontFamily = FontFamily(
+    Font(R.font.manrope_variable, FontWeight.Normal),
+    Font(R.font.manrope_variable, FontWeight.Medium),
+    Font(R.font.manrope_variable, FontWeight.SemiBold),
+    Font(R.font.manrope_variable, FontWeight.Bold),
+    Font(R.font.manrope_variable, FontWeight.ExtraBold),
+)
 
 // The default type scale, retained after replacing the bundled font with system sans-serif.
 private val BitChordTypography = Typography(
@@ -181,6 +192,13 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
     labelSmall = labelSmall.copy(fontFamily = family),
 )
 
+/** Returns the real face selected in Settings, also used by the live preview. */
+fun AppFont.composeFontFamily(): FontFamily = when (this) {
+    AppFont.DEFAULT, AppFont.LEGACY -> FontFamily.SansSerif
+    AppFont.INTER -> InterFontFamily
+    AppFont.MANROPE -> ManropeFontFamily
+}
+
 @Composable
 fun BitChordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -198,6 +216,8 @@ fun BitChordTheme(
         typography = when (font) {
             AppFont.DEFAULT -> BitChordTypography
             AppFont.LEGACY -> LegacyTypography
+            AppFont.INTER -> BitChordTypography.withFamily(InterFontFamily)
+            AppFont.MANROPE -> BitChordTypography.withFamily(ManropeFontFamily)
         },
     ) {
         // Main pages are drawn over the window background rather than inside a

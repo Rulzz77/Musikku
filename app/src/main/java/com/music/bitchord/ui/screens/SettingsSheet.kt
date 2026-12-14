@@ -171,6 +171,7 @@ import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
+import com.music.bitchord.ui.theme.composeFontFamily
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.data.stats.AutoBackupController
 import com.music.bitchord.playback.AudioCache
@@ -2552,6 +2553,8 @@ private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default
         AppFont.LEGACY -> R.string.font_legacy
+        AppFont.INTER -> R.string.font_inter
+        AppFont.MANROPE -> R.string.font_manrope
     },
 )
 
@@ -2561,6 +2564,8 @@ private fun AppFont.description(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default_subtitle
         AppFont.LEGACY -> R.string.font_legacy_subtitle
+        AppFont.INTER -> R.string.font_inter_subtitle
+        AppFont.MANROPE -> R.string.font_manrope_subtitle
     },
 )
 
@@ -3414,6 +3419,16 @@ fun SettingsChoicePage(
                     selected = selected,
                     label = { it.localizedLabel() },
                     detail = { it.description() },
+                    preview = { font ->
+                        Text(
+                            text = stringResource(R.string.font_preview),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = font.composeFontFamily(),
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                     footer = stringResource(R.string.font_footer),
                 ) { font ->
                     AppSettings.setAppFont(font)
@@ -3437,6 +3452,7 @@ internal fun <T> ChoiceGroup(
     label: @Composable (T) -> String,
     footer: String?,
     detail: (@Composable (T) -> String)? = null,
+    preview: (@Composable (T) -> Unit)? = null,
     enabled: (T) -> Boolean = { true },
     onSelect: (T) -> Unit,
 ) {
@@ -3477,6 +3493,10 @@ internal fun <T> ChoiceGroup(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    preview?.let {
+                        Spacer(Modifier.height(4.dp))
+                        it(option)
                     }
                 }
                 if (option == selected) {

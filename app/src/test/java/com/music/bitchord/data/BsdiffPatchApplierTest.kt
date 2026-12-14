@@ -38,6 +38,48 @@ class BsdiffPatchApplierTest {
     }
 
     @Test
+    fun `treats source bytes outside the old APK as zero`() {
+        val oldFile = File.createTempFile("musikku-old-", ".apk")
+        val patchFile = File.createTempFile("musikku-delta-", ".bsdiff")
+        val outputFile = File.createTempFile("musikku-rebuilt-", ".apk")
+        try {
+            oldFile.writeBytes("hello".toByteArray())
+            val control = ByteArrayOutputStream().apply {
+                // Move the source cursor two bytes before the beginning.
+                write(encodeOffset(0L))
+                write(encodeOffset(0L))
+                write(encodeOffset(-2L))
+                write(encodeOffset(5L))
+                write(encodeOffset(0L))
+                write(encodeOffset(0L))
+            }.toByteArray()
+            val diff = byteArrayOf('A'.code.toByte(), 'B'.code.toByte(), 0, 0, 0)
+            val extra = ByteArray(0)
+            val controlBlock = compress(control)
+            val diffBlock = compress(diff)
+            val extraBlock = compress(extra)
+            val outputBytes = ByteArrayOutputStream().apply {
+                write("BSDIFF40".toByteArray())
+                write(encodeOffset(controlBlock.size.toLong()))
+                write(encodeOffset(diffBlock.size.toLong()))
+                write(encodeOffset(5L))
+                write(controlBlock)
+                write(diffBlock)
+                write(extraBlock)
+            }.toByteArray()
+            patchFile.writeBytes(outputBytes)
+
+            BsdiffPatchApplier.apply(oldFile, patchFile, outputFile, 5L)
+
+            assertArrayEquals("ABhel".toByteArray(), outputFile.readBytes())
+        } finally {
+            oldFile.delete()
+            patchFile.delete()
+            outputFile.delete()
+        }
+    }
+
+    @Test
     fun `decodes signed BSDIFF offsets`() {
         assertEquals(0x12345678L, BsdiffPatchApplier.decodeOffset(encodeOffset(0x12345678L)))
         assertEquals(-0x12345678L, BsdiffPatchApplier.decodeOffset(encodeOffset(-0x12345678L)))

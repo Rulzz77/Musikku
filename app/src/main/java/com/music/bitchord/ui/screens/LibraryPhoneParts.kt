@@ -371,7 +371,7 @@ fun LibraryRecentEntry(
                         IconButton(onClick = { onSongLongPress(song) }) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = stringResource(R.string.more_options),
+                                contentDescription = stringResource(R.string.more),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

@@ -56,7 +56,7 @@ object AppUpdateChecker {
         ignoreUnknownKeys = true
     }
 
-    internal data class DeltaUpdate(
+    data class DeltaUpdate(
         val patchUrl: String,
         val patchSha256: String,
         val patchSizeBytes: Long,

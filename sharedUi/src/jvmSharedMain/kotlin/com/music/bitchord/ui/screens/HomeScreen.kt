@@ -373,7 +373,7 @@ private fun HomeRecentCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             AsyncImage(
-                model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                model = if (item.isVideo) item.thumbnailUrl else item.thumbnailUrl.artworkAt(CARD_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -593,7 +593,7 @@ private fun HomeTitle(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = stringResource(Res.string.listen_now),
+                    text = stringResource(Res.string.home_brand_subtitle),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -906,6 +906,7 @@ internal fun Shelf(
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
+                        homeStyle = true,
                     )
                 } else {
                     ShelfCard(
@@ -919,6 +920,24 @@ internal fun Shelf(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomePlayBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.56f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(21.dp),
+        )
     }
 }
 
@@ -939,6 +958,8 @@ fun VideoShelfCard(
     titleColor: Color = MaterialTheme.colorScheme.onBackground,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     placeholderColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    /** Adds a small play affordance only on the Home recommendation shelves. */
+    homeStyle: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -962,6 +983,7 @@ fun VideoShelfCard(
                 modifier = Modifier.fillMaxSize(),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+            else if (homeStyle) HomePlayBadge(Modifier.align(Alignment.BottomEnd).padding(9.dp))
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -1090,6 +1112,8 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    /** Adds a small play affordance only on the Home recommendation shelves. */
+    homeStyle: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -1174,6 +1198,7 @@ internal fun ShelfCard(
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                        else if (homeStyle) HomePlayBadge(Modifier.align(Alignment.BottomEnd).padding(9.dp))
                     }
                 }
             }

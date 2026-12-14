@@ -15,6 +15,7 @@ import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.PixelCopy
 import android.view.Surface
@@ -490,18 +491,27 @@ internal fun AndroidCanvasArtworkPlayer(
         // report only occasional repeats while preserving the last usable frame.
         var consecutiveMisses = 0
         while (isActive) {
-            delay(interval)
-            val view = textureView ?: continue
-            val bitmap = view.captureAt(frameCapturePx, clipAspect, contentMode, alignPortraitTop)
-            if (bitmap != null) {
+            // PixelCopy reads the decoder's Surface asynchronously. Unlike
+            // TextureView.getBitmap(), it does not synchronously stall the UI
+            // thread for every ambient sample.
+            val sampleStartedAt = SystemClock.elapsedRealtime()
+            val view = textureView
+            val bitmap = view?.captureAmbientFrameAt(frameCapturePx, clipAspect)
+            if (bitmap != null && isActive && rendered && textureView === view) {
                 consecutiveMisses = 0
                 reportFrame(bitmap.asImageBitmap())
             } else {
+                bitmap?.recycle()
                 consecutiveMisses++
-                if (consecutiveMisses == 1 || consecutiveMisses % 20 == 0) {
-                    Log.w(TAG, "periodic frame capture returned null (misses=$consecutiveMisses)")
+                if (consecutiveMisses == 1 || consecutiveMisses % 30 == 0) {
+                    Log.w(TAG, "periodic PixelCopy frame unavailable (misses=$consecutiveMisses)")
                 }
             }
+
+            // Keep a steady target cadence without adding request latency to
+            // every interval. A single PixelCopy request can be in flight.
+            val remaining = interval - (SystemClock.elapsedRealtime() - sampleStartedAt)
+            if (remaining > 0L) delay(remaining)
         }
     }
 
@@ -738,6 +748,72 @@ private fun TextureView.captureAt(
             (frame.height - top).coerceAtLeast(top + 1)
         Bitmap.createBitmap(frame, left, top, right - left, bottom - top)
     }.getOrNull()
+}
+
+/**
+ * A low-resolution ambient sample from the decoder's existing output Surface.
+ *
+ * PixelCopy runs asynchronously and scales directly into the small target
+ * bitmap. The source Surface and bitmap stay alive until its callback returns,
+ * even when the Compose sampling effect is cancelled mid-request.
+ *
+ * The sample keeps the video's display aspect ratio; the fullscreen ambient
+ * layer performs the crop when it fills the screen.
+ */
+private suspend fun TextureView.captureAmbientFrameAt(
+    maxPx: Int,
+    clipAspect: Float,
+): Bitmap? {
+    val texture = surfaceTexture ?: return null
+    val viewWidth = width
+    val viewHeight = height
+    if (viewWidth <= 0 || viewHeight <= 0 || maxPx <= 0) return null
+
+    val aspect = clipAspect.takeIf { it.isFinite() && it > 0f }
+        ?: viewWidth.toFloat() / viewHeight.toFloat()
+    val longestEdge = maxPx.coerceAtMost(128)
+    val targetWidth = if (aspect >= 1f) {
+        longestEdge
+    } else {
+        (longestEdge * aspect).roundToInt().coerceAtLeast(1)
+    }
+    val targetHeight = if (aspect >= 1f) {
+        (longestEdge / aspect).roundToInt().coerceAtLeast(1)
+    } else {
+        longestEdge
+    }
+
+    val bitmap = runCatching {
+        Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+    }.getOrNull() ?: return null
+    val source = runCatching { Surface(texture) }.getOrElse {
+        bitmap.recycle()
+        return null
+    }
+
+    return suspendCancellableCoroutine { continuation ->
+        try {
+            PixelCopy.request(
+                source,
+                bitmap,
+                { result ->
+                    // PixelCopy may finish after the caller has stopped sampling.
+                    source.release()
+                    if (result == PixelCopy.SUCCESS) {
+                        if (continuation.isActive) continuation.resume(bitmap) else bitmap.recycle()
+                    } else {
+                        bitmap.recycle()
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                },
+                mainHandler,
+            )
+        } catch (_: RuntimeException) {
+            source.release()
+            bitmap.recycle()
+            if (continuation.isActive) continuation.resume(null)
+        }
+    }
 }
 
 /**

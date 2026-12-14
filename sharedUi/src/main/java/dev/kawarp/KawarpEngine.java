@@ -166,8 +166,12 @@ public final class KawarpEngine implements Runnable {
     private volatile long transitionStart;
     private volatile float darkenBrightness = 1f;
 
-    // Pending cover for the loader thread (this class is its own Runnable).
-    private volatile Bitmap pendingCover;
+    // Latest pending cover for the loader thread. The lock also bounds the executor
+    // queue to one task per engine, even when the caller supplies frames faster than
+    // the CPU blur can finish processing them.
+    private final Object coverLoadLock = new Object();
+    private Bitmap pendingCover;
+    private boolean coverLoadScheduled;
     private volatile int coverToken;
 
     // Frame clock (touched only from the draw thread).
@@ -229,10 +233,17 @@ public final class KawarpEngine implements Runnable {
      */
     public void setCover(Bitmap cover) {
         if (cover == null) return;
-        // Copy now so the caller can recycle theirs immediately.
-        pendingCover = Bitmap.createScaledBitmap(cover, BLUR_SIZE, BLUR_SIZE, true);
-        coverToken++;
-        LOADER.execute(this);
+        // Copy now so the caller can recycle theirs immediately. Only the newest
+        // frame waits: intermediate samples have no value once a newer frame exists.
+        Bitmap small = Bitmap.createScaledBitmap(cover, BLUR_SIZE, BLUR_SIZE, true);
+        synchronized (coverLoadLock) {
+            pendingCover = small;
+            coverToken++;
+            if (!coverLoadScheduled) {
+                coverLoadScheduled = true;
+                LOADER.execute(this);
+            }
+        }
     }
 
     /** True once at least one cover has been processed and frames will actually render. */
@@ -242,10 +253,20 @@ public final class KawarpEngine implements Runnable {
 
     /** Loader-thread entry point (an implementation detail; do not call). */
     public void run() {
-        Bitmap small = pendingCover;
-        int token = coverToken;
-        if (small == null) return;
-        process(small, token);
+        while (true) {
+            Bitmap small;
+            int token;
+            synchronized (coverLoadLock) {
+                small = pendingCover;
+                token = coverToken;
+                pendingCover = null;
+                if (small == null) {
+                    coverLoadScheduled = false;
+                    return;
+                }
+            }
+            process(small, token);
+        }
     }
 
     /**

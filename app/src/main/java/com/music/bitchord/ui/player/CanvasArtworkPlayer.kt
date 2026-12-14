@@ -485,15 +485,22 @@ internal fun AndroidCanvasArtworkPlayer(
         if (frameCapturePx <= 0) return@LaunchedEffect
         Log.d(TAG, "periodic frame refresh started, interval=$interval")
         if (!rendered || !isPlaying || pausedForTransition) return@LaunchedEffect
+        // At fullscreen refresh rates, logging every successful sample would itself
+        // add avoidable logcat work. Keep one warning for the first miss and then
+        // report only occasional repeats while preserving the last usable frame.
+        var consecutiveMisses = 0
         while (isActive) {
             delay(interval)
             val view = textureView ?: continue
             val bitmap = view.captureAt(frameCapturePx, clipAspect, contentMode, alignPortraitTop)
             if (bitmap != null) {
-                Log.d(TAG, "periodic frame captured, size=${bitmap.width}x${bitmap.height}")
+                consecutiveMisses = 0
                 reportFrame(bitmap.asImageBitmap())
             } else {
-                Log.w(TAG, "periodic frame capture returned null")
+                consecutiveMisses++
+                if (consecutiveMisses == 1 || consecutiveMisses % 20 == 0) {
+                    Log.w(TAG, "periodic frame capture returned null (misses=$consecutiveMisses)")
+                }
             }
         }
     }

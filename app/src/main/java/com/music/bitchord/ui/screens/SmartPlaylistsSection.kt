@@ -84,9 +84,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
- * The Library already has a dedicated, richer Baru Diputar preview above.
- * Keep the built-in rule available to the stats engine, but don't show the
- * same destination again in the Smart Playlists carousel.
+ * Automatic listening summaries belong to their dedicated sections in the
+ * Library. This carousel is reserved for playlists created by the listener.
  */
 internal fun visibleLibrarySmartPlaylistItems(items: List<SmartPlaylistItem>): List<SmartPlaylistItem> =
     items.filter { it.id.startsWith("custom:") }

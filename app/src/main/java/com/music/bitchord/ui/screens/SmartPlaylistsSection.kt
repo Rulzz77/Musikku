@@ -89,7 +89,7 @@ import kotlinx.coroutines.launch
  * same destination again in the Smart Playlists carousel.
  */
 internal fun visibleLibrarySmartPlaylistItems(items: List<SmartPlaylistItem>): List<SmartPlaylistItem> =
-    items.filterNot { it.id == "recently_played" }
+    items.filter { it.id.startsWith("custom:") }
 
 /**
  * Compact, Library-native entry to dynamic playlists. The cards are generated
@@ -241,13 +241,7 @@ fun SmartPlaylistsSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(playlistItems, key = SmartPlaylistItem::id) { item ->
-                        val title = when (item.id) {
-                            "most_played" -> stringResource(R.string.smart_playlist_most_played)
-                            "recently_played" -> stringResource(R.string.smart_playlist_recently_played)
-                            "most_listened" -> stringResource(R.string.smart_playlist_most_listened)
-                            "forgotten_tracks" -> stringResource(R.string.smart_playlist_forgotten)
-                            else -> item.title
-                        }
+                        val title = item.title
                         SmartPlaylistCard(
                             item = item,
                             title = title,
@@ -266,13 +260,7 @@ fun SmartPlaylistsSection(
 
 
     selectedPlaylist?.let { item ->
-        val title = when (item.id) {
-            "most_played" -> stringResource(R.string.smart_playlist_most_played)
-            "recently_played" -> stringResource(R.string.smart_playlist_recently_played)
-            "most_listened" -> stringResource(R.string.smart_playlist_most_listened)
-            "forgotten_tracks" -> stringResource(R.string.smart_playlist_forgotten)
-            else -> item.title
-        }
+        val title = item.title
         ModalBottomSheet(
             onDismissRequest = { selectedPlaylist = null },
             sheetState = detailSheetState,

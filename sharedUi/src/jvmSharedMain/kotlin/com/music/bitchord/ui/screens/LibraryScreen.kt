@@ -310,9 +310,9 @@ fun LibraryScreen(
 }
 
 private fun LibraryLink.isConnectedSource(): Boolean =
-    item.browseId == SPOTIFY_BROWSE_ID ||
-        item.browseId == com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID ||
-        item.browseId == com.music.bitchord.data.smb.SmbConfig.BROWSE_ID
+    item.title.equals("Spotify", ignoreCase = true) ||
+        item.title.equals("WebDAV", ignoreCase = true) ||
+        item.title.equals("SMB", ignoreCase = true)
 
 private fun HomeShelf.matches(filter: LibraryFilter): Boolean {
     val normalized = title.trim()

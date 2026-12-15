@@ -320,7 +320,6 @@ private fun HomeShelf.matches(filter: LibraryFilter): Boolean {
         LibraryFilter.ALL -> true
         LibraryFilter.PLAYLISTS -> normalized.equals(PLAYLISTS, ignoreCase = true)
         LibraryFilter.ALBUMS -> normalized.equals("Albums", ignoreCase = true) ||
-            normalized.equals("Album", ignoreCase = true) ||
             normalized.equals("Album", ignoreCase = true)
         LibraryFilter.ARTISTS -> normalized.equals("Artists", ignoreCase = true) ||
             normalized.equals("Artist", ignoreCase = true)

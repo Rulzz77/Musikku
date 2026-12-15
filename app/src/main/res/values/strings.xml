@@ -1598,4 +1598,6 @@
     <string name="settings_footer_developer">Developer</string>
     <string name="settings_footer_website">Website</string>
     <string name="settings_footer_tagline">~YouTube Music &amp; Listen Together Backend</string>
+    <string name="library_replay_hours">%1$d hours listened</string>
+    <string name="library_replay_minutes">%1$d minutes listened</string>
 </resources>

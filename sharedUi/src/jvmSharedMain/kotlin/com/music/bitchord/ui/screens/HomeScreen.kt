@@ -10,6 +10,8 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.produceState
@@ -192,6 +196,14 @@ fun HomeScreen(
             if (title != null) {
                 item { HomeTitle(festiveLogo = festiveLogo, onFestiveLogoClick = onFestiveLogoClick) }
             }
+            if (title != null && onMoodClick != null) {
+                item(key = "home-mood-shortcuts") {
+                    HomeMoodShortcuts(
+                        onMoodClick = onMoodClick,
+                        onShowAll = onMoodsShowAll,
+                    )
+                }
+            }
             when (state) {
                 is UiState.Loading -> {
                     if (recentlyPlayedLoading) {
@@ -244,8 +256,6 @@ fun HomeScreen(
                         shelves = state.data.filterNot {
                             it.title.equals(RECENTS_TITLE, ignoreCase = true)
                         },
-                        onMoodClick = onMoodClick,
-                        onMoodsShowAll = onMoodsShowAll,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
@@ -291,6 +301,73 @@ fun HomeScreen(
     }
 }
 
+
+/**
+ * Compact mood shortcuts sit directly under the greeting. The first chip opens
+ * the full mood catalogue; the others start the corresponding mood station.
+ * The original Find Your Mood shelf is intentionally not repeated further down
+ * the feed.
+ */
+@Composable
+private fun HomeMoodShortcuts(
+    onMoodClick: (TopPickMood, String) -> Unit,
+    onShowAll: () -> Unit,
+) {
+    var selectedMood by remember { mutableStateOf<TopPickMood?>(null) }
+    val moods = listOf(
+        TopPickMood.RELAX,
+        TopPickMood.FOCUS,
+        TopPickMood.ENERGY,
+        TopPickMood.FITNESS,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HomeMoodChip(
+            label = stringResource(Res.string.library_filter_all),
+            selected = selectedMood == null,
+            onClick = { selectedMood = null; onShowAll() },
+        )
+        moods.forEach { mood ->
+            val moodLabel = stringResource(mood.titleRes())
+            HomeMoodChip(
+                label = moodLabel,
+                selected = selectedMood == mood,
+                onClick = { selectedMood = mood; onMoodClick(mood, moodLabel) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeMoodChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val background = if (selected) Color(0xFFC6F36A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
+    val foreground = if (selected) Color(0xFF17200B) else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = foreground,
+            maxLines = 1,
+        )
+    }
+}
+
 /**
  * Spotify-inspired quick-access grid for the Home feed's recent items.
  * Keep it deliberately compact: four items, two columns, and no duplicate
@@ -310,7 +387,7 @@ private fun HomeQuickAccessGrid(
 
     Column(Modifier.padding(bottom = 22.dp)) {
         Text(
-            text = localizeShelfTitle(RECENTS_TITLE),
+            text = stringResource(Res.string.home_continue_listening),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             ),

@@ -331,10 +331,11 @@ private fun HomeMoodShortcuts(
             onClick = onShowAll,
         )
         moods.forEach { mood ->
+            val moodLabel = stringResource(mood.titleRes())
             HomeMoodChip(
-                label = stringResource(mood.titleRes()),
+                label = moodLabel,
                 selected = false,
-                onClick = { onMoodClick(mood, stringResource(mood.titleRes())) },
+                onClick = { onMoodClick(mood, moodLabel) },
             )
         }
     }

@@ -70,6 +70,8 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
+import com.music.bitchord.ui.components.longPressMenuClickable
+import com.music.bitchord.ui.components.contextClick
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -431,7 +433,8 @@ private fun PinnedPlaylistList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(13.dp))
-                    .clickable { onClick(item) }
+                    .longPressMenuClickable(onClick = { onClick(item) }, onLongClick = { onLongPress(item) })
+                    .contextClick { onLongPress(item) }
                     .padding(horizontal = PAGE_GUTTER, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -497,15 +500,15 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 82.dp)
+                            .heightIn(min = 64.dp)
                             .clip(MusikKuShapes.panel)
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
                             .clickable { onClick(link.item) }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(34.dp)
                                 .clip(MusikKuShapes.iconTile)
                                 .background(
                                     if (link.logo != null) {

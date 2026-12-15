@@ -375,4 +375,10 @@
     <string name="explore_category_moods_genres">Moods &amp; genres</string><string name="open_playback_queue">Open playback queue</string>
     <string name="lyrics_sources">Lyrics sources</string>
     <string name="explore_category_podcasts">Podcasts</string>
+    <string name="home_continue_listening">Continue listening</string>
+    <string name="library_collection_title">Collection</string>
+    <string name="library_sources_title">Sources</string>
+    <string name="library_pinned_title">Pinned</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_device">On device</string>
 </resources>

@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import coil3.compose.AsyncImage
 import java.time.LocalDate
+import org.jetbrains.compose.resources.stringResource as composeStringResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
@@ -186,6 +187,12 @@ fun LibraryReplayEntry(
         ReplayCardRowSkeleton()
     } else {
         val headline = cards.firstOrNull() ?: return
+        val totalMinutes = headline.value.replace(",", "").toLongOrNull() ?: 0L
+        val listeningText = if (totalMinutes >= 60L) {
+            composeStringResource(Res.string.library_replay_hours, (totalMinutes / 60L).toInt())
+        } else {
+            composeStringResource(Res.string.library_replay_minutes, totalMinutes.toInt())
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -215,7 +222,7 @@ fun LibraryReplayEntry(
                     maxLines = 1,
                 )
                 Text(
-                    text = listOf(headline.value, headline.label).filter { it.isNotBlank() }.joinToString(" "),
+                    text = listeningText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

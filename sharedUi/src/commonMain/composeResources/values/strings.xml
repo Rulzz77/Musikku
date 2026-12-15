@@ -381,6 +381,4 @@
     <string name="library_pinned_title">Pinned</string>
     <string name="library_filter_all">All</string>
     <string name="library_filter_device">On device</string>
-    <string name="library_replay_hours">%1$d hours listened</string>
-    <string name="library_replay_minutes">%1$d minutes listened</string>
 </resources>

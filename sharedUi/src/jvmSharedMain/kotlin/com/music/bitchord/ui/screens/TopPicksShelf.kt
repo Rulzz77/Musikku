@@ -213,24 +213,16 @@ internal fun TopPicksShelf(
 /** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
 fun LazyListScope.topPicksSkeleton() {
     item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 28.dp)) {
+        Column(Modifier.padding(bottom = 22.dp)) {
             SectionHeaderSkeleton()
-            ShimmerBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PAGE_GUTTER)
-                    .height(TOP_PICK_HERO_HEIGHT),
-                shape = TopPickHeroShape,
-            )
-            Spacer(Modifier.height(16.dp))
             BoxWithConstraints {
-                val cardWidth = topPickWidth(maxWidth)
+                val cardWidth = minOf(maxWidth * 0.34f, 144.dp)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
                     userScrollEnabled = false,
                 ) {
-                    items(2) {
+                    items(3) {
                         ShimmerBox(
                             modifier = Modifier.width(cardWidth).aspectRatio(TOP_PICK_RATIO),
                             shape = TopPickShape,

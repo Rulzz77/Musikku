@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -118,14 +119,33 @@ fun LibraryScreen(
     var selectedFilterName by rememberSaveable { mutableStateOf(LibraryFilter.ALL.name) }
     val selectedFilter = LibraryFilter.entries.firstOrNull { it.name == selectedFilterName } ?: LibraryFilter.ALL
     val onDevice = stringResource(Res.string.on_device)
-    val sourceLinks = links.filter { it.isConnectedSource() }
-    val quickLinks = links.filterNot { it.isConnectedSource() }
+    val sourceLinks = remember(links) { links.filter { it.isConnectedSource() } }
+    val quickLinks = remember(links) { links.filterNot { it.isConnectedSource() } }
     val showDevice = selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.DEVICE
     val showPlaylists = selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS
     val showAccountCollections = signedIn && selectedFilter != LibraryFilter.DEVICE
-    val playlistShelf = (state as? UiState.Success)?.data?.shelves
-        ?.firstOrNull { it.title.equals(PLAYLISTS, ignoreCase = true) }
-    val pinnedItems = playlistShelf?.items.orEmpty().filter { it.browseId in pinnedPlaylists }
+    val accountShelves = remember(state, selectedFilter) {
+        (state as? UiState.Success)?.data?.shelves
+            ?.filter { it.matches(selectedFilter) }
+            .orEmpty()
+    }
+    val visibleAccountShelves = remember(accountShelves, pinnedPlaylists) {
+        accountShelves.map { shelf ->
+            if (shelf.title.equals(PLAYLISTS, ignoreCase = true)) {
+                shelf.copy(items = shelf.items.filterNot { it.browseId in pinnedPlaylists })
+            } else {
+                shelf
+            }
+        }
+    }
+    val playlistItems = remember(state) {
+        (state as? UiState.Success)?.data?.shelves
+            ?.firstOrNull { it.title.equals(PLAYLISTS, ignoreCase = true) }
+            ?.items
+    }
+    val pinnedItems = remember(playlistItems, pinnedPlaylists) {
+        playlistItems.orEmpty().filter { it.browseId in pinnedPlaylists }
+    }
 
     PullToRefresh(
         refreshing = refreshing,
@@ -221,12 +241,19 @@ fun LibraryScreen(
             if (showPlaylists) {
                 item(key = "playlist-folders") { playlistFolderContent() }
                 if (pinnedItems.isNotEmpty()) {
-                    item(key = "pinned-playlists") {
-                        PinnedPlaylistList(
-                            items = pinnedItems,
+                    item(key = "pinned-playlists:heading") { PinnedPlaylistHeading() }
+                    items(
+                        items = pinnedItems,
+                        key = { item -> "pinned-playlist:${item.browseId ?: item.title}" },
+                    ) { item ->
+                        PinnedPlaylistRow(
+                            item = item,
                             onClick = onShelfItemClick,
                             onLongPress = onShelfItemLongPress,
                         )
+                    }
+                    item(key = "pinned-playlists:bottom-space") {
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }
@@ -250,7 +277,7 @@ fun LibraryScreen(
                         MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                     }
                     is UiState.Success -> {
-                        val shelves = state.data.shelves.filter { it.matches(selectedFilter) }
+                        val shelves = visibleAccountShelves
                         if (selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS) {
                             if (shelves.none { it.title.equals(PLAYLISTS, ignoreCase = true) }) {
                                 item(key = "shelf:$PLAYLISTS") {
@@ -268,16 +295,13 @@ fun LibraryScreen(
                         shelves.forEach { shelf ->
                             item(key = "shelf:${shelf.title}") {
                                 if (shelf.title.equals(PLAYLISTS, ignoreCase = true)) {
-                                    // Pinned cards already have their own compact section above.
-                                    val remaining = shelf.copy(
-                                        items = shelf.items.filterNot { it.browseId in pinnedPlaylists },
-                                    )
+                                    // Pinned cards were filtered once above and are shown lazily.
                                     PlaylistShelf(
-                                        shelf = remaining,
+                                        shelf = shelf,
                                         onItemClick = onShelfItemClick,
                                         onItemLongPress = onShelfItemLongPress,
                                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                        onShowAll = { onShowAll(remaining) },
+                                        onShowAll = { onShowAll(shelf) },
                                     )
                                 } else {
                                     LibraryGridShelf(
@@ -413,65 +437,65 @@ private fun LibrarySourceChips(
 }
 
 @Composable
-private fun PinnedPlaylistList(
-    items: List<ShelfItem>,
+private fun PinnedPlaylistHeading() {
+    Text(
+        text = stringResource(Res.string.library_pinned_title),
+        style = MaterialTheme.typography.titleMedium.copy(
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        ),
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun PinnedPlaylistRow(
+    item: ShelfItem,
     onClick: (ShelfItem) -> Unit,
     onLongPress: (ShelfItem) -> Unit,
 ) {
-    Column(Modifier.padding(bottom = 16.dp)) {
-        Text(
-            text = stringResource(Res.string.library_pinned_title),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-            ),
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .longPressMenuClickable(onClick = { onClick(item) }, onLongClick = { onLongPress(item) })
+            .contextClick { onLongPress(item) }
+            .padding(horizontal = PAGE_GUTTER, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         )
-        items.forEach { item ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .longPressMenuClickable(onClick = { onClick(item) }, onLongClick = { onLongPress(item) })
-                    .contextClick { onLongPress(item) }
-                    .padding(horizontal = PAGE_GUTTER, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AsyncImage(
-                    model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                )
-                Column(
-                    modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = item.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = BitChordIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Column(
+            modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = item.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        Icon(
+            imageVector = BitChordIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -678,7 +702,9 @@ fun LibraryGridPage(
     // Pinning wins over the default order, but an explicit sort is a stronger,
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
-    val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    val sortedShelf = remember(shelf, pinnedPlaylists, librarySort) {
+        shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
         LazyVerticalGrid(

@@ -270,6 +270,7 @@ import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.ui.components.ListenBrainzTokenAlert
 import com.music.bitchord.ui.components.MiniPlayer
+import com.music.bitchord.ui.components.AnimatedLaunchLogo
 import com.music.bitchord.ui.components.QueueActionNotice
 import com.music.bitchord.ui.components.QueueActionNoticeHost
 import com.music.bitchord.ui.components.TopBarAccountButton
@@ -404,6 +405,10 @@ class MainActivity : AppCompatActivity() {
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
         setContent {
+            // Show the animated mark only for a fresh Activity launch, not on rotation/restoration.
+            var showLaunchAnimation by rememberSaveable {
+                mutableStateOf(savedInstanceState == null)
+            }
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
             val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
@@ -465,6 +470,12 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    if (showLaunchAnimation) {
+                        AnimatedLaunchLogo(
+                            modifier = Modifier.fillMaxSize(),
+                            onFinished = { showLaunchAnimation = false },
+                        )
+                    }
                 }
                 }
             }

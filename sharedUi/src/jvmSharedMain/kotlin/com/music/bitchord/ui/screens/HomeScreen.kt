@@ -42,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.produceState
@@ -311,6 +313,7 @@ private fun HomeMoodShortcuts(
     onMoodClick: (TopPickMood, String) -> Unit,
     onShowAll: () -> Unit,
 ) {
+    var selectedMood by remember { mutableStateOf<TopPickMood?>(null) }
     val moods = listOf(
         TopPickMood.RELAX,
         TopPickMood.FOCUS,
@@ -327,15 +330,15 @@ private fun HomeMoodShortcuts(
     ) {
         HomeMoodChip(
             label = stringResource(Res.string.library_filter_all),
-            selected = true,
-            onClick = onShowAll,
+            selected = selectedMood == null,
+            onClick = { selectedMood = null; onShowAll() },
         )
         moods.forEach { mood ->
             val moodLabel = stringResource(mood.titleRes())
             HomeMoodChip(
                 label = moodLabel,
-                selected = false,
-                onClick = { onMoodClick(mood, moodLabel) },
+                selected = selectedMood == mood,
+                onClick = { selectedMood = mood; onMoodClick(mood, moodLabel) },
             )
         }
     }

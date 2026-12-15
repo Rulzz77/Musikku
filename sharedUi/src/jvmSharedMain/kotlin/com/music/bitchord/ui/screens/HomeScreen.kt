@@ -163,6 +163,15 @@ fun HomeScreen(
     /** Device-owned playlists, shown independently of the remote Home feed. */
     extraShelves: List<HomeShelf> = emptyList(),
 ) {
+    // Keep the feed projections stable while unrelated player/UI state changes.
+    val homeShelves = (state as? UiState.Success)?.data
+    val recentShelf = remember(homeShelves) {
+        homeShelves?.firstOrNull { it.title.equals(RECENTS_TITLE, ignoreCase = true) }
+    }
+    val remainingShelves = remember(homeShelves) {
+        homeShelves?.filterNot { it.title.equals(RECENTS_TITLE, ignoreCase = true) }.orEmpty()
+    }
+
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -225,9 +234,6 @@ fun HomeScreen(
                             HomeQuickAccessSkeleton()
                         }
                     }
-                    val recentShelf = state.data.firstOrNull {
-                        it.title.equals(RECENTS_TITLE, ignoreCase = true)
-                    }
                     if (recentShelf != null && recentShelf.items.isNotEmpty()) {
                         item(key = "home-quick-access") {
                             HomeQuickAccessGrid(
@@ -253,9 +259,7 @@ fun HomeScreen(
                         }
                     }
                     itemsIndexedShelves(
-                        shelves = state.data.filterNot {
-                            it.title.equals(RECENTS_TITLE, ignoreCase = true)
-                        },
+                        shelves = remainingShelves,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,

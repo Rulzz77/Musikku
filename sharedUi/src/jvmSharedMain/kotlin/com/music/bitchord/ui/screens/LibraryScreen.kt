@@ -6,6 +6,19 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.artworkAt
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +86,10 @@ import com.music.bitchord.ui.components.librarySkeleton
  * track's rating off (see MainViewModel's `likeStatuses`); it just isn't a
  * second place to browse it.
  */
+private enum class LibraryFilter {
+    ALL, PLAYLISTS, ALBUMS, ARTISTS, DEVICE,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -82,16 +99,7 @@ fun LibraryScreen(
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
-    /**
-     * A shelf's "Show all" — every shelf's row here stops at five cards (see
-     * [LibraryGridShelf]), so this is the only way to reach whatever didn't
-     * fit.
-     */
     onShowAll: (HomeShelf) -> Unit,
-    /**
-     * The way in to Replay at the head of the page — the row of Replay cards,
-     * their placeholders while the history is read, or nothing at all.
-     */
     replay: @Composable () -> Unit,
     onRetry: () -> Unit,
     refreshing: Boolean,
@@ -99,24 +107,24 @@ fun LibraryScreen(
     pullState: PullToRefreshState,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues,
-    /**
-     * The device's folders — downloads, local files, the remote libraries this
-     * build supports — drawn as a list under the Replay cards. Built by the
-     * app, since which of those exist is the platform's business.
-     */
     links: List<LibraryLink>,
-    /**
-     * The "On device" shelf under that list: the releases kept on this device
-     * whole. Left off the page entirely while there are none.
-     */
     deviceItems: List<ShelfItem>,
-    /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
-    /** Optional Android-owned folder shelf, since its contents are device-persisted. */
     playlistFolderContent: @Composable () -> Unit = {},
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    var selectedFilterName by rememberSaveable { mutableStateOf(LibraryFilter.ALL.name) }
+    val selectedFilter = LibraryFilter.entries.firstOrNull { it.name == selectedFilterName } ?: LibraryFilter.ALL
     val onDevice = stringResource(Res.string.on_device)
+    val sourceLinks = links.filter { it.isConnectedSource() }
+    val quickLinks = links.filterNot { it.isConnectedSource() }
+    val showDevice = selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.DEVICE
+    val showPlaylists = selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS
+    val showAccountCollections = signedIn && selectedFilter != LibraryFilter.DEVICE
+    val playlistShelf = (state as? UiState.Success)?.data?.shelves
+        ?.firstOrNull { it.title.equals(PLAYLISTS, ignoreCase = true) }
+    val pinnedItems = playlistShelf?.items.orEmpty().filter { it.browseId in pinnedPlaylists }
+
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -130,66 +138,98 @@ fun LibraryScreen(
         ) {
             if (showTitle) {
                 item(key = "library:heading") {
-                    Column(
-                        modifier = Modifier.padding(
-                            start = PAGE_GUTTER,
-                            end = PAGE_GUTTER,
-                            top = 16.dp,
-                            bottom = 12.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 16.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(Res.string.library),
+                            text = stringResource(Res.string.library_collection_title),
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                             ),
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(Res.string.library_header_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
-            item(key = "replay") { replay() }
-            if (links.isNotEmpty()) {
-                item(key = "links") {
-                    Column {
-                        Column(
-                            modifier = Modifier.padding(
-                                start = PAGE_GUTTER,
-                                end = PAGE_GUTTER,
-                                top = 16.dp,
-                                bottom = 2.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
+
+            if (selectedFilter == LibraryFilter.ALL) {
+                item(key = "replay") { replay() }
+            }
+
+            if (showDevice) {
+                if (quickLinks.isNotEmpty()) {
+                    item(key = "quick-access") {
+                        Column {
+                            Column(
+                                modifier = Modifier.padding(
+                                    start = PAGE_GUTTER,
+                                    end = PAGE_GUTTER,
+                                    top = 10.dp,
+                                    bottom = 2.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.library_quick_access),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                            LibraryLinkList(links = quickLinks, onClick = onShelfItemClick)
+                        }
+                    }
+                }
+                if (sourceLinks.isNotEmpty()) {
+                    item(key = "library-sources") {
+                        Column(Modifier.padding(bottom = 8.dp)) {
                             Text(
-                                text = stringResource(Res.string.library_quick_access),
-                                style = MaterialTheme.typography.titleLarge.copy(
+                                text = stringResource(Res.string.library_sources_title),
+                                style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                 ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = stringResource(Res.string.library_quick_access_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    start = PAGE_GUTTER,
+                                    end = PAGE_GUTTER,
+                                    top = 6.dp,
+                                    bottom = 8.dp,
+                                ),
                             )
+                            LibrarySourceChips(sourceLinks, onShelfItemClick)
                         }
-                        LibraryLinkList(links = links, onClick = onShelfItemClick)
                     }
                 }
             }
-            item(key = "playlist-folders") { playlistFolderContent() }
-            if (deviceItems.isNotEmpty()) {
+
+            item(key = "library-filters") {
+                LibraryFilterChips(
+                    selected = selectedFilter,
+                    onSelected = { selectedFilterName = it.name },
+                )
+            }
+
+            if (showPlaylists) {
+                item(key = "playlist-folders") { playlistFolderContent() }
+                if (pinnedItems.isNotEmpty()) {
+                    item(key = "pinned-playlists") {
+                        PinnedPlaylistList(
+                            items = pinnedItems,
+                            onClick = onShelfItemClick,
+                            onLongPress = onShelfItemLongPress,
+                        )
+                    }
+                }
+            }
+
+            if (showDevice && deviceItems.isNotEmpty()) {
                 item(key = "shelf:$onDevice") {
                     val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
                     LibraryGridShelf(
@@ -200,7 +240,58 @@ fun LibraryScreen(
                     )
                 }
             }
-            if (!signedIn) {
+
+            if (showAccountCollections) {
+                when (state) {
+                    is UiState.Loading -> librarySkeleton()
+                    is UiState.Error -> item {
+                        MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
+                    }
+                    is UiState.Success -> {
+                        val shelves = state.data.shelves.filter { it.matches(selectedFilter) }
+                        if (selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS) {
+                            if (shelves.none { it.title.equals(PLAYLISTS, ignoreCase = true) }) {
+                                item(key = "shelf:$PLAYLISTS") {
+                                    val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
+                                    PlaylistShelf(
+                                        shelf = emptyPlaylists,
+                                        onItemClick = onShelfItemClick,
+                                        onItemLongPress = onShelfItemLongPress,
+                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                        onShowAll = { onShowAll(emptyPlaylists) },
+                                    )
+                                }
+                            }
+                        }
+                        shelves.forEach { shelf ->
+                            item(key = "shelf:${shelf.title}") {
+                                if (shelf.title.equals(PLAYLISTS, ignoreCase = true)) {
+                                    // Pinned cards already have their own compact section above.
+                                    val remaining = shelf.copy(
+                                        items = shelf.items.filterNot { it.browseId in pinnedPlaylists },
+                                    )
+                                    PlaylistShelf(
+                                        shelf = remaining,
+                                        onItemClick = onShelfItemClick,
+                                        onItemLongPress = onShelfItemLongPress,
+                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                        onShowAll = { onShowAll(remaining) },
+                                    )
+                                } else {
+                                    LibraryGridShelf(
+                                        shelf = shelf,
+                                        onItemClick = onShelfItemClick,
+                                        onItemLongPress = onShelfItemLongPress,
+                                        onShowAll = { onShowAll(shelf) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!signedIn && showPlaylists) {
                 item(key = "shelf:$PLAYLISTS") {
                     val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
                     PlaylistShelf(
@@ -211,54 +302,172 @@ fun LibraryScreen(
                         onShowAll = { onShowAll(emptyPlaylists) },
                     )
                 }
-                return@LazyColumn
             }
-            when (state) {
-                is UiState.Loading -> librarySkeleton()
-                is UiState.Error -> item {
-                    MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
+        }
+    }
+}
+
+private fun LibraryLink.isConnectedSource(): Boolean =
+    item.browseId == SPOTIFY_BROWSE_ID ||
+        item.browseId == com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID ||
+        item.browseId == com.music.bitchord.data.smb.SmbConfig.BROWSE_ID
+
+private fun HomeShelf.matches(filter: LibraryFilter): Boolean {
+    val normalized = title.trim()
+    return when (filter) {
+        LibraryFilter.ALL -> true
+        LibraryFilter.PLAYLISTS -> normalized.equals(PLAYLISTS, ignoreCase = true)
+        LibraryFilter.ALBUMS -> normalized.equals("Albums", ignoreCase = true) ||
+            normalized.equals("Album", ignoreCase = true) ||
+            normalized.equals("Album", ignoreCase = true)
+        LibraryFilter.ARTISTS -> normalized.equals("Artists", ignoreCase = true) ||
+            normalized.equals("Artist", ignoreCase = true)
+        LibraryFilter.DEVICE -> false
+    }
+}
+
+@Composable
+private fun LibraryFilterChips(
+    selected: LibraryFilter,
+    onSelected: (LibraryFilter) -> Unit,
+) {
+    val options = LibraryFilter.entries
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 10.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { filter ->
+            val label = when (filter) {
+                LibraryFilter.ALL -> stringResource(Res.string.library_filter_all)
+                LibraryFilter.PLAYLISTS -> stringResource(Res.string.playlists)
+                LibraryFilter.ALBUMS -> stringResource(Res.string.albums)
+                LibraryFilter.ARTISTS -> stringResource(Res.string.artists)
+                LibraryFilter.DEVICE -> stringResource(Res.string.library_filter_device)
+            }
+            LibraryFilterChip(
+                label = label,
+                selected = filter == selected,
+                onClick = { onSelected(filter) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) Color(0xFFC6F36A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
+    val fg = if (selected) Color(0xFF17200B) else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun LibrarySourceChips(
+    links: List<LibraryLink>,
+    onClick: (ShelfItem) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = PAGE_GUTTER),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        links.forEach { link ->
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                    .clickable { onClick(link.item) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = link.item.title,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinnedPlaylistList(
+    items: List<ShelfItem>,
+    onClick: (ShelfItem) -> Unit,
+    onLongPress: (ShelfItem) -> Unit,
+) {
+    Column(Modifier.padding(bottom = 16.dp)) {
+        Text(
+            text = stringResource(Res.string.library_pinned_title),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 8.dp),
+        )
+        items.forEach { item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable { onClick(item) }
+                    .padding(horizontal = PAGE_GUTTER, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AsyncImage(
+                    model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+                Column(
+                    modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                is UiState.Success -> {
-                    // A fresh account has no Playlists shelf at all, and that
-                    // is exactly the account most in need of the button that
-                    // makes one — so the row is drawn either way, empty but
-                    // for the tile that creates the first playlist.
-                    val shelves = state.data.shelves
-                    if (shelves.none { it.title == PLAYLISTS }) {
-                        item(key = "shelf:$PLAYLISTS") {
-                            val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
-                            PlaylistShelf(
-                                shelf = emptyPlaylists,
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                onShowAll = { onShowAll(emptyPlaylists) },
-                            )
-                        }
-                    }
-                    shelves.forEach { shelf ->
-                        item(key = "shelf:${shelf.title}") {
-                            if (shelf.title == PLAYLISTS) {
-                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
-                                PlaylistShelf(
-                                    shelf = pinnedFirst,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onShowAll = { onShowAll(pinnedFirst) },
-                                    pinnedPlaylists = pinnedPlaylists,
-                                )
-                            } else {
-                                LibraryGridShelf(
-                                    shelf = shelf,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(shelf) },
-                                )
-                            }
-                        }
-                    }
-                }
+                Icon(
+                    imageVector = BitChordIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

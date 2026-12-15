@@ -375,4 +375,10 @@
     <string name="explore_category_moods_genres">Suasana &amp; genre</string><string name="open_playback_queue">Buka antrean pemutaran</string>
     <string name="lyrics_sources">Sumber lirik</string>
     <string name="explore_category_podcasts">Podcast</string>
+    <string name="home_continue_listening">Lanjutkan</string>
+    <string name="library_collection_title">Koleksi</string>
+    <string name="library_sources_title">Sumber</string>
+    <string name="library_pinned_title">Disematkan</string>
+    <string name="library_filter_all">Semua</string>
+    <string name="library_filter_device">Di perangkat</string>
 </resources>

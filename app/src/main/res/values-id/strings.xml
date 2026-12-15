@@ -1740,4 +1740,6 @@
     <string name="settings_footer_developer">Pengembang</string>
     <string name="settings_footer_website">Situs web</string>
     <string name="settings_footer_tagline">~YouTube Music &amp; server Dengarkan Bersama</string>
+    <string name="library_replay_hours">%1$d jam mendengarkan</string>
+    <string name="library_replay_minutes">%1$d menit mendengarkan</string>
 </resources>

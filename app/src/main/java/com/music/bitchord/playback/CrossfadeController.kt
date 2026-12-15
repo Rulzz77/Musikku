@@ -20,6 +20,7 @@ import com.music.bitchord.data.settings.TrackAnalysisState
 import com.music.bitchord.data.settings.TransitionWindow
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.QueueEntryIdentity
+import com.music.bitchord.playback.loopmix.LoopMixBufferPolicy
 import com.music.bitchord.playback.loopmix.LoopMixPort
 import com.music.bitchord.playback.loopmix.LoopMixRenderer
 import com.music.bitchord.playback.loopmix.LoopMixSession
@@ -2816,7 +2817,31 @@ class CrossfadeController(
         val visualEnd = session.clock.releaseAt
         if (m >= 0.0) AutoMixVisualFeed.start(visualGeneration, m.coerceAtMost(visualEnd))
         if (!handedOff && m >= session.clock.handoffAt) {
-            handOff(out, into, m, visualEnd)
+            val handoverPositionMs = (session.handoverTrack * 1000.0).roundToLong()
+            val incomingBufferedThroughHandover = LoopMixBufferPolicy.hasBufferForHandover(
+                playbackStateReady = into.playbackState == Player.STATE_READY,
+                playerIsPlaying = into.isPlaying,
+                bufferedPositionMs = into.bufferedPosition,
+                handoverPositionMs = handoverPositionMs,
+                safetyMarginMs = LOOP_HANDOFF_BUFFER_SAFETY_MS,
+            )
+            if (incomingBufferedThroughHandover) {
+                handOff(out, into, m, visualEnd)
+            } else {
+                val handoffWaited = m - session.clock.handoffAt
+                val timeToAudibleHandover = session.clock.elementAt - m
+                if (
+                    handoffWaited >= LOOP_HANDOFF_WAIT_GRACE_SECONDS ||
+                    timeToAudibleHandover <= LOOP_HANDOFF_FINAL_GUARD_SECONDS
+                ) {
+                    val reason = "incoming stream not buffered through handover " +
+                        "(state=${into.playbackState}, playing=${into.isPlaying}, " +
+                        "buffered=${into.bufferedPosition}ms, needs=${handoverPositionMs + LOOP_HANDOFF_BUFFER_SAFETY_MS}ms)"
+                    Log.w(TAG, "loop mix falls back: $reason")
+                    loopFallBack(reason)
+                    return
+                }
+            }
         }
         if (m >= 0.0) {
             AutoMixVisualFeed.advance(visualGeneration, m.coerceAtMost(visualEnd), visualEnd)
@@ -4430,6 +4455,13 @@ class CrossfadeController(
         const val LOOP_ARM_LEAD_MS = 12_000L
         const val LOOP_MIN_LEAD_MS = 9_000L
         const val LOOP_BUILD_TIMEOUT_MS = 8_000L
+
+        /** The incoming player must already hold audio through its audible handover, plus a cushion. */
+        const val LOOP_HANDOFF_BUFFER_SAFETY_MS = 1_500L
+
+        /** Keep the deck running briefly for the incoming stream to catch up, but never past its audible handover. */
+        const val LOOP_HANDOFF_WAIT_GRACE_SECONDS = 2.0
+        const val LOOP_HANDOFF_FINAL_GUARD_SECONDS = 1.0
 
         /** After the incoming player starts, how long its clock settles before it is measured against the deck. */
         const val LOOP_ALIGN_SETTLE_SECONDS = 1.2

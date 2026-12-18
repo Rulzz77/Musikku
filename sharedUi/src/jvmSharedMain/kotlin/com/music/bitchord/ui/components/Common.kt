@@ -410,11 +410,9 @@ fun SwipeToQueueBox(
                 // Ignore short accidental flings; only commit after 45% of the row.
                 if (abs(offset) >= boxWidth * 0.45f) {
                     haptics.play(Haptic.Select)
-                    if (offset < 0f) {
-                        // Negative offset is a physical left swipe in both LTR and RTL layouts.
-                        (currentOnSwipeToRemove ?: currentOnSwipeToQueue)?.invoke()
-                    } else {
-                        currentOnSwipeToQueue?.invoke()
+                    when (songRowSwipeAction(offset, currentOnSwipeToRemove != null)) {
+                        SongRowSwipeAction.REMOVE -> currentOnSwipeToRemove?.invoke()
+                        SongRowSwipeAction.QUEUE -> currentOnSwipeToQueue?.invoke()
                     }
                 }
             }
@@ -461,6 +459,17 @@ fun SwipeToQueueBox(
         content()
     }
 }
+
+/** The action a horizontal row swipe commits after crossing its threshold. */
+internal enum class SongRowSwipeAction { QUEUE, REMOVE }
+
+/**
+ * Maps the physical drag offset to its action. A left swipe only removes when
+ * the current row explicitly offers removal; ordinary song lists keep their
+ * historical queue behaviour in both directions.
+ */
+internal fun songRowSwipeAction(offsetPx: Float, canRemove: Boolean): SongRowSwipeAction =
+    if (offsetPx < 0f && canRemove) SongRowSwipeAction.REMOVE else SongRowSwipeAction.QUEUE
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -189,6 +189,19 @@ enum class SongSort {
  * same flows and applies changes to the live ExoPlayer instance immediately —
  * no restart, no rebinding.
  */
+/**
+ * Whether a download may start under the Wi-Fi-only setting.
+ *
+ * [connectedToWifi] is null only when there is no active default network.
+ * In that offline state, let the downloader surface its ordinary network
+ * error rather than reporting that a Wi-Fi restriction blocked it.
+ * A present network with an unknown or non-Wi-Fi transport is rejected.
+ */
+internal fun downloadsAllowedOnConnection(
+    wifiOnlyDownloads: Boolean,
+    connectedToWifi: Boolean?,
+): Boolean = !wifiOnlyDownloads || connectedToWifi != false
+
 internal fun normalizeCrossfadeSeconds(value: Int): Int = value.coerceIn(0, 12)
 
 internal fun normalizeEqualizerBalance(value: Float): Float =
@@ -287,19 +300,17 @@ object AppSettings {
     val downloadQuality = MutableStateFlow(DownloadQuality.LOSSLESS)
 
     /**
-     * Refuse to start a download while the connection charges for data.
+     * Refuse to start a download unless the active default network uses the
+     * Wi-Fi transport. This deliberately differs from [meteredConnection]:
+     * an unmetered Ethernet connection is not Wi-Fi, and streaming quality
+     * still uses the metered/unmetered distinction independently.
      *
-     * Metered rather than literally-Wi-Fi, the same test [effectiveAudioQuality]
-     * makes, because the thing worth protecting is the bill and not the radio: a
-     * tethered hotspot is Wi-Fi that costs money, and an unmetered home
-     * connection is worth using whether or not it arrives over Wi-Fi.
+     * A Wi-Fi hotspot is still Wi-Fi from Android's point of view; the setting
+     * controls the device's active network transport, not how that hotspot
+     * reaches the internet.
      *
-     * On by default, and that is a deliberate change of behaviour for anyone
-     * updating. [downloadQuality] defaulting to Lossless means a tap that used
-     * to spend four megabytes of mobile data can now spend thirty-five, and of
-     * the two ways to get that wrong — silently overspending a data plan, or
-     * refusing with a sentence naming the switch that would allow it — only the
-     * second is recoverable by the person it happens to.
+     * On by default. The download quality can be Lossless, so the transport
+     * check protects against starting a large download over mobile data.
      */
     val wifiOnlyDownloads = MutableStateFlow(true)
 
@@ -328,6 +339,15 @@ object AppSettings {
 
     /** Whether the active network charges for data. `null` while offline. */
     val meteredConnection = MutableStateFlow<Boolean?>(null)
+
+    /**
+     * Whether the active default network exposes the Wi-Fi transport.
+     *
+     * `null` means there is no active network. An active network whose
+     * capabilities cannot be read is treated as non-Wi-Fi, so a failed
+     * capability lookup cannot accidentally bypass the download restriction.
+     */
+    val wifiConnection = MutableStateFlow<Boolean?>(null)
 
     // `losslessAudio` used to live here, behind a "Prefer lossless" switch on
     // the Sources screen. It is gone: sources are asked for their best and each
@@ -953,15 +973,14 @@ object AppSettings {
     ): AudioQuality = if (metered == true) cellular else wifi
 
     /**
-     * Whether a download may start on the connection in hand.
+     * Whether a download may start on the current default network.
      *
-     * A null [meteredConnection] means there is no active network, and that is
-     * deliberately allowed through: a download with nothing to download over
-     * fails on the network and says so, which is true, where refusing it here
-     * would blame a Wi-Fi setting for an outage.
+     * Offline is kept distinct from an active non-Wi-Fi connection: with no
+     * network, the downloader reports the real network failure; with cellular,
+     * Ethernet, or an unknown active transport, Wi-Fi-only blocks the start.
      */
     val downloadsAllowedNow: Boolean
-        get() = !wifiOnlyDownloads.value || meteredConnection.value != true
+        get() = downloadsAllowedOnConnection(wifiOnlyDownloads.value, wifiConnection.value)
 
     /**
      * [authStore] is the application's own, passed in rather than opened again:
@@ -1344,17 +1363,37 @@ object AppSettings {
     }
 
     /**
-     * Track the active network so [effectiveAudioQuality] can answer without
-     * touching ConnectivityManager. Stream resolution happens off the main
-     * thread mid-playback; a callback keeps that lookup off the hot path and
-     * lets the settings page show which ceiling is currently in force.
+     * Track the active network's metered state and Wi-Fi transport separately.
+     * Streaming quality reads the former; Wi-Fi-only downloads read the latter.
+     * The callback keeps both lookups off their respective call sites and
+     * refreshes them whenever the default network changes.
      */
     private fun watchConnection(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
         val refresh = {
-            meteredConnection.value = runCatching {
-                if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
-            }.getOrNull()
+            val activeNetworkResult = runCatching { manager.activeNetwork }
+            if (activeNetworkResult.isFailure) {
+                // A failed connectivity lookup is not evidence of Wi-Fi.
+                wifiConnection.value = false
+                meteredConnection.value = null
+            } else {
+                val activeNetwork = activeNetworkResult.getOrNull()
+                if (activeNetwork == null) {
+                    // Preserve the offline state so the downloader can report
+                    // its actual connectivity failure instead of a Wi-Fi block.
+                    wifiConnection.value = null
+                    meteredConnection.value = null
+                } else {
+                    val capabilities = runCatching {
+                        manager.getNetworkCapabilities(activeNetwork)
+                    }.getOrNull()
+                    wifiConnection.value =
+                        capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                    meteredConnection.value = runCatching {
+                        manager.isActiveNetworkMetered
+                    }.getOrNull()
+                }
+            }
         }
         refresh()
         runCatching {

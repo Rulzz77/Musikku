@@ -821,6 +821,28 @@ private suspend fun TextureView.captureAmbientFrameAt(
  * clip's own shape, for the caller to crop exactly as the view does. Where
  * that copy fails, read back off the view instead, as [captureAt] does.
  */
+/**
+ * Keeps a still snapshot no larger than the area its video occupies in the view.
+ *
+ * A contained portrait clip may be letterboxed in a landscape player. Fitting
+ * against width alone would capture a full-width portrait bitmap that is much
+ * taller than the visible video; fitting both dimensions avoids that needless
+ * allocation. Cropped content still scales enough to cover the entire view.
+ */
+internal fun canvasStillCaptureScale(
+    videoWidth: Int,
+    videoHeight: Int,
+    viewWidth: Int,
+    viewHeight: Int,
+    contained: Boolean,
+): Float {
+    if (videoWidth <= 0 || videoHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) return 0f
+    val widthScale = viewWidth.toFloat() / videoWidth
+    val heightScale = viewHeight.toFloat() / videoHeight
+    val requestedScale = if (contained) minOf(widthScale, heightScale) else maxOf(widthScale, heightScale)
+    return minOf(1f, requestedScale)
+}
+
 private suspend fun TextureView.copyStill(
     video: VideoSize,
     clipAspect: Float,
@@ -831,17 +853,10 @@ private suspend fun TextureView.copyStill(
     val videoWidth = (video.width * video.pixelWidthHeightRatio).roundToInt()
     val videoHeight = video.height
     if (videoWidth <= 0 || videoHeight <= 0 || width <= 0 || height <= 0) return null
-    // No bigger than the view shows it: across its width when contained, and
-    // covering it when cropped.
+    // Keep contained snapshots within the actual portrait video area. Cropped
+    // snapshots still cover the view so their transition crop matches playback.
     val contained = contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect > 0f && clipAspect < 1f
-    val scale = minOf(
-        1f,
-        if (contained) {
-            width.toFloat() / videoWidth
-        } else {
-            maxOf(width.toFloat() / videoWidth, height.toFloat() / videoHeight)
-        },
-    )
+    val scale = canvasStillCaptureScale(videoWidth, videoHeight, width, height, contained)
     val bitmap = Bitmap.createBitmap(
         (videoWidth * scale).roundToInt().coerceAtLeast(1),
         (videoHeight * scale).roundToInt().coerceAtLeast(1),

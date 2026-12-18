@@ -347,7 +347,10 @@ object AppSettings {
      * capabilities cannot be read is treated as non-Wi-Fi, so a failed
      * capability lookup cannot accidentally bypass the download restriction.
      */
-    val wifiConnection = MutableStateFlow<Boolean?>(null)
+    // Fail closed until the initial network capability lookup completes.
+    // watchConnection switches this to null only after confirming there is no
+    // active network at all.
+    val wifiConnection = MutableStateFlow<Boolean?>(false)
 
     // `losslessAudio` used to live here, behind a "Prefer lossless" switch on
     // the Sources screen. It is gone: sources are asked for their best and each
@@ -1369,7 +1372,12 @@ object AppSettings {
      * refreshes them whenever the default network changes.
      */
     private fun watchConnection(context: Context) {
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        if (manager == null) {
+            wifiConnection.value = false
+            meteredConnection.value = null
+            return
+        }
         val refresh = {
             val activeNetworkResult = runCatching { manager.activeNetwork }
             if (activeNetworkResult.isFailure) {

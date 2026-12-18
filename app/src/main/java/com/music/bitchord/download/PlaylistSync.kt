@@ -10,6 +10,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -111,6 +113,7 @@ object PlaylistSync {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scope.launch {
             var was: Pair<Boolean, Boolean>? = null
+            var wasWifiOnly: Boolean? = null
             AppSettings.syncDownloadedPlaylists
                 .combine(AppSettings.downloadLikedSongs) { playlists, liked -> playlists to liked }
                 .combine(AppSettings.wifiOnlyDownloads) { settings, wifiOnly -> settings to wifiOnly }
@@ -120,15 +123,18 @@ object PlaylistSync {
                     val before = was
                     if (playlists || liked) {
                         schedule(app, wifiOnly, replace = before != null)
-                        // Only a switch just turned on, not every launch with
-                        // one already on: the catch-up below handles those.
+                        // Turning a sync switch on or changing the network
+                        // policy deserves an immediate check, not just a new
+                        // periodic schedule.
                         val turnedOn = before != null &&
                             ((playlists && !before.first) || (liked && !before.second))
-                        if (turnedOn) checkNow(app)
+                        val networkPolicyChanged = wasWifiOnly != null && wasWifiOnly != wifiOnly
+                        if (turnedOn || networkPolicyChanged) checkNow(app)
                     } else if (before != null) {
                         cancel(app)
                     }
                     was = settings
+                    wasWifiOnly = wifiOnly
                 }
         }
         scope.launch {
@@ -202,11 +208,26 @@ object PlaylistSync {
         )
     }
 
-    private fun constraints(wifiOnly: Boolean): Constraints = Constraints.Builder()
-        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-        .setRequiresBatteryNotLow(true)
-        .setRequiresStorageNotLow(true)
-        .build()
+    private fun constraints(wifiOnly: Boolean): Constraints {
+        val builder = Constraints.Builder()
+        if (wifiOnly) {
+            // WorkManager 2.10+ can wait for the actual Wi-Fi transport on
+            // Android 9+. On Android 8/8.1, fall back to unmetered network as
+            // the safer approximation; Downloads still performs the exact
+            // TRANSPORT_WIFI check before accepting or fetching each track.
+            val wifiRequest = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            builder.setRequiredNetworkRequest(wifiRequest, NetworkType.UNMETERED)
+        } else {
+            builder.setRequiredNetworkType(NetworkType.CONNECTED)
+        }
+        return builder
+            .setRequiresBatteryNotLow(true)
+            .setRequiresStorageNotLow(true)
+            .build()
+    }
 
     private fun catchUpDue(context: Context): Boolean =
         System.currentTimeMillis() - prefs(context).getLong(KEY_LAST_CHECK, 0L) >= CATCH_UP_MILLIS

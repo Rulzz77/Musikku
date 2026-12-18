@@ -408,12 +408,16 @@ fun SwipeToQueueBox(
             ) {
                 val offset = try { swipeStateHolder.value?.requireOffset() ?: 0f } catch (e: Exception) { 0f }
                 // Ignore short accidental flings; only commit after 45% of the row.
-                if (abs(offset) >= boxWidth * 0.45f) {
-                    haptics.play(Haptic.Select)
-                    when (songRowSwipeAction(offset, currentOnSwipeToRemove != null)) {
-                        SongRowSwipeAction.REMOVE -> currentOnSwipeToRemove?.invoke()
-                        SongRowSwipeAction.QUEUE -> currentOnSwipeToQueue?.invoke()
+                when (songRowSwipeAction(offset, boxWidth, currentOnSwipeToRemove != null)) {
+                    SongRowSwipeAction.REMOVE -> {
+                        haptics.play(Haptic.Select)
+                        currentOnSwipeToRemove?.invoke()
                     }
+                    SongRowSwipeAction.QUEUE -> {
+                        haptics.play(Haptic.Select)
+                        currentOnSwipeToQueue?.invoke()
+                    }
+                    SongRowSwipeAction.NONE -> Unit
                 }
             }
             false // never actually dismiss; snap back
@@ -461,15 +465,21 @@ fun SwipeToQueueBox(
 }
 
 /** The action a horizontal row swipe commits after crossing its threshold. */
-internal enum class SongRowSwipeAction { QUEUE, REMOVE }
+internal enum class SongRowSwipeAction { NONE, QUEUE, REMOVE }
 
 /**
- * Maps the physical drag offset to its action. A left swipe only removes when
- * the current row explicitly offers removal; ordinary song lists keep their
- * historical queue behaviour in both directions.
+ * Maps a horizontal drag to its action after the row-width threshold. Short
+ * accidental flings are ignored. A left swipe removes only when the current
+ * row explicitly offers removal; ordinary lists keep their old queue action.
  */
-internal fun songRowSwipeAction(offsetPx: Float, canRemove: Boolean): SongRowSwipeAction =
-    if (offsetPx < 0f && canRemove) SongRowSwipeAction.REMOVE else SongRowSwipeAction.QUEUE
+internal fun songRowSwipeAction(
+    offsetPx: Float,
+    rowWidthPx: Float,
+    canRemove: Boolean,
+): SongRowSwipeAction {
+    if (rowWidthPx <= 0f || abs(offsetPx) < rowWidthPx * 0.45f) return SongRowSwipeAction.NONE
+    return if (offsetPx < 0f && canRemove) SongRowSwipeAction.REMOVE else SongRowSwipeAction.QUEUE
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -111,6 +111,7 @@ object PlaylistSync {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scope.launch {
             var was: Pair<Boolean, Boolean>? = null
+            var wasWifiOnly: Boolean? = null
             AppSettings.syncDownloadedPlaylists
                 .combine(AppSettings.downloadLikedSongs) { playlists, liked -> playlists to liked }
                 .combine(AppSettings.wifiOnlyDownloads) { settings, wifiOnly -> settings to wifiOnly }
@@ -119,17 +120,34 @@ object PlaylistSync {
                     val (playlists, liked) = settings
                     val before = was
                     if (playlists || liked) {
-                        schedule(app, wifiOnly, replace = before != null)
-                        // Only a switch just turned on, not every launch with
-                        // one already on: the catch-up below handles those.
+                        schedule(app, replace = before != null)
+                        // Turning a sync switch on or changing the network
+                        // policy deserves an immediate check, not just a new
+                        // periodic schedule.
                         val turnedOn = before != null &&
                             ((playlists && !before.first) || (liked && !before.second))
-                        if (turnedOn) checkNow(app)
+                        val networkPolicyChanged = wasWifiOnly != null && wasWifiOnly != wifiOnly
+                        if (turnedOn || networkPolicyChanged) checkNow(app)
                     } else if (before != null) {
                         cancel(app)
                     }
                     was = settings
+                    wasWifiOnly = wifiOnly
                 }
+        }
+        scope.launch {
+            // WorkManager has no Wi-Fi transport constraint: UNMETERED also
+            // includes Ethernet and excludes metered Wi-Fi hotspots. Work is
+            // therefore scheduled for any connection and the worker's live
+            // Wi-Fi policy gate decides whether it can fetch. Re-enqueue when
+            // the default network becomes Wi-Fi so a skipped cellular run does
+            // not wait for the next periodic interval.
+            var wasWifi = AppSettings.wifiConnection.value
+            AppSettings.wifiConnection.collect { connectedToWifi ->
+                val becameWifi = connectedToWifi == true && wasWifi != true
+                wasWifi = connectedToWifi
+                if (becameWifi && enabled) checkNow(app)
+            }
         }
         scope.launch {
             // Anything that turns a song liked, from any surface: the player,
@@ -160,7 +178,7 @@ object PlaylistSync {
      */
     fun checkNow(context: Context, approved: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<PlaylistSyncWorker>()
-            .setConstraints(constraints(AppSettings.wifiOnlyDownloads.value))
+            .setConstraints(constraints())
             .setInputData(workDataOf(KEY_APPROVED to approved))
             .build()
         val policy = if (approved) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
@@ -174,7 +192,7 @@ object PlaylistSync {
      */
     private fun checkLikedSoon(context: Context) {
         val request = OneTimeWorkRequestBuilder<PlaylistSyncWorker>()
-            .setConstraints(constraints(AppSettings.wifiOnlyDownloads.value))
+            .setConstraints(constraints())
             .setInitialDelay(LIKED_SETTLE_SECONDS, TimeUnit.SECONDS)
             .setInputData(workDataOf(KEY_LIKED_ONLY to true))
             .build()
@@ -188,13 +206,13 @@ object PlaylistSync {
         work.cancelUniqueWork(LIKED_WORK)
     }
 
-    private fun schedule(context: Context, wifiOnly: Boolean, replace: Boolean) {
+    private fun schedule(context: Context, replace: Boolean) {
         val request = PeriodicWorkRequestBuilder<PlaylistSyncWorker>(
             PERIOD_HOURS,
             TimeUnit.HOURS,
             FLEX_HOURS,
             TimeUnit.HOURS,
-        ).setConstraints(constraints(wifiOnly)).build()
+        ).setConstraints(constraints()).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             PERIODIC_WORK,
             if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
@@ -202,8 +220,11 @@ object PlaylistSync {
         )
     }
 
-    private fun constraints(wifiOnly: Boolean): Constraints = Constraints.Builder()
-        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+    private fun constraints(): Constraints = Constraints.Builder()
+        // NetworkType.UNMETERED is not Wi-Fi: Ethernet may be unmetered, while
+        // a Wi-Fi hotspot may be metered. The worker performs the exact
+        // TRANSPORT_WIFI check through AppSettings.downloadsAllowedNow.
+        .setRequiredNetworkType(NetworkType.CONNECTED)
         .setRequiresBatteryNotLow(true)
         .setRequiresStorageNotLow(true)
         .build()

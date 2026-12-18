@@ -244,34 +244,43 @@ class DownloadStoreTest {
     // ---- When a download may start -----------------------------------------
 
     /**
-     * The Wi-Fi-only gate, including the case that is easiest to get backwards:
-     * offline. A null [AppSettings.meteredConnection] means there is no active
-     * network at all, and refusing there would blame a Wi-Fi setting for an
-     * outage — the download is let through to fail on the network and say so.
+     * Wi-Fi-only is about the active transport, not whether Android considers
+     * the network metered. In particular, unmetered Ethernet must not pass and
+     * a metered Wi-Fi hotspot is still Wi-Fi. Offline remains distinct from an
+     * active non-Wi-Fi network.
      */
     @Test
-    fun `wifi-only refuses metered connections and nothing else`() {
+    fun `wifi-only follows Wi-Fi transport rather than metered status`() {
         val wifiOnly = AppSettings.wifiOnlyDownloads.value
         val metered = AppSettings.meteredConnection.value
+        val wifi = AppSettings.wifiConnection.value
         try {
             AppSettings.wifiOnlyDownloads.value = true
-            AppSettings.meteredConnection.value = true
+
+            // Cellular is blocked even when the network reports unmetered.
+            AppSettings.wifiConnection.value = false
+            AppSettings.meteredConnection.value = false
             assertFalse(AppSettings.downloadsAllowedNow)
 
-            AppSettings.meteredConnection.value = false
+            // Wi-Fi is allowed even when a hotspot is metered.
+            AppSettings.wifiConnection.value = true
+            AppSettings.meteredConnection.value = true
             assertTrue(AppSettings.downloadsAllowedNow)
 
-            // Offline: not this setting's business.
+            // An offline device is not rejected by a Wi-Fi-only policy.
+            AppSettings.wifiConnection.value = null
             AppSettings.meteredConnection.value = null
             assertTrue(AppSettings.downloadsAllowedNow)
 
-            // Off, and mobile data is fair game again.
+            // Turning the option off permits cellular downloads again.
             AppSettings.wifiOnlyDownloads.value = false
+            AppSettings.wifiConnection.value = false
             AppSettings.meteredConnection.value = true
             assertTrue(AppSettings.downloadsAllowedNow)
         } finally {
             AppSettings.wifiOnlyDownloads.value = wifiOnly
             AppSettings.meteredConnection.value = metered
+            AppSettings.wifiConnection.value = wifi
         }
     }
 

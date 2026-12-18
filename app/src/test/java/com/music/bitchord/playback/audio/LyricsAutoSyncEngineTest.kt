@@ -63,6 +63,28 @@ class LyricsAutoSyncEngineTest {
     }
 
     @Test
+    fun recoversNegativeOffsetWhenLyricsLeadTheAudio() {
+        val engine = LyricsAutoSyncEngine { _, _ -> }
+        val lines = listOf(
+            LyricLine(1_000L, "one", sungUntilMs = 1_600L),
+            LyricLine(3_200L, "two", sungUntilMs = 3_800L),
+            LyricLine(5_400L, "three", sungUntilMs = 6_000L),
+            LyricLine(7_600L, "four", sungUntilMs = 8_200L),
+        )
+        val positions = LongArray(300) { it * 40L }
+        val heard = FloatArray(positions.size) { index ->
+            val lyricClock = positions[index] - 750L
+            if (lines.any { line ->
+                    lyricClock in line.timeMs..(line.sungUntilMs ?: line.timeMs)
+                }
+            ) 1f else 0.05f
+        }
+
+        assertEquals(-750, engine.computeBestOffset(lines, positions, heard) ?: Int.MAX_VALUE)
+        engine.cancel()
+    }
+
+    @Test
     fun rejectsFlatAudioEnvelopeInsteadOfGuessingOffset() {
         val engine = LyricsAutoSyncEngine { _, _ -> }
         val lines = listOf(

@@ -8,19 +8,22 @@ import kotlin.test.assertEquals
 class PlaylistSwipeActionTest {
 
     @Test
-    fun `left swipe removes only when current row is editable`() {
-        assertEquals(SongRowSwipeAction.REMOVE, songRowSwipeAction(-240f, canRemove = true))
-        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(-240f, canRemove = false))
+    fun `left swipe removes only after threshold on editable rows`() {
+        assertEquals(SongRowSwipeAction.NONE, songRowSwipeAction(-449f, 1_000f, canRemove = true))
+        assertEquals(SongRowSwipeAction.REMOVE, songRowSwipeAction(-450f, 1_000f, canRemove = true))
+        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(-450f, 1_000f, canRemove = false))
     }
 
     @Test
-    fun `right swipe always keeps its queue action`() {
-        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(240f, canRemove = true))
-        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(240f, canRemove = false))
+    fun `right swipe always keeps its queue action after threshold`() {
+        assertEquals(SongRowSwipeAction.NONE, songRowSwipeAction(449f, 1_000f, canRemove = true))
+        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(450f, 1_000f, canRemove = true))
+        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(450f, 1_000f, canRemove = false))
     }
 
     @Test
-    fun `zero offset does not request playlist removal`() {
-        assertEquals(SongRowSwipeAction.QUEUE, songRowSwipeAction(0f, canRemove = true))
+    fun `zero offset and unmeasured rows never trigger an action`() {
+        assertEquals(SongRowSwipeAction.NONE, songRowSwipeAction(0f, 1_000f, canRemove = true))
+        assertEquals(SongRowSwipeAction.NONE, songRowSwipeAction(-500f, 0f, canRemove = true))
     }
 }

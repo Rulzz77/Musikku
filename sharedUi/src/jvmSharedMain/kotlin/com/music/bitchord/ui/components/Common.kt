@@ -283,8 +283,6 @@ fun SongRow(
      */
     onMore: (() -> Unit)? = null,
     onSwipeToQueue: (() -> Unit)? = null,
-    /** Removes this track when the listener swipes the row physically to the left. */
-    onSwipeToRemove: (() -> Unit)? = null,
     /** A double tap on the artwork, distinct from the row's single-tap play action. */
     onArtworkDoubleTap: (() -> Unit)? = null,
     /**
@@ -342,6 +340,8 @@ fun SongRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Keep destructive playlist controls available even for unresolved imported rows. */
     showTrailingWhenUnavailable: Boolean = false,
+    /** Removes this track when the listener swipes the row physically to the left. */
+    onSwipeToRemove: (() -> Unit)? = null,
 ) {
     SwipeToQueueBox(
         onSwipeToQueue = onSwipeToQueue,

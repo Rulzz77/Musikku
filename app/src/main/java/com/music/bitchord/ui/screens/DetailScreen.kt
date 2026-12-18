@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
@@ -66,7 +65,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -811,21 +809,11 @@ fun DetailScreen(
                             isPlaying = isCurrent && isPlaying,
                             activeTint = palette.accent,
                             searchPlayingStyle = true,
-                            trailing = if (canRemoveTrack) {
-                                {
-                                    IconButton(
-                                        onClick = { onRemoveSongFromPlaylist?.invoke(song) },
-                                        modifier = Modifier.size(40.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.RemoveCircleOutline,
-                                            contentDescription = stringResource(R.string.remove_from_playlist),
-                                            tint = palette.onBackgroundVariant,
-                                        )
-                                    }
-                                }
-                            } else null,
-                            showTrailingWhenUnavailable = canRemoveTrack,
+                            onSwipeToRemove = if (canRemoveTrack) {
+                                { onRemoveSongFromPlaylist?.invoke(song) }
+                            } else {
+                                null
+                            },
                         )
                         if (position < matches.lastIndex) {
                             HorizontalDivider(

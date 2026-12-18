@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
@@ -260,10 +261,10 @@ fun libraryGrid(available: Dp): LibraryGridSpec {
 /**
  * One track row, used by search, library and detail pages.
  *
- * Swiping it either way queues the track or plays it next, per
- * [AppSettings.swipeToPlayNext] — the row springs back rather than
- * dismissing, since nothing is being removed. Long-press opens the actions
- * menu.
+ * Swiping queues the track or plays it next, per [AppSettings.swipeToPlayNext].
+ * Editable playlist rows can also provide [onSwipeToRemove], which reserves
+ * a physical left swipe for removing that track. The row always springs back;
+ * long-press opens the actions menu.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -339,9 +340,12 @@ fun SongRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Keep destructive playlist controls available even for unresolved imported rows. */
     showTrailingWhenUnavailable: Boolean = false,
+    /** Removes this track when the listener swipes the row physically to the left. */
+    onSwipeToRemove: (() -> Unit)? = null,
 ) {
     SwipeToQueueBox(
         onSwipeToQueue = onSwipeToQueue,
+        onSwipeToRemove = onSwipeToRemove,
         modifier = modifier,
     ) {
         SongRowContent(
@@ -350,7 +354,11 @@ fun SongRow(
             onLongPress = onLongPress,
             onMore = onMore ?: onLongPress,
             onArtworkDoubleTap = onArtworkDoubleTap,
-            modifier = if (onSwipeToQueue != null) Modifier.background(rowBackground) else modifier,
+            modifier = if (onSwipeToQueue != null || onSwipeToRemove != null) {
+                Modifier.background(rowBackground)
+            } else {
+                modifier
+            },
             trackNumber = trackNumber,
             subtitleColor = subtitleColor,
             downloadedTint = downloadedTint,
@@ -367,18 +375,20 @@ fun SongRow(
 }
 
 /**
- * Wraps content with a swipe gesture revealing [QueueSwipeBackground] that
- * triggers [onSwipeToQueue] when swiped past 45% of width and snaps back.
- * If [onSwipeToQueue] is null, renders [content] directly.
+ * Wraps content with a swipe gesture revealing a queue or playlist-removal
+ * action. A physical left swipe uses [onSwipeToRemove] when supplied; every
+ * other swipe keeps the existing queue behaviour. The row springs back after
+ * the action rather than being dismissed by the swipe container.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeToQueueBox(
     onSwipeToQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onSwipeToRemove: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (onSwipeToQueue == null) {
+    if (onSwipeToQueue == null && onSwipeToRemove == null) {
         content()
         return
     }
@@ -388,15 +398,26 @@ fun SwipeToQueueBox(
     var boxWidth by remember { mutableFloatStateOf(0f) }
 
     val currentOnSwipeToQueue by rememberUpdatedState(onSwipeToQueue)
+    val currentOnSwipeToRemove by rememberUpdatedState(onSwipeToRemove)
 
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled && currentOnSwipeToQueue != null) {
+            if (
+                value != SwipeToDismissBoxValue.Settled &&
+                (currentOnSwipeToQueue != null || currentOnSwipeToRemove != null)
+            ) {
                 val offset = try { swipeStateHolder.value?.requireOffset() ?: 0f } catch (e: Exception) { 0f }
-                // Only queue if the physical drag reached half the box width, ignoring short accidental flings.
-                if (abs(offset) >= boxWidth * 0.45f) {
-                    haptics.play(Haptic.Select)
-                    currentOnSwipeToQueue?.invoke()
+                // Ignore short accidental flings; only commit after 45% of the row.
+                when (songRowSwipeAction(offset, boxWidth, currentOnSwipeToRemove != null)) {
+                    SongRowSwipeAction.REMOVE -> {
+                        haptics.play(Haptic.Select)
+                        currentOnSwipeToRemove?.invoke()
+                    }
+                    SongRowSwipeAction.QUEUE -> {
+                        haptics.play(Haptic.Select)
+                        currentOnSwipeToQueue?.invoke()
+                    }
+                    SongRowSwipeAction.NONE -> Unit
                 }
             }
             false // never actually dismiss; snap back
@@ -407,8 +428,8 @@ fun SwipeToQueueBox(
 
     // The row reveals "Queue" from the first pixel of the drag, but it only
     // *commits* past 45% of the width — so without this the label is a promise
-    // the finger can't check. One light tick at the crossing is the whole point:
-    // let go now and it queues.
+    // the finger can't check. One light tick at the crossing marks the action
+    // now revealed: queue, Play Next, or remove from playlist.
     LaunchedEffect(swipeState, boxWidth) {
         if (boxWidth <= 0f) return@LaunchedEffect
         val armAt = boxWidth * 0.45f
@@ -432,21 +453,49 @@ fun SwipeToQueueBox(
     SwipeToDismissBox(
         state = swipeState,
         modifier = modifier.onSizeChanged { boxWidth = it.width.toFloat() },
-        backgroundContent = { QueueSwipeBackground(swipeState) },
+        backgroundContent = {
+            QueueSwipeBackground(
+                swipeState = swipeState,
+                canSwipeToRemove = onSwipeToRemove != null,
+            )
+        },
     ) {
         content()
     }
 }
 
+/** The action a horizontal row swipe commits after crossing its threshold. */
+internal enum class SongRowSwipeAction { NONE, QUEUE, REMOVE }
+
+/**
+ * Maps a horizontal drag to its action after the row-width threshold. Short
+ * accidental flings are ignored. A left swipe removes only when the current
+ * row explicitly offers removal; ordinary lists keep their old queue action.
+ */
+internal fun songRowSwipeAction(
+    offsetPx: Float,
+    rowWidthPx: Float,
+    canRemove: Boolean,
+): SongRowSwipeAction {
+    if (rowWidthPx <= 0f || abs(offsetPx) < rowWidthPx * 0.45f) return SongRowSwipeAction.NONE
+    return if (offsetPx < 0f && canRemove) SongRowSwipeAction.REMOVE else SongRowSwipeAction.QUEUE
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueSwipeBackground(swipeState: SwipeToDismissBoxState) {
+private fun QueueSwipeBackground(
+    swipeState: SwipeToDismissBoxState,
+    canSwipeToRemove: Boolean,
+) {
     val playNext by AppUi.host.swipeToPlayNext.collectAsStateWithLifecycle()
+    val queueBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    val removeBackground = MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
     Row(
         modifier = Modifier
             .fillMaxSize()
             .drawWithContent {
                 val offset = try { swipeState.requireOffset() } catch (e: Exception) { 0f }
+                drawRect(if (canSwipeToRemove && offset < 0f) removeBackground else queueBackground)
                 if (offset > 0f) {
                     clipRect(left = 0f, top = 0f, right = offset, bottom = size.height) {
                         this@drawWithContent.drawContent()
@@ -457,14 +506,27 @@ private fun QueueSwipeBackground(swipeState: SwipeToDismissBoxState) {
                     }
                 }
             }
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
             .padding(horizontal = PAGE_GUTTER),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         QueueSwipeLabel(playNext)
-        QueueSwipeLabel(playNext)
+        if (canSwipeToRemove) {
+            RemoveSwipeLabel()
+        } else {
+            QueueSwipeLabel(playNext)
+        }
     }
+}
+
+@Composable
+private fun RemoveSwipeLabel() {
+    Icon(
+        imageVector = Icons.Rounded.RemoveCircleOutline,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.error,
+        modifier = Modifier.size(22.dp),
+    )
 }
 
 @Composable

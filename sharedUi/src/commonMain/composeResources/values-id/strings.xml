@@ -381,4 +381,7 @@
     <string name="library_pinned_title">Disematkan</string>
     <string name="library_filter_all">Semua</string>
     <string name="library_filter_device">Di perangkat</string>
+    <string name="search_filter_songs">Lagu</string>
+    <string name="search_filter_videos">Video</string>
+    <string name="search_top_result">Hasil teratas</string>
 </resources>

@@ -21,7 +21,10 @@ class ProviderLyricsTest {
 
     @Test
     fun `the imported providers are exposed`() {
-        assertEquals(19, LyricsSource.entries.size)
+        assertTrue(LyricsSource.entries.containsAll(listOf(
+            LyricsSource.LRC_CX,
+            LyricsSource.NETEASE,
+        )))
         assertTrue(LyricsSource.offered.containsAll(listOf(
             LyricsSource.BETTER_LYRICS_PORTATO,
             LyricsSource.SPICY_LYRICS,

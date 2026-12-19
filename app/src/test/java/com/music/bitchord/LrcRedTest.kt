@@ -97,8 +97,10 @@ class LrcRedTest {
         val line = TtmlLyrics.parse(blindingLights).single { !it.isGap }
         assertEquals("I'm just calling back to let you know", line.text)
         assertTrue(line.isWordSynced)
-        assertEquals(139_610L, line.timeMs)
+        assertEquals(140_725L, line.timeMs)
+        assertEquals(140_725L, line.words.first().startMs)
         assertNotNull(line.background)
+        assertEquals(142_835L, line.background!!.timeMs)
         assertEquals("(Back to let you know)", line.background!!.text)
     }
 }

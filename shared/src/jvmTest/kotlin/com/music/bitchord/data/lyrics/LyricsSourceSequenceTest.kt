@@ -22,6 +22,8 @@ class LyricsSourceSequenceTest {
         assertTrue(LyricsSource.BINI_LYRICS in sources)
         assertTrue(LyricsSource.SPICY_LYRICS in sources)
         assertTrue(LyricsSource.LRCLIB in sources)
+        assertTrue(LyricsSource.LRC_CX in sources)
+        assertTrue(LyricsSource.NETEASE in sources)
     }
 
     @Test

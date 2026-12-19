@@ -1382,12 +1382,12 @@ internal fun ShelfCard(
                 icon = Icons.Rounded.LibraryMusic,
             )
             "local:cache" -> ServiceCard(
-                colors = listOf(Color(0xFF42275A), Color(0xFF734B6D)),
+                colors = listOf(Color(0xFF245347), Color(0xFF6D9B72)),
                 trackKey = "local:cache",
                 icon = Icons.Rounded.Cached,
             )
             "local:webdav" -> ServiceCard(
-                colors = listOf(Color(0xFF3A1C71), Color(0xFFD76D77)),
+                colors = listOf(Color(0xFF365C45), Color(0xFFB2BF72)),
                 trackKey = "local:webdav",
                 icon = Icons.Rounded.Folder,
             )

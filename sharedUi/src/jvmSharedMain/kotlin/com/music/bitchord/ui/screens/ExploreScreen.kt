@@ -319,14 +319,14 @@ private fun duotone(shadow: Color, highlight: Color): ColorFilter {
 
 /** For a button that came without YouTube's colour: muted, never neon. */
 private fun fallbackMoodColor(title: String): Color = when ((title.hashCode() and Int.MAX_VALUE) % 8) {
-    0 -> Color(0xFFCC6A55)
-    1 -> Color(0xFFC07A92)
-    2 -> Color(0xFF9C8AC0)
-    3 -> Color(0xFF8090C8)
-    4 -> Color(0xFFD0A060)
-    5 -> Color(0xFF6A88B0)
-    6 -> Color(0xFF7AAED0)
-    else -> Color(0xFF86B890)
+    0 -> Color(0xFFA65D40)
+    1 -> Color(0xFF356C5A)
+    2 -> Color(0xFF476A9B)
+    3 -> Color(0xFF748B53)
+    4 -> Color(0xFFB78B45)
+    5 -> Color(0xFF527C9D)
+    6 -> Color(0xFF4C8A85)
+    else -> Color(0xFF6F986A)
 }
 
 /** Gap between mood cards, in both directions. */

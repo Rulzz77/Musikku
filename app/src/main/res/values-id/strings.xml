@@ -179,6 +179,7 @@
     <string name="top_albums">Album teratas</string>
     <string name="top_genres">Genre teratas</string>
     <string name="cancel_all">Batalkan semua</string>
+    <string name="settings_integrations">Integrasi</string>
     <string name="language">Bahasa</string>
     <string name="app_language">Bahasa aplikasi</string>
     <string name="app_language_description">Pilih bahasa Inggris atau Indonesia untuk MusikKu.</string>
@@ -1100,6 +1101,7 @@
     <string name="settings_search_empty">Tidak ada pengaturan yang cocok dengan “%1$s”</string>
 
 
+    <string name="settings_lyrics">Lirik</string>
     <string name="content_preferences">Preferensi konten</string>
     <string name="hide_recents">Sembunyikan bagian Terbaru</string>
     <string name="hide_home_videos">Sembunyikan video dari Beranda</string>

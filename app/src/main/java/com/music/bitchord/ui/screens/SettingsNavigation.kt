@@ -35,7 +35,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             LOCAL_MUSIC -> SfIcons.LibraryMusic
             STORAGE -> SfIcons.Storage
             YOUR_DATA -> SfIcons.YourData
-                    LANGUAGE -> SfIcons.Language
+            LANGUAGE -> SfIcons.Language
         }
 }
 

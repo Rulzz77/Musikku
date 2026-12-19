@@ -15,11 +15,12 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     PLAYBACK(R.string.playback),
     CONTENT_PREFERENCES(R.string.content_preferences),
     APPEARANCE(R.string.appearance),
+    LYRICS(R.string.settings_lyrics),
+    INTEGRATIONS(R.string.settings_integrations),
     PERFORMANCE(R.string.performance),
     LOCAL_MUSIC(R.string.local_music),
     STORAGE(R.string.storage),
     YOUR_DATA(R.string.your_data),
-    MISCELLANEOUS(R.string.miscellaneous),
     LANGUAGE(R.string.language),
     ;
 
@@ -29,6 +30,8 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             PLAYBACK -> SfIcons.PlayCircle
             CONTENT_PREFERENCES -> SfIcons.Video
             APPEARANCE -> SfIcons.Appearance
+            LYRICS -> SfIcons.Notes
+            INTEGRATIONS -> SfIcons.Apps
             PERFORMANCE -> SfIcons.Performance
             LOCAL_MUSIC -> SfIcons.LibraryMusic
             STORAGE -> SfIcons.Storage

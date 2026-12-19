@@ -180,62 +180,58 @@ fun LibraryScreen(
                 }
             }
 
-            if (selectedFilter == LibraryFilter.ALL) {
-                item(key = "replay") { replay() }
+            // Put collection filters directly below the page title so the user
+            // can choose what to browse before scrolling through shortcuts.
+            item(key = "library-filters") {
+                LibraryFilterChips(
+                    selected = selectedFilter,
+                    onSelected = { selectedFilterName = it.name },
+                )
             }
 
-            if (showDevice) {
-                if (quickLinks.isNotEmpty()) {
-                    item(key = "quick-access") {
-                        Column {
-                            Column(
-                                modifier = Modifier.padding(
-                                    start = PAGE_GUTTER,
-                                    end = PAGE_GUTTER,
-                                    top = 10.dp,
-                                    bottom = 2.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
+            // Device folders and connected services share one Quick Access
+            // section rather than appearing as unrelated blocks in the feed.
+            if (showDevice && (quickLinks.isNotEmpty() || sourceLinks.isNotEmpty())) {
+                item(key = "quick-access") {
+                    Column {
+                        if (quickLinks.isNotEmpty()) {
+                            Column {
                                 Text(
                                     text = stringResource(Res.string.library_quick_access),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                     ),
                                     color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(
+                                        start = PAGE_GUTTER,
+                                        end = PAGE_GUTTER,
+                                        top = 10.dp,
+                                        bottom = 2.dp,
+                                    ),
                                 )
+                                LibraryLinkList(links = quickLinks, onClick = onShelfItemClick)
                             }
-                            LibraryLinkList(links = quickLinks, onClick = onShelfItemClick)
+                        }
+                        if (sourceLinks.isNotEmpty()) {
+                            Column(Modifier.padding(bottom = 8.dp)) {
+                                Text(
+                                    text = stringResource(Res.string.library_sources_title),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        start = PAGE_GUTTER,
+                                        end = PAGE_GUTTER,
+                                        top = 6.dp,
+                                        bottom = 8.dp,
+                                    ),
+                                )
+                                LibrarySourceChips(sourceLinks, onShelfItemClick)
+                            }
                         }
                     }
                 }
-                if (sourceLinks.isNotEmpty()) {
-                    item(key = "library-sources") {
-                        Column(Modifier.padding(bottom = 8.dp)) {
-                            Text(
-                                text = stringResource(Res.string.library_sources_title),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    start = PAGE_GUTTER,
-                                    end = PAGE_GUTTER,
-                                    top = 6.dp,
-                                    bottom = 8.dp,
-                                ),
-                            )
-                            LibrarySourceChips(sourceLinks, onShelfItemClick)
-                        }
-                    }
-                }
-            }
-
-            item(key = "library-filters") {
-                LibraryFilterChips(
-                    selected = selectedFilter,
-                    onSelected = { selectedFilterName = it.name },
-                )
             }
 
             if (showPlaylists) {
@@ -328,6 +324,13 @@ fun LibraryScreen(
                         onShowAll = { onShowAll(emptyPlaylists) },
                     )
                 }
+            }
+
+            // Replay is still available in the All view, but follows the
+            // collection shelves so it no longer competes with the Library's
+            // primary browsing controls at the top.
+            if (selectedFilter == LibraryFilter.ALL) {
+                item(key = "replay") { replay() }
             }
         }
     }

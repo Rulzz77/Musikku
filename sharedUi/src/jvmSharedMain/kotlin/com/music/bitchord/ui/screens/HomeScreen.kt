@@ -100,6 +100,8 @@ private val HOME_TITLE_LIFT = 14.dp
 private const val RECENTS_TITLE = "Recents"
 private val HOME_RECENT_CARD_WIDTH = 168.dp
 private const val HOME_QUICK_ACCESS_LIMIT = 4
+private val HOME_ACCENT = Color(0xFFB8E86A)
+private val HOME_ACCENT_TEXT = Color(0xFF1D2915)
 
 private fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
     song ?: return { false }
@@ -354,14 +356,14 @@ private fun HomeMoodChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val background = if (selected) Color(0xFFC6F36A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f)
-    val foreground = if (selected) Color(0xFF17200B) else MaterialTheme.colorScheme.onSurface
+    val background = if (selected) HOME_ACCENT else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f)
+    val foreground = if (selected) HOME_ACCENT_TEXT else MaterialTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
             .clip(CircleShape)
             .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Text(
             text = label,
@@ -389,7 +391,7 @@ private fun HomeQuickAccessGrid(
     if (visibleItems.isEmpty()) return
     val isCurrentItem = items.playingItemMatcher(currentSong)
 
-    Column(Modifier.padding(bottom = 22.dp)) {
+    Column(Modifier.padding(bottom = 24.dp)) {
         Text(
             text = stringResource(Res.string.home_continue_listening),
             style = MaterialTheme.typography.titleMedium.copy(
@@ -405,10 +407,10 @@ private fun HomeQuickAccessGrid(
         )
         Column(
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             visibleItems.chunked(2).forEach { rowItems ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowItems.forEach { item ->
                         HomeQuickAccessCard(
                             item = item,
@@ -437,19 +439,22 @@ private fun HomeQuickAccessCard(
 ) {
     Row(
         modifier = modifier
-            .height(58.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
+            .height(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (isCurrent) HOME_ACCENT.copy(alpha = 0.12f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
-            .padding(6.dp),
+            .padding(7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surface),
         ) {
             AsyncImage(
@@ -473,8 +478,11 @@ private fun HomeQuickAccessCard(
         ) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (isCurrent) androidx.compose.ui.text.font.FontWeight.SemiBold
+                    else androidx.compose.ui.text.font.FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -493,7 +501,7 @@ private fun HomeQuickAccessCard(
 
 @Composable
 private fun HomeQuickAccessSkeleton() {
-    Column(Modifier.padding(bottom = 22.dp)) {
+    Column(Modifier.padding(bottom = 24.dp)) {
         Box(
             modifier = Modifier
                 .padding(start = PAGE_GUTTER, top = 8.dp, bottom = 10.dp)
@@ -504,16 +512,16 @@ private fun HomeQuickAccessSkeleton() {
         )
         Column(
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             repeat(2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(2) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(58.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .height(64.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)),
                         )
                     }
@@ -658,8 +666,11 @@ private fun HomeRecentCard(
         Spacer(Modifier.height(10.dp))
         Text(
             text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = if (isCurrent) androidx.compose.ui.text.font.FontWeight.SemiBold
+                else androidx.compose.ui.text.font.FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -832,7 +843,7 @@ private fun HomeTitle(
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                .background(Color(0xFF202B24)),
             contentAlignment = Alignment.Center,
         ) {
             val logoModifier = Modifier
@@ -848,7 +859,7 @@ private fun HomeTitle(
                 Icon(
                     painter = painterResource(Res.drawable.ic_logo),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = Color.White,
                     modifier = logoModifier,
                 )
             }
@@ -1371,12 +1382,12 @@ internal fun ShelfCard(
                 icon = Icons.Rounded.LibraryMusic,
             )
             "local:cache" -> ServiceCard(
-                colors = listOf(Color(0xFF42275A), Color(0xFF734B6D)),
+                colors = listOf(Color(0xFF245347), Color(0xFF6D9B72)),
                 trackKey = "local:cache",
                 icon = Icons.Rounded.Cached,
             )
             "local:webdav" -> ServiceCard(
-                colors = listOf(Color(0xFF3A1C71), Color(0xFFD76D77)),
+                colors = listOf(Color(0xFF365C45), Color(0xFFB2BF72)),
                 trackKey = "local:webdav",
                 icon = Icons.Rounded.Folder,
             )

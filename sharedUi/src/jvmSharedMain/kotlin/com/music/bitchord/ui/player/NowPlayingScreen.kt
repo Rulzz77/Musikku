@@ -366,7 +366,7 @@ private fun FullscreenLyricsAmbientBackdrop(
         clipKey = trackKey,
     )
 
-    Box(modifier = modifier.background(Color(0xFF25212D))) {
+    Box(modifier = modifier.background(Color(0xFF1B211D))) {
         KawarpLyricsBackdrop(
             imageUrl = imageUrl,
             canvasFrame = canvasFrame,
@@ -411,7 +411,7 @@ private fun LyricsViewBackdrop(
                 imageUrl
             }
             val blurRadius = with(LocalDensity.current) { blurPx.coerceIn(0, 40).toFloat().toDp() }
-            Box(modifier = modifier.background(Color(0xFF111018))) {
+            Box(modifier = modifier.background(Color(0xFF101512))) {
                 if (!selectedImage.isNullOrBlank()) {
                     AsyncImage(
                         model = selectedImage,
@@ -446,7 +446,7 @@ private fun LyricsViewBackdrop(
                 ArtworkMeshBackdrop(
                     mesh = mesh,
                     modifier = Modifier.fillMaxSize(),
-                    fallback = Color(0xFF17141D),
+                    fallback = Color(0xFF171E19),
                 )
                 Box(
                     Modifier.fillMaxSize().background(

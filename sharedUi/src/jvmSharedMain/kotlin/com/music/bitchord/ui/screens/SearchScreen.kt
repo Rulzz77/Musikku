@@ -250,7 +250,14 @@ fun SearchScreen(
             // the app has one look for "pick one of these".
             if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
                 PillSegmentedControl(
-                    options = SearchFilter.entries.map { it.label },
+                    options = listOf(
+                        stringResource(Res.string.library_filter_all),
+                        stringResource(Res.string.search_filter_songs),
+                        stringResource(Res.string.search_filter_videos),
+                        stringResource(Res.string.albums),
+                        stringResource(Res.string.artists),
+                        stringResource(Res.string.playlists),
+                    ),
                     selectedIndex = filter.ordinal,
                     onSelect = { onFilterChange(SearchFilter.entries[it]) },
                     modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 6.dp),
@@ -353,7 +360,13 @@ fun SearchScreen(
                         section.title?.let { title ->
                             item(key = "search-section:$title") {
                                 Text(
-                                    text = title,
+                                    text = when (title) {
+                                        SearchSectionTitle.SONGS -> stringResource(Res.string.search_filter_songs)
+                                        SearchSectionTitle.ARTISTS -> stringResource(Res.string.artists)
+                                        SearchSectionTitle.ALBUMS -> stringResource(Res.string.albums)
+                                        SearchSectionTitle.PLAYLISTS -> stringResource(Res.string.playlists)
+                                        SearchSectionTitle.MORE -> stringResource(Res.string.more)
+                                    },
                                     modifier = Modifier.padding(
                                         start = PAGE_GUTTER,
                                         end = PAGE_GUTTER,
@@ -417,17 +430,19 @@ fun SearchScreen(
     }
 }
 
-private data class SearchSection(val title: String?, val rows: List<SearchResult>)
+private enum class SearchSectionTitle { SONGS, ARTISTS, ALBUMS, PLAYLISTS, MORE }
+
+private data class SearchSection(val title: SearchSectionTitle?, val rows: List<SearchResult>)
 
 /** The unfiltered page is useful only when its mixed result types are readable at a glance. */
 private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
     return listOf(
-        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
-        SearchSection("Artists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
-        SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
-        SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
-        SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
+        SearchSection(SearchSectionTitle.SONGS, rows.filterIsInstance<SearchResult.Track>()),
+        SearchSection(SearchSectionTitle.ARTISTS, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
+        SearchSection(SearchSectionTitle.ALBUMS, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
+        SearchSection(SearchSectionTitle.PLAYLISTS, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
+        SearchSection(SearchSectionTitle.MORE, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
     ).filter { it.rows.isNotEmpty() }
 }
 
@@ -533,7 +548,7 @@ private fun TopResultCard(
             .contextClick(onLongPress),
     ) {
         Text(
-            text = "Top result",
+            text = stringResource(Res.string.search_top_result),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )

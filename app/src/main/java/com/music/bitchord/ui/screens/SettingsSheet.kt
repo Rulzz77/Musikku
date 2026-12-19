@@ -2935,7 +2935,7 @@ private inline fun SearchableSettingsGroup(
 internal fun SettingsPageTitle(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.headlineLarge,
+        style = MaterialTheme.typography.headlineMedium,
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
     )
@@ -2997,9 +2997,9 @@ internal fun SettingsGroup(
 }
 
 @Composable
-internal fun RowDivider() {
+internal fun RowDivider(startInset: Dp = TEXT_INSET) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = TEXT_INSET),
+        modifier = Modifier.padding(start = startInset),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outline,
     )
@@ -3314,7 +3314,7 @@ internal fun SegmentedControl(
 private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
     SettingsGroup {
         SettingsCategory.entries.forEachIndexed { index, category ->
-            if (index > 0) RowDivider()
+            if (index > 0) RowDivider(startInset = ROW_INSET + 36.dp + ICON_GAP)
             SettingsRow(
                 iconContent = {
                     Box(

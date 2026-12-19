@@ -7,8 +7,7 @@ import com.music.bitchord.ui.icons.SfIcons
 
 /**
  * The groups of Settings that are pages of their own, in the order the main
- * page lists them. Account, Listen Together and Audio quality aren't here:
- * they stay on the main page, where they always were.
+ * page lists them. Audio quality stays on the main page for quick access.
  */
 enum class SettingsCategory(@param:StringRes val title: Int) {
     DOWNLOADS(R.string.downloads),
@@ -36,8 +35,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             LOCAL_MUSIC -> SfIcons.LibraryMusic
             STORAGE -> SfIcons.Storage
             YOUR_DATA -> SfIcons.YourData
-            MISCELLANEOUS -> SfIcons.Miscellaneous
-            LANGUAGE -> SfIcons.Language
+                    LANGUAGE -> SfIcons.Language
         }
 }
 

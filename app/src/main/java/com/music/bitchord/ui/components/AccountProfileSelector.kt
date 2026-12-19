@@ -138,7 +138,7 @@ fun AccountProfileSelector(
                 }
                 }
                 item { SelectorAction(SfIcons.Close, stringResource(R.string.manage_accounts)) { managing = !managing } }
-                item { SelectorAction(SfIcons.Settings, stringResource(R.string.settings), onClick = onOpenSettings) }
+                item { SelectorAction(SfIcons.Tune, stringResource(R.string.settings), onClick = onOpenSettings) }
             }
         }
     }

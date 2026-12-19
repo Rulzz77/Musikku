@@ -604,12 +604,8 @@ fun SettingsScreen(
             }
 
 
-            // The row that used to sit at the top of this group was called
-            // "Lossless / HQ Audio" and toggled `SourceRegistry.setModuleEnabled` —
-            // it switched the *module source* on and off, not lossless. Sources
-            // above lists that as the module's own row now. Lossless itself is no
-            // longer a setting at all — see
-            // [SourceResolver.requestForNow][com.music.bitchord.data.sources.SourceResolver.requestForNow].
+            // Keep this group focused on stream quality and supported codecs.
+            // Source providers and their setup live under Integrations.
             SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
                 // One line on purpose: it qualifies the row above rather than
                 // being a setting of its own, so it reads as part of Sources.

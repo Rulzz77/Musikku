@@ -22,7 +22,7 @@ class TtmlLyricsOffsetTest {
 
     @Test
     fun appliesAppleLyricOffsetToLineWordsAndSyllables() {
-        val line = TtmlLyrics.parse(document("500")).single()
+        val line = TtmlLyrics.parse(document("0.500")).single()
         val firstWord = line.words.first()
 
         assertEquals(1_500L, line.timeMs)
@@ -52,7 +52,7 @@ class TtmlLyricsOffsetTest {
 
     @Test
     fun negativeOffsetNeverProducesNegativePlaybackTimes() {
-        val line = TtmlLyrics.parse(document("-1500")).single()
+        val line = TtmlLyrics.parse(document("-1.500")).single()
 
         assertEquals(0L, line.timeMs)
         assertEquals(2, line.words.first().syllables.size)

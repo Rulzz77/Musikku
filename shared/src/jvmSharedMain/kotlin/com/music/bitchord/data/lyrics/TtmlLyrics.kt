@@ -84,8 +84,9 @@ object TtmlLyrics {
 
     /**
      * Apple TTML may include a global lyricOffset on its audio metadata node.
-     * It is expressed in milliseconds and applies to the line, every timed
-     * word/syllable, and any separately-rendered background vocal.
+     * It is expressed as a TTML clock value in seconds. Convert it to
+     * milliseconds and apply it to the line, every timed word/syllable, and
+     * any separately-rendered background vocal.
      */
     private fun readLyricOffset(document: org.w3c.dom.Document): Long {
         val elements = document.getElementsByTagName("*")
@@ -97,7 +98,7 @@ object TtmlLyrics {
                 val attribute = attributes.item(attributeIndex) ?: continue
                 if (!attribute.nodeName.substringAfter(':').equals("lyricOffset", ignoreCase = true)) continue
                 val raw = attribute.nodeValue.orEmpty().trim()
-                return raw.toDoubleOrNull()?.toLong() ?: time(raw) ?: 0L
+                return time(raw) ?: 0L
             }
         }
         return 0L

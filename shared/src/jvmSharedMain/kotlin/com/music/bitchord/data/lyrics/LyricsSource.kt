@@ -100,6 +100,11 @@ enum class LyricsSource(
         detail = "Contributed by listeners, so it has what nobody licensed",
         wordSynced = true,
     ),
+    LRC_CX(
+        label = "LrcAPI",
+        detail = "Matched TTML word timing and LRC from api.lrc.cx",
+        wordSynced = true,
+    ),
     YOUTUBE_TRANSCRIPT(
         label = "YouTube captions",
         detail = "Timed captions matched to the exact playing video",
@@ -121,6 +126,11 @@ enum class LyricsSource(
         detail = "Whole lines, strong outside the English catalogue; manual selection until a track match can be verified",
         wordSynced = false,
         manualOnly = true,
+    ),
+    NETEASE(
+        label = "NetEase",
+        detail = "YRC word timing with LRC fallback; strong Chinese catalogue",
+        wordSynced = true,
     ),
     LRCLIB(
         label = "LRCLIB",

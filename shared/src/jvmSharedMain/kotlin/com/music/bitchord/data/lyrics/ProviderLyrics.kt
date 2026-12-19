@@ -75,9 +75,9 @@ object ProviderLyrics {
 /** QQ/QRC and NetEase YRC: millisecond line and word ranges. */
 object KaraokeLrc {
     private val LINE = Regex("""^\[(\d{1,8}),(\d{1,8})](.*)$""")
-    private val PREFIX_WORD = Regex("""\((\d{1,8}),(\d{1,8})(?:,\d{1,8})?\)([^()]*)""")
-    private val SUFFIX_WORD = Regex("""([^()]*)\((\d{1,8}),(\d{1,8})(?:,\d{1,8})?\)""")
-    private val WORD_TIME = Regex("""\(\d{1,8},\d{1,8}(?:,\d{1,8})?\)""")
+    private val PREFIX_WORD = Regex("""\((\d{1,8}),(\d{1,8})(?:,-?\d{1,8})?\)([^()]*)""")
+    private val SUFFIX_WORD = Regex("""([^()]*)\((\d{1,8}),(\d{1,8})(?:,-?\d{1,8})?\)""")
+    private val WORD_TIME = Regex("""\(\d{1,8},\d{1,8}(?:,-?\d{1,8})?\)""")
     private val CONTENT = Regex("""LyricContent\s*=\s*\"([^\"]*)\"""", RegexOption.IGNORE_CASE)
 
     fun looksLike(raw: String): Boolean = lyricContent(raw).lineSequence().any { line ->

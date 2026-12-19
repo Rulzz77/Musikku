@@ -64,6 +64,7 @@ object TtmlLyrics {
             runCatching { isExpandEntityReferences = false }
         }
         val document = factory.newDocumentBuilder().parse(InputSource(StringReader(ttml)))
+        val lyricOffsetMs = readLyricOffset(document)
         val paragraphs = document.getElementsByTagName("p")
 
         // The line and the voice that sang it, kept together: which side of the
@@ -72,7 +73,7 @@ object TtmlLyrics {
         for (i in 0 until paragraphs.length) {
             val paragraph = paragraphs.item(i) as? Element ?: continue
             val line = lineFrom(paragraph) ?: continue
-            sung += line to paragraph.qualified("ttm:agent").takeIf { it.isNotEmpty() }
+            sung += line.shiftTimes(lyricOffsetMs) to paragraph.qualified("ttm:agent").takeIf { it.isNotEmpty() }
         }
         sung.sortBy { it.first.timeMs }
 
@@ -80,6 +81,55 @@ object TtmlLyrics {
         sung.mapIndexed { index, (line, _) -> line.copy(alignment = sides[index]) }
             .withInstrumentalGaps()
     }.getOrDefault(emptyList())
+
+    /**
+     * Apple TTML may include a global lyricOffset on its audio metadata node.
+     * It is expressed in milliseconds and applies to the line, every timed
+     * word/syllable, and any separately-rendered background vocal.
+     */
+    private fun readLyricOffset(document: org.w3c.dom.Document): Long {
+        val elements = document.getElementsByTagName("*")
+        for (index in 0 until elements.length) {
+            val element = elements.item(index) as? Element ?: continue
+            if (!element.tagName.substringAfter(':').equals("audio", ignoreCase = true)) continue
+            val attributes = element.attributes ?: continue
+            for (attributeIndex in 0 until attributes.length) {
+                val attribute = attributes.item(attributeIndex) ?: continue
+                if (!attribute.nodeName.substringAfter(':').equals("lyricOffset", ignoreCase = true)) continue
+                val raw = attribute.nodeValue.orEmpty().trim()
+                return raw.toDoubleOrNull()?.toLong() ?: time(raw) ?: 0L
+            }
+        }
+        return 0L
+    }
+
+    private fun LyricLine.shiftTimes(offsetMs: Long): LyricLine {
+        if (offsetMs == 0L) return this
+
+        fun shift(value: Long): Long = (value + offsetMs).coerceAtLeast(0L)
+
+        val shiftedWords = words.map { word ->
+            val start = shift(word.startMs)
+            word.copy(
+                startMs = start,
+                endMs = shift(word.endMs).coerceAtLeast(start),
+                syllables = word.syllables.map { syllable ->
+                    val syllableStart = shift(syllable.startMs)
+                    syllable.copy(
+                        startMs = syllableStart,
+                        endMs = shift(syllable.endMs).coerceAtLeast(syllableStart),
+                    )
+                },
+            )
+        }
+
+        return copy(
+            timeMs = shift(timeMs),
+            words = shiftedWords,
+            sungUntilMs = sungUntilMs?.let(::shift),
+            background = background?.shiftTimes(offsetMs),
+        )
+    }
 
     /** One optional parser feature, set if this parser has it. */
     private fun DocumentBuilderFactory.harden(feature: String, value: Boolean = true) {

@@ -341,7 +341,7 @@ private val PortraitClipScrim = Brush.verticalGradient(
  */
 /** PixelCopy samples the existing Canvas Surface at roughly 30fps without a synchronous view readback. */
 private const val FULLSCREEN_CANVAS_AMBIENT_REFRESH_MS = 34L
-/** Spicy's ambient layer is intentionally tiny; blur and scaling happen on the GPU. */
+/** The live ambient layer is intentionally tiny; blur and scaling happen on the GPU. */
 private const val FULLSCREEN_CANVAS_AMBIENT_FRAME_PX = 80
 /** Feather the video into its own enlarged, blurred live frame to hide the pane boundary. */
 private const val FULLSCREEN_CANVAS_EDGE_FADE_FRACTION = 0.42f
@@ -1604,7 +1604,7 @@ fun NowPlayingScreen(
                 showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
-    val lyricsShareEnabled = lyricsShareAvailable && lyricsSource != LyricsSource.SPICY_LYRICS
+    val lyricsShareEnabled = lyricsShareAvailable
     val lyricPicker = rememberLyricsPicker(
         song = song,
         lines = lyrics,
@@ -1613,12 +1613,6 @@ fun NowPlayingScreen(
         haptics = haptics,
         onCard = { lyricsShare = it },
     )
-    LaunchedEffect(lyricsSource) {
-        if (lyricsSource == LyricsSource.SPICY_LYRICS) {
-            lyricPicker.cancel()
-            lyricsShare = null
-        }
-    }
     // Nothing here resets [lyricsOpen] on a track change, deliberately. The
     // panel is a place, not a property of the track: someone reading along who
     // skips — or who simply lets the queue run on — means to carry on reading,

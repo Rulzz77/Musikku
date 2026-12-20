@@ -114,8 +114,6 @@ object LyricsRepository {
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
         /** Manual selection may opt into providers whose responses lack track identity. */
         allowManualOnlySources: Boolean = false,
-        /** MusikKu backend route; the Spicy secret never enters the client. */
-        spicyLyricsEndpoint: String? = null,
     ): Result? = coroutineScope {
         // With no duration, only sources keyed to the exact YouTube video can
         // run. Name/length catalogues silently match another edit when passed
@@ -163,7 +161,6 @@ object LyricsRepository {
                         recording,
                         hit,
                         documents::get,
-                        spicyLyricsEndpoint,
                     )?.let { result(source, it.lines, it.attribution) }
                     onSourceResult?.invoke(source, found)
                     found
@@ -211,15 +208,7 @@ object LyricsRepository {
         hit: BiniLyrics.Hit?,
         /** Fetches a document once per lookup, however many sources want it. */
         get: suspend (String) -> String?,
-        spicyLyricsEndpoint: String?,
     ): Fetched? {
-        if (source == LyricsSource.SPICY_LYRICS) {
-            val endpoint = spicyLyricsEndpoint ?: return null
-            val url = SpicyLyrics.requestUrl(endpoint, title, artist, album, durationMs) ?: return null
-            val response = lyricsGetSlow(url) ?: return null
-            val parsed = SpicyLyrics.parse(response) ?: return null
-            return Fetched(parsed.lines, parsed.attribution)
-        }
         val found = when (source) {
             LyricsSource.LRC_RED -> LrcRed.lyrics(title, artist, durationMs, isrc, get)
             LyricsSource.BETTER_LYRICS -> BetterLyrics.lyrics(title, artist, durationMs, album)
@@ -245,8 +234,7 @@ object LyricsRepository {
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist, durationMs)
             // Community TTML is a local per-track override, never an online provider.
-            LyricsSource.COMMUNITY_TTML,
-            LyricsSource.SPICY_LYRICS -> null
+            LyricsSource.COMMUNITY_TTML -> null
         }
         return found?.let(::Fetched)
     }

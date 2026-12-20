@@ -7,7 +7,7 @@
 - Production application ID: `id.musikku.player`
 - Development application ID: `id.musikku.dev`
 - Internal Android namespace: `com.music.bitchord` (retained intentionally for the first low-risk fork)
-- Fork version: `1.2.4`, versionCode `189`
+- Fork version: `1.2.5`, versionCode `190`
 
 ## Important upstream dependencies
 

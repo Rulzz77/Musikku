@@ -250,9 +250,7 @@ fun SpotifyImportAlert(
     }
 
     AlertScaffold(hazeState = hazeState, onDismiss = {
-        if (!working && !replacementSearching) {
-            if (unmatched != null && resolvedSongs.isNotEmpty()) finishImport() else onDismiss()
-        }
+        if (!working && !replacementSearching) onDismiss()
     }) {
         Column(
             modifier = Modifier
@@ -584,6 +582,13 @@ fun SpotifyImportAlert(
                 emphasised = true,
                 onClick = ::finishImport,
                 enabled = !working && resolvedSongs.isNotEmpty(),
+            )
+            AlertRule()
+            AlertAction(
+                label = stringResource(R.string.cancel),
+                emphasised = false,
+                onClick = onDismiss,
+                enabled = !working,
             )
         } else {
             AlertAction(

@@ -148,7 +148,6 @@ class DownloaderResumeTest {
 
     @Test
     fun `a changed ETag never appends bytes from a different source file`() {
-        runBlocking {
         server.enqueue(
             MockResponse()
                 .setResponseCode(206)
@@ -156,6 +155,7 @@ class DownloaderResumeTest {
                 .setHeader("ETag", "\"asset-v2\"")
                 .setBody("12345"),
         )
+
         assertThrows(ResumeRejectedException::class.java) {
             runBlocking {
                 Downloader.fetchDirectResumable(

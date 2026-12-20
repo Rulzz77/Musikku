@@ -287,6 +287,138 @@ object Downloader {
             written
         }
     }
+ 
+
+    /**
+     * Resume a direct source only when its probe supplied a strong ETag and
+     * demonstrated byte-range support. Every response must carry the same ETag
+     * and exact range; otherwise the caller discards the checkpoint and starts
+     * this track again rather than splicing two different files together.
+     */
+    internal suspend fun fetchDirectResumable(
+        url: String,
+        headers: Map<String, String>,
+        sink: OutputStream,
+        resumeValidator: String,
+        startPosition: Long,
+        expectedTotal: Long?,
+        onProgress: (written: Long, total: Long) -> Unit,
+        onTotalKnown: (Long) -> Unit,
+    ): Long = withContext(Dispatchers.IO) {
+        require(strongEtag(resumeValidator) == resumeValidator) {
+            "A strong ETag is required to resume this source"
+        }
+        if (startPosition < 0L || (expectedTotal != null && startPosition > expectedTotal)) {
+            throw ResumeRejectedException("The saved source download position is invalid")
+        }
+
+        var position = startPosition
+        var total = expectedTotal
+        val buffer = ByteArray(BUFFER_BYTES)
+
+        while (total == null || position < total) {
+            coroutineContext.ensureActive()
+            val request = Request.Builder()
+                .url(url)
+                .apply {
+                    headers.forEach { (name, value) -> header(name, value) }
+                    header("Range", "bytes=$position-")
+                    header("If-Range", resumeValidator)
+                }
+                .build()
+
+            Http.client.newCall(request).execute().use { response ->
+                val status = response.code
+                if (status == 408 || status == 425 || status == 429 || status >= 500) {
+                    throw IOException("Temporary download server response (HTTP $status)")
+                }
+                if (status == 412 || status == 416 || (position > 0L && status == 200)) {
+                    throw ResumeRejectedException("The source no longer accepts the saved byte range")
+                }
+                if (status != 200 && status != 206) {
+                    throw IOException("Download failed (HTTP $status)")
+                }
+                if (strongEtag(response.header("ETag")) != resumeValidator) {
+                    throw ResumeRejectedException("The source file changed since the checkpoint was saved")
+                }
+
+                val responseTotal: Long
+                val chunkBytes: Long
+                if (status == 206) {
+                    val range = parseContentRange(response.header("Content-Range"))
+                        ?: throw ResumeRejectedException("The source returned an invalid byte range")
+                    if (range.start != position || range.endInclusive < range.start) {
+                        throw ResumeRejectedException("The source returned a different byte range")
+                    }
+                    responseTotal = range.total
+                    chunkBytes = range.endInclusive - range.start + 1L
+                    if (chunkBytes <= 0L || range.endInclusive >= range.total) {
+                        if (range.endInclusive != range.total - 1L) {
+                            throw ResumeRejectedException("The source returned an out-of-bounds byte range")
+                        }
+                    }
+                } else {
+                    // A server may stop supporting Range after the probe. A
+                    // whole-file response is safe only when no bytes exist yet.
+                    if (position != 0L) {
+                        throw ResumeRejectedException("The source stopped honouring byte ranges")
+                    }
+                    responseTotal = response.header("Content-Length")?.toLongOrNull()
+                        ?.takeIf { it > 0L }
+                        ?: throw IOException("Source did not report its complete file size")
+                    chunkBytes = responseTotal
+                }
+
+                if (total != null && total != responseTotal) {
+                    throw ResumeRejectedException("The source file size changed during download")
+                }
+                total = responseTotal
+                onTotalKnown(responseTotal)
+
+                val body = response.body ?: throw IOException("Download failed: empty response")
+                val source = body.byteStream()
+                var remaining = chunkBytes
+                while (remaining > 0L) {
+                    coroutineContext.ensureActive()
+                    val wanted = minOf(buffer.size.toLong(), remaining).toInt()
+                    val read = source.read(buffer, 0, wanted)
+                    if (read == -1) throw IOException("Source download stopped at ${position}B of $responseTotal")
+                    sink.write(buffer, 0, read)
+                    position += read
+                    remaining -= read
+                    onProgress(position, responseTotal)
+                }
+                sink.flush()
+                (sink as? java.io.FileOutputStream)?.fd?.sync()
+            }
+        }
+
+        if (position != total) throw IOException("Source download ended at ${position}B of $total")
+        position
+    }
+
+    internal data class ContentByteRange(
+        val start: Long,
+        val endInclusive: Long,
+        val total: Long,
+    )
+
+    internal fun parseContentRange(value: String?): ContentByteRange? {
+        val match = Regex("""bytes\\s+(\\d+)-(\\d+)/(\\d+)""", RegexOption.IGNORE_CASE)
+            .matchEntire(value?.trim().orEmpty()) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val end = match.groupValues[2].toLongOrNull() ?: return null
+        val total = match.groupValues[3].toLongOrNull() ?: return null
+        if (total <= 0L || start > end || end >= total) return null
+        return ContentByteRange(start, end, total)
+    }
+
+    internal fun strongEtag(value: String?): String? {
+        val etag = value?.trim()?.takeIf { it.length >= 2 } ?: return null
+        if (etag.startsWith("W/", ignoreCase = true)) return null
+        if (etag.first() != '"' || etag.last() != '"') return null
+        return etag
+    }
 
     /**
      * A container a source's file can be kept in, named for what its opening
@@ -317,7 +449,12 @@ object Downloader {
     /** What [probe] found at the end of a source's URL. */
     internal sealed interface Probe {
         /** Audio, in [container], [totalBytes] long when the server said. */
-        data class File(val container: Container, val totalBytes: Long?) : Probe
+        data class File(
+            val container: Container,
+            val totalBytes: Long?,
+            /** Strong HTTP validator, present only when the probe proved byte-range support. */
+            val resumeValidator: String? = null,
+        ) : Probe
 
         /** An index of the audio rather than the audio — HLS, or DASH when [dash]. */
         data class Manifest(val dash: Boolean) : Probe
@@ -366,7 +503,16 @@ object Downloader {
                 val source = response.body?.source() ?: return@use null
                 source.request(PROBE_BYTES.toLong())
                 val head = source.buffer.readByteArray(minOf(source.buffer.size, PROBE_BYTES.toLong()))
-                sniff(head, response.header("Content-Type").orEmpty(), statedCodec, total)
+                val resumeValidator = if (
+                    response.code == 206 &&
+                    parseContentRange(response.header("Content-Range"))?.start == 0L &&
+                    total != null
+                ) {
+                    strongEtag(response.header("ETag"))
+                } else {
+                    null
+                }
+                sniff(head, response.header("Content-Type").orEmpty(), statedCodec, total, resumeValidator)
             }
         }.onFailure {
             if (it is CancellationException) throw it
@@ -389,14 +535,20 @@ object Downloader {
     }
 
     /** [probe]'s judgement, apart from the request so it can be tested on bytes alone. */
-    internal fun sniff(head: ByteArray, contentType: String, statedCodec: String?, totalBytes: Long?): Probe? {
+    internal fun sniff(
+        head: ByteArray,
+        contentType: String,
+        statedCodec: String?,
+        totalBytes: Long?,
+        resumeValidator: String? = null,
+    ): Probe? {
         val type = contentType.lowercase()
         // Read byte for byte, so a UTF-8 byte-order mark arrives as its three
         // Latin-1 characters rather than as one.
         val text = String(head, Charsets.ISO_8859_1).removePrefix("ï»¿").trimStart()
         if ("mpegurl" in type || text.startsWith("#EXTM3U")) return Probe.Manifest(dash = false)
         if ("dash+xml" in type || "<MPD" in text) return Probe.Manifest(dash = true)
-        return containerOf(head, statedCodec)?.let { Probe.File(it, totalBytes) }
+        return containerOf(head, statedCodec)?.let { Probe.File(it, totalBytes, resumeValidator) }
     }
 
     private fun containerOf(head: ByteArray, statedCodec: String?): Container? {

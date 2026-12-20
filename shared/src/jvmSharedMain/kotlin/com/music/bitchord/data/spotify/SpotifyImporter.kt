@@ -194,7 +194,7 @@ object SpotifyImporter {
                 ?: props?.get("entity")?.jsonObject
                 ?: error("Spotify $collectionLabel entity missing or private")
 
-            val playlistTitle = stateData["name"]?.jsonPrimitive?.content
+            val collectionTitle = stateData["name"]?.jsonPrimitive?.content
                 ?: stateData["title"]?.jsonPrimitive?.content
                 ?: "Imported Spotify ${collectionLabel.replaceFirstChar { it.uppercase() }}"
 
@@ -216,7 +216,10 @@ object SpotifyImporter {
                         title = title.trim(),
                         artist = artists,
                         durationMs = obj.spotifyDurationMs(),
-                        album = obj.spotifyAlbumName(),
+                        // Album embeds do not always repeat the album name on every row.
+                        // Preserve the source album as matching context for every track.
+                        album = obj.spotifyAlbumName()
+                            ?: collectionTitle.takeIf { collection.type == SpotifyImportCollectionType.ALBUM },
                         spotifyId = obj.spotifyTrackId(),
                         // Prefer Spotify's structured first credit. Only use the
                         // first subtitle segment as a fallback when Spotify omitted
@@ -245,7 +248,7 @@ object SpotifyImporter {
                 tracks.addAll(fetchRemainingTracks(collection.id, token, trackListJson.size))
             }
 
-            Pair(playlistTitle, tracks)
+            Pair(collectionTitle, tracks)
         }
 
     /**

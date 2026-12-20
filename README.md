@@ -13,7 +13,7 @@
 
   <p>
     <a href="https://github.com/Rulzz77/Musikku/releases/latest">
-      <img alt="Latest release" src="https://img.shields.io/github/v/release/Rulzz77/Musikku?display_name=tag&style=for-the-badge&color=E879A9">
+      <img alt="Latest release" src="https://img.shields.io/github/v/release/Rulzz77/Musikku?display_name=tag&style=for-the-badge&color=A3E635">
     </a>
     <a href="https://github.com/Rulzz77/Musikku/releases">
       <img alt="Downloads" src="https://img.shields.io/github/downloads/Rulzz77/Musikku/total?style=for-the-badge&color=2ea043">

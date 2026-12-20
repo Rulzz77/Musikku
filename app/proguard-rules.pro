@@ -78,3 +78,13 @@
 -dontwarn javax.script.**
 -dontwarn jdk.dynalink.**
 -dontwarn org.ietf.jgss.**
+
+# ---- Compose player verifier regression --------------------------------------
+# v1.2.6 crashed when ART verified NowPlayingScreen's R8-optimised DEX:
+# VerifyError (Function0 register where an Integer was expected). Keep the
+# large composable entrypoint out of R8 optimisation while leaving the rest
+# of the release build minified and optimised. This is deliberately scoped to
+# the generated file facade and the NowPlayingScreen method only.
+-keep class com.music.bitchord.ui.player.NowPlayingScreenKt {
+    public static *** NowPlayingScreen*(...);
+}

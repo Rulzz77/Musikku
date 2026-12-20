@@ -709,6 +709,7 @@
     <string name="listen_together_custom_server">Pakai server sendiri</string>
     <string name="listen_together_custom_server_footer">Biarkan kosong untuk memakai server bawaan. Kalau kamu menjalankan salinan sendiri, semua orang di pesta harus diarahkan ke server yang sama.</string>
     <string name="listen_together_using_default">Memakai server bawaan</string>
+    <string name="listen_together_no_server_configured">Server belum diatur · ketuk untuk mengisi</string>
     <string name="listen_together_remove_server">Hapus server</string>
     <string name="listen_together_switched_to_default">Beralih ke server bawaan</string>
     <string name="listen_together_custom_server_saved">Server kustom disimpan</string>

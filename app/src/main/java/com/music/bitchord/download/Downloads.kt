@@ -1592,7 +1592,7 @@ object Downloads {
         val downloadFormat: String? = null,
         val taggable: Boolean = true,
         val offlineHls: Manifest? = null,
-        val resumeIdentity: String? = null,
+        var resumeIdentity: String? = null,
         val write: suspend (
             OutputStream,
             startPosition: Long,

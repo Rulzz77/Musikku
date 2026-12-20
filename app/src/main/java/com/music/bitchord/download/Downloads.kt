@@ -1680,15 +1680,38 @@ object Downloads {
     private fun sourceRoute(context: Context, track: Song, kept: Kept): Route? {
         val stream = kept.stream
         return when (val probe = kept.probe) {
-            is Downloader.Probe.File -> Route(
-                extension = probe.container.extension,
-                mimeType = probe.container.mimeType,
-                describe = stream.format.summary,
-                downloadFormat = stream.format.downloadBadge(),
-                write = { sink, _, _, onProgress, _ ->
-                    Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
-                },
-            )
+            is Downloader.Probe.File -> {
+                // A strong ETag from a successful range probe is the only
+                // source-side identity safe enough to resume across process death.
+                // URL query tokens and user headers are deliberately not persisted.
+                val resumeValidator = probe.resumeValidator?.takeIf { probe.totalBytes != null }
+                val resumeIdentity = resumeValidator?.let {
+                    "source-etag:$it:${probe.totalBytes}:${probe.container.extension}:${probe.container.mimeType}"
+                }
+                Route(
+                    extension = probe.container.extension,
+                    mimeType = probe.container.mimeType,
+                    describe = stream.format.summary,
+                    downloadFormat = stream.format.downloadBadge(),
+                    resumeIdentity = resumeIdentity,
+                    write = { sink, startPosition, expectedTotal, onProgress, onTotalKnown ->
+                        if (resumeValidator != null) {
+                            Downloader.fetchDirectResumable(
+                                url = stream.url,
+                                headers = stream.headers,
+                                sink = sink,
+                                resumeValidator = resumeValidator,
+                                startPosition = startPosition,
+                                expectedTotal = expectedTotal,
+                                onProgress = onProgress,
+                                onTotalKnown = onTotalKnown,
+                            )
+                        } else {
+                            Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
+                        }
+                    },
+                )
+            }
             is Downloader.Probe.Manifest -> {
                 val dash = probe.dash
                 val assembled = DownloadStore.storable(stream.format.codec)

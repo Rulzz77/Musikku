@@ -1688,8 +1688,8 @@ object Downloads {
                 val resumeIdentity = resumeValidator?.let {
                     "source-etag:$it:${probe.totalBytes}:${probe.container.extension}:${probe.container.mimeType}"
                 }
-                lateinit var route: Route
-                route = Route(
+                var activeRoute: Route? = null
+                val route = Route(
                     extension = probe.container.extension,
                     mimeType = probe.container.mimeType,
                     describe = stream.format.summary,
@@ -1710,7 +1710,7 @@ object Downloads {
                                     // This only happens after old bytes have been
                                     // rejected and the retry starts clean at byte zero.
                                     // Persist the new ETag identity before further bytes land.
-                                    route.resumeIdentity =
+                                    activeRoute?.resumeIdentity =
                                         "source-etag:$newValidator:$newTotal:${probe.container.extension}:${probe.container.mimeType}"
                                 },
                             )
@@ -1719,6 +1719,7 @@ object Downloads {
                         }
                     },
                 )
+                activeRoute = route
                 route
             }
             is Downloader.Probe.Manifest -> {

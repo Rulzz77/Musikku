@@ -1339,7 +1339,7 @@
     <string name="spotify_import_description_local">Tempelkan tautan album atau daftar putar publik. Lagu dicocokkan di YouTube Music dan disimpan di perangkat ini.</string>
     <string name="spotify_import_done">‘%1$s’ diimpor</string>
     <string name="spotify_import_empty_playlist">Tidak ada lagu di daftar putar ini</string>
-    <string name="spotify_import_failed">Gagal mengimpor daftar putar: %1$s</string>
+    <string name="spotify_import_failed">Gagal mengimpor koleksi Spotify: %1$s</string>
     <string name="spotify_import_fetching">Membaca album atau daftar putar Spotify…</string>
     <string name="spotify_import_hint">Tautan album atau daftar putar Spotify…</string>
     <string name="spotify_import_invalid">Itu bukan tautan album atau daftar putar Spotify.</string>

@@ -299,17 +299,25 @@ class JamInviteLinkTest {
     }
 
     @Test
-    fun `invariant 5 fallback preserves user custom server preference`() = runBlocking {
-        // When custom server probe fails, resolution selects defaultServer with isFallback = true
+    fun `invariant 5 does not contact an unconfigured fallback or erase custom preference`() = runBlocking {
+        val customServer = "https://user-custom.example.com"
+        var defaultProbeCalled = false
         val resolution = ListenTogether.computeHealthResolution(
-            customServer = "https://user-custom.example.com",
+            customServer = customServer,
             probeCustom = { false },
-            probeDefault = { true },
+            probeDefault = {
+                defaultProbeCalled = true
+                true
+            },
         )
-        assertEquals(ListenTogether.defaultServer, resolution.resolvedServer)
-        assertEquals(ListenTogether.Health.ONLINE, resolution.health)
-        assertTrue(resolution.isFallback)
-        // Notice the user's input remains "https://user-custom.example.com" — never overwritten
+
+        // A blank build default is intentional: don't silently contact upstream.
+        assertTrue(ListenTogether.defaultServer.isBlank())
+        assertEquals("", resolution.resolvedServer)
+        assertEquals(ListenTogether.Health.OFFLINE, resolution.health)
+        assertFalse(resolution.isFallback)
+        assertFalse(defaultProbeCalled)
+        assertEquals("https://user-custom.example.com", customServer)
     }
 
     @Test

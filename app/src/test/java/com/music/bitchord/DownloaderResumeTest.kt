@@ -118,6 +118,35 @@ class DownloaderResumeTest {
     }
 
     @Test
+    fun `clean restart adopts the new strong ETag and reports it before writing`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("ETag", "\"asset-v2\"")
+                .setBody("abcdefghij"),
+        )
+        val output = ByteArrayOutputStream()
+        var adopted: Pair<String, Long>? = null
+
+        val written = Downloader.fetchDirectResumable(
+            url = server.url("/stream").toString(),
+            headers = emptyMap(),
+            sink = output,
+            resumeValidator = "\"asset-v1\"",
+            startPosition = 0L,
+            expectedTotal = null,
+            onProgress = { _, _ -> },
+            onTotalKnown = {},
+            onResumeValidatorChanged = { validator, total -> adopted = validator to total },
+        )
+
+        assertEquals(10L, written)
+        assertEquals("abcdefghij", output.toString(Charsets.UTF_8.name()))
+        assertEquals("\"asset-v2\"" to 10L, adopted)
+        assertEquals("bytes=0-", server.takeRequest().getHeader("Range"))
+    }
+
+    @Test
     fun `a changed ETag never appends bytes from a different source file`() = runBlocking {
         server.enqueue(
             MockResponse()

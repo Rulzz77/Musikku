@@ -56,9 +56,11 @@ class StreamFormatInspectorTest {
         block[6] = 0
         block[7] = 34
 
-        val packed = (sampleRate.toLong() shl 12) or
-            ((channels - 1).toLong() shl 9) or
-            ((bitDepth - 1).toLong() shl 4)
+        // FLAC packs the 20-bit sample rate, 3-bit channel count and
+        // 5-bit bit depth into a 28-bit field, not a 32-bit aligned value.
+        val packed = (sampleRate.toLong() shl 8) or
+            ((channels - 1).toLong() shl 5) or
+            (bitDepth - 1).toLong()
         block[18] = (packed shr 20).toByte()
         block[19] = (packed shr 12).toByte()
         block[20] = (packed shr 4).toByte()

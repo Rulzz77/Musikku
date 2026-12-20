@@ -271,9 +271,10 @@ object DownloadStore {
             get() = (stagingFile ?: directPart)?.let(Uri::fromFile) ?: uri
 
         /**
-         * Resumable YouTube streams write to a durable private checkpoint.
-         * Other routes retain the original direct pending-row/.part behaviour,
-         * avoiding a second full-size copy of files that cannot be resumed.
+         * Resumable YouTube streams and direct sources with a strong ETag write
+         * to a durable private checkpoint. Other routes retain the original
+         * direct pending-row/.part behaviour, avoiding an extra full-size copy
+         * where no safe byte checkpoint is possible.
          */
         fun openStream(append: Boolean = false): OutputStream {
             val file = stagingFile ?: directPart

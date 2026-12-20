@@ -20,14 +20,13 @@ import org.junit.Test
 class ProviderLyricsTest {
 
     @Test
-    fun `the imported providers are exposed`() {
+    fun `the remaining providers are exposed`() {
         assertTrue(LyricsSource.entries.containsAll(listOf(
             LyricsSource.LRC_CX,
             LyricsSource.NETEASE,
         )))
         assertTrue(LyricsSource.offered.containsAll(listOf(
             LyricsSource.BETTER_LYRICS_PORTATO,
-            LyricsSource.SPICY_LYRICS,
             LyricsSource.PAXSENIX_SPOTIFY,
             LyricsSource.PAXSENIX_MUSIXMATCH,
             LyricsSource.YOUTUBE_TRANSCRIPT,

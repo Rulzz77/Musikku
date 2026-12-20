@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.data.listentogether.ListenTogether
+import com.music.bitchord.data.listentogether.health
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

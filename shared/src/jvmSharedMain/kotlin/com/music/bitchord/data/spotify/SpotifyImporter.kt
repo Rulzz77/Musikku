@@ -27,6 +27,21 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Kind of public Spotify collection that can be imported from a link. */
+enum class SpotifyImportCollectionType(
+    val path: String,
+    val label: String,
+) {
+    PLAYLIST("playlist", "playlist"),
+    ALBUM("album", "album"),
+}
+
+/** A validated Spotify playlist or album link. */
+data class SpotifyImportCollectionRef(
+    val type: SpotifyImportCollectionType,
+    val id: String,
+)
+
 /** Single track metadata extracted from a Spotify playlist. */
 data class SpotifyImportTrack(
     val title: String,
@@ -86,37 +101,70 @@ object SpotifyImporter {
         isLenient = true
     }
 
-    /** A Spotify playlist id is 22 base-62 characters. */
-    private val PLAYLIST_ID = Regex("""[A-Za-z0-9]{22}""")
+    /** Spotify collection IDs use 22 base-62 characters. */
+    private val SPOTIFY_COLLECTION_ID = Regex("""[A-Za-z0-9]{22}""")
 
     private fun isSpotifyHost(host: String) =
         host == "spotify.com" || host.endsWith(".spotify.com")
 
-    /** Parses a raw user string or link into a Spotify playlist ID if valid. */
-    fun extractPlaylistId(input: String): String? {
+    /**
+     * Parses supported Spotify playlist and album links / URIs.
+     * Only collection URLs are accepted; track and artist links are not import sources.
+     */
+    fun extractCollectionRef(input: String): SpotifyImportCollectionRef? {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return null
 
-        if (trimmed.startsWith("spotify:playlist:")) {
-            val id = trimmed.removePrefix("spotify:playlist:").substringBefore("?").substringBefore("/")
-            return id.takeIf { PLAYLIST_ID.matches(it) }
+        val uriMatch = Regex("""^spotify:(playlist|album):([A-Za-z0-9]{22})(?:[/?#].*)?$""")
+            .matchEntire(trimmed)
+        if (uriMatch != null) {
+            val type = when (uriMatch.groupValues[1]) {
+                "playlist" -> SpotifyImportCollectionType.PLAYLIST
+                "album" -> SpotifyImportCollectionType.ALBUM
+                else -> return null
+            }
+            return SpotifyImportCollectionRef(type, uriMatch.groupValues[2])
         }
 
         val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
         if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
         if (!isSpotifyHost(uri.host?.lowercase().orEmpty())) return null
         val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
-        val playlistIdx = segments.indexOf("playlist")
-        if (playlistIdx == -1 || playlistIdx + 1 >= segments.size) return null
-        return segments[playlistIdx + 1].takeIf { PLAYLIST_ID.matches(it) }
+        val collectionIndex = segments.indexOfFirst { it == "playlist" || it == "album" }
+        if (collectionIndex == -1 || collectionIndex + 1 >= segments.size) return null
+
+        val id = segments[collectionIndex + 1]
+        if (!SPOTIFY_COLLECTION_ID.matches(id)) return null
+        val type = when (segments[collectionIndex]) {
+            "playlist" -> SpotifyImportCollectionType.PLAYLIST
+            "album" -> SpotifyImportCollectionType.ALBUM
+            else -> return null
+        }
+        return SpotifyImportCollectionRef(type, id)
     }
 
-    /**
-     * Fetches public Spotify playlist details from Spotify's embed endpoint.
-     */
+    /** Backwards-compatible playlist-only parser for existing callers. */
+    fun extractPlaylistId(input: String): String? =
+        extractCollectionRef(input)
+            ?.takeIf { it.type == SpotifyImportCollectionType.PLAYLIST }
+            ?.id
+
+    /** Fetches a public Spotify playlist from the embed endpoint. */
     suspend fun fetchPlaylistTracks(playlistId: String): Pair<String, List<SpotifyImportTrack>> =
+        fetchCollectionTracks(SpotifyImportCollectionRef(SpotifyImportCollectionType.PLAYLIST, playlistId))
+
+    /**
+     * Fetches the exact tracks exposed by a public Spotify playlist or album embed.
+     * Playlist continuation is retained; albums are read only from their own track list.
+     */
+    suspend fun fetchCollectionTracks(
+        collection: SpotifyImportCollectionRef,
+    ): Pair<String, List<SpotifyImportTrack>> =
         withContext(Dispatchers.IO) {
-            val url = "https://open.spotify.com/embed/playlist/$playlistId"
+            require(SPOTIFY_COLLECTION_ID.matches(collection.id)) { "Invalid Spotify collection ID" }
+            val collectionPath = collection.type.path
+            val collectionLabel = collection.type.label
+            val url = "https://open.spotify.com/embed/$collectionPath/${collection.id}"
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
@@ -125,7 +173,7 @@ object SpotifyImporter {
             val html = Http.client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful || body.isBlank()) {
-                    error("Failed to load Spotify playlist (HTTP ${response.code})")
+                    error("Failed to load Spotify $collectionLabel (HTTP ${response.code})")
                 }
                 body
             }
@@ -133,7 +181,7 @@ object SpotifyImporter {
             // Extract <script id="__NEXT_DATA__" type="application/json">...</script>
             val scriptRegex = Regex("""<script id="__NEXT_DATA__" type="application/json">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
             val match = scriptRegex.find(html)
-                ?: error("Could not parse Spotify playlist metadata. Make sure the playlist is public.")
+                ?: error("Could not parse Spotify $collectionLabel metadata. Make sure it is public.")
 
             val jsonString = match.groupValues[1]
             val root = json.parseToJsonElement(jsonString).jsonObject
@@ -144,11 +192,11 @@ object SpotifyImporter {
                 ?.get("data")?.jsonObject
                 ?.get("entity")?.jsonObject
                 ?: props?.get("entity")?.jsonObject
-                ?: error("Spotify playlist entity missing or private")
+                ?: error("Spotify $collectionLabel entity missing or private")
 
             val playlistTitle = stateData["name"]?.jsonPrimitive?.content
                 ?: stateData["title"]?.jsonPrimitive?.content
-                ?: "Imported Spotify Playlist"
+                ?: "Imported Spotify ${collectionLabel.replaceFirstChar { it.uppercase() }}"
 
             val trackListJson = stateData["trackList"]?.jsonArray
                 ?: stateData["tracks"]?.jsonArray
@@ -181,20 +229,20 @@ object SpotifyImporter {
             }
 
             if (tracks.isEmpty()) {
-                error("No tracks found in public Spotify playlist.")
+                error("No tracks found in public Spotify $collectionLabel.")
             }
 
             // The embed page stops at its first 100 raw entries. Never report a
             // successful partial import when the continuation request fails.
             // Offset is the raw embed count, not the number of rows we could parse.
-            if (trackListJson.size >= EMBED_TRACK_LIMIT) {
+            if (collection.type == SpotifyImportCollectionType.PLAYLIST && trackListJson.size >= EMBED_TRACK_LIMIT) {
                 val token = props?.get("state")?.jsonObject
                     ?.get("settings")?.jsonObject
                     ?.get("session")?.jsonObject
                     ?.get("accessToken")?.jsonPrimitive?.content
                     ?.takeIf { it.isNotBlank() }
                     ?: error("Spotify only exposed the first 100 tracks and no continuation token. Please retry the import.")
-                tracks.addAll(fetchRemainingTracks(playlistId, token, trackListJson.size))
+                tracks.addAll(fetchRemainingTracks(collection.id, token, trackListJson.size))
             }
 
             Pair(playlistTitle, tracks)

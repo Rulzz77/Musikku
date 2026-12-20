@@ -1,5 +1,7 @@
 # Download Recovery — 16 November 2026
 
+> Historical implementation note: this document describes the queue-recovery stage as it existed on 16 November. Its transport-resume limitation and temporary-file details were superseded by [Resumable downloads — 11 December 2026](DOWNLOAD_RESUME_2026-12-11.md). Use that newer document for current byte-range and HLS/DASH segment-resume behavior.
+
 ## Goal
 
 Keep the Android foreground-download queue and the user's download-manager outcome visible across process death and app restarts. This is separate from the already-persisted catalogue of completed files in `Downloads.saved`.
@@ -42,11 +44,11 @@ The downloader intentionally publishes files only after their bytes and tags are
 
 This prevents an interrupted destination from being mistaken for a completed file.
 
-## Important limitation: retry from the beginning, not byte-range resume
+## Historical limitation (superseded 11 December 2026)
 
-The current writer does not persist stream URLs, request headers, encryption/session details, or a committed byte offset. Those values can expire or change, and resuming a different rendition at a prior offset could corrupt the result. Therefore a track interrupted while it was running is resolved again and downloaded from byte zero. Other tracks already completed remain completed and are not fetched again.
+At the time this queue-recovery stage was written, interrupted single-file downloads restarted from byte zero. That is no longer the current behavior for supported sources. The 11 December implementation adds verified same-rendition HTTP byte-range resume for YouTube progressive files and reuses completed HLS/DASH segments while their manifest fingerprint remains unchanged. Other streams without a stable validator still restart from zero.
 
-This stage does **not** claim OS-guaranteed completion after force-stop, reboot-time auto-start, or true partial-byte resume. The queue resumes when MusikKu is opened again and the Activity can start its foreground service.
+Android force-stop, uninstall, storage cleanup, and OS restrictions that prevent background execution remain outside the resume guarantee. See [DOWNLOAD_RESUME_2026-12-11.md](DOWNLOAD_RESUME_2026-12-11.md) for the current behavior and limitations.
 
 ## Regression coverage
 

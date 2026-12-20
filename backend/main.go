@@ -89,7 +89,6 @@ func main() {
 	mux.HandleFunc("GET /api/admin/community-lyrics/pending", handleListPendingCommunityLyrics)
 	mux.HandleFunc("POST /api/admin/community-lyrics/{trackID}/{submissionID}/approve", handleApproveCommunityLyrics)
 	mux.HandleFunc("POST /api/admin/community-lyrics/{trackID}/{submissionID}/reject", handleRejectCommunityLyrics)
-	mux.HandleFunc("GET /api/spicy-lyrics", handleSpicyLyrics)
 	mux.HandleFunc("POST /api/parties", handleCreateParty)
 	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
 	mux.HandleFunc("GET /api/parties/{code}", handleGetParty)

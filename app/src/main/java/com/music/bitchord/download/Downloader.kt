@@ -300,6 +300,7 @@ object Downloader {
         expectedTotal: Long?,
         onProgress: (written: Long, total: Long) -> Unit,
         onTotalKnown: (Long) -> Unit,
+        onResumeValidatorChanged: (validator: String, total: Long) -> Unit = { _, _ -> },
     ): Long = withContext(Dispatchers.IO) {
         require(strongEtag(resumeValidator) == resumeValidator) {
             "A strong ETag is required to resume this source"
@@ -310,6 +311,7 @@ object Downloader {
 
         var position = startPosition
         var total = expectedTotal
+        var activeValidator = resumeValidator
         val buffer = ByteArray(BUFFER_BYTES)
 
         while (total == null || position < total) {
@@ -319,7 +321,7 @@ object Downloader {
                 .apply {
                     headers.forEach { (name, value) -> header(name, value) }
                     header("Range", "bytes=$position-")
-                    header("If-Range", resumeValidator)
+                    header("If-Range", activeValidator)
                 }
                 .build()
 
@@ -334,8 +336,16 @@ object Downloader {
                 if (status != 200 && status != 206) {
                     throw IOException("Download failed (HTTP $status)")
                 }
-                if (strongEtag(response.header("ETag")) != resumeValidator) {
-                    throw ResumeRejectedException("The source file changed since the checkpoint was saved")
+                val responseValidator = strongEtag(response.header("ETag"))
+                val validatorChanged = responseValidator != activeValidator
+                if (validatorChanged) {
+                    // A changed representation is never appended to old bytes.
+                    // At byte zero it is safe to adopt the new strong validator;
+                    // a resumed request must restart before accepting it.
+                    if (position != 0L || responseValidator == null) {
+                        throw ResumeRejectedException("The source file changed since the checkpoint was saved")
+                    }
+                    activeValidator = responseValidator
                 }
 
                 val responseTotal: Long
@@ -367,6 +377,7 @@ object Downloader {
                     throw ResumeRejectedException("The source file size changed during download")
                 }
                 total = responseTotal
+                if (validatorChanged) onResumeValidatorChanged(activeValidator, responseTotal)
                 onTotalKnown(responseTotal)
 
                 val body = response.body ?: throw IOException("Download failed: empty response")

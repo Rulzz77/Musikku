@@ -547,15 +547,14 @@ object MusicVideoEngine {
                     if (usablePending != null) {
                         streamSource = "prefetch"
                         try {
-                            usablePending.task.await().getOrThrow()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            if (prefetchedStreams[videoId] === usablePending) {
-                                prefetchedStreams.remove(videoId)
-                            }
-                            throw e
-                        }.also {
+                            awaitPrefetchOrResolve(
+                                awaitPrefetch = { usablePending.task.await().getOrThrow() },
+                                resolveAgain = {
+                                    streamSource = "resolver-after-prefetch-failure"
+                                    resolve(videoId, cap)?.also { rememberStream(videoId, cap, it) }
+                                },
+                            )
+                        } finally {
                             if (prefetchedStreams[videoId] === usablePending) {
                                 prefetchedStreams.remove(videoId)
                             }

@@ -9,19 +9,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 
-/**
- * The Automix stats sentence is human-readable status, not a frame-clock
- * signal. Refreshing it more often than four times a second only rebuilds
- * identical formatted strings during 20–30 ms transition ticks.
- */
-internal const val AUTOMIX_DETAIL_MIN_INTERVAL_MS = 250L
-
-internal fun automixDetailRefreshDue(
-    lastPublishedAtMs: Long?,
-    nowMs: Long,
-    intervalMs: Long = AUTOMIX_DETAIL_MIN_INTERVAL_MS,
-): Boolean = lastPublishedAtMs == null || nowMs - lastPublishedAtMs >= intervalMs
-
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
@@ -68,6 +55,20 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import java.util.Locale
+
+/**
+ * The Automix stats sentence is human-readable status, not a frame-clock
+ * signal. Refreshing it more often than four times a second only rebuilds
+ * identical formatted strings during 20–30 ms transition ticks.
+ */
+internal const val AUTOMIX_DETAIL_MIN_INTERVAL_MS = 250L
+
+internal fun automixDetailRefreshDue(
+    lastPublishedAtMs: Long?,
+    nowMs: Long,
+    intervalMs: Long = AUTOMIX_DETAIL_MIN_INTERVAL_MS,
+): Boolean = lastPublishedAtMs == null || nowMs - lastPublishedAtMs >= intervalMs
+
 
 /**
  * A real crossfade: two tracks audible at once, the outgoing one falling as the

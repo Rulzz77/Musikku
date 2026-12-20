@@ -3,6 +3,7 @@ package com.music.bitchord.playback
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 
 /** Renderer-measured sample information, with trustworthy container gaps filled. */
 internal data class MeasuredAudioFormat(
@@ -28,6 +29,7 @@ private const val FLAC_STREAM_INFO_BYTES = 34
  * except float output: float is only a transport container and says nothing
  * about the significant bits in the source samples.
  */
+@UnstableApi
 internal fun Format.measureAudioFormat(): MeasuredAudioFormat {
     val streamInfo = flacStreamInfo()
     val rendererDepth = if (pcmEncoding == C.ENCODING_PCM_FLOAT) null else pcmBitDepth(pcmEncoding)

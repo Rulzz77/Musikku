@@ -23,7 +23,6 @@ func setupTestServer() *httptest.Server {
 	// Each test server starts with its own party-creation allowance.
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
 	joinLimiter = newIPRateLimiter(time.Minute, config.JoinRatePerMinute, config.RateLimitMaxEntries)
-	spicyLyricsReadLimiter = newIPRateLimiter(time.Minute, config.SpicyLyricsRequestsPerMinute, config.RateLimitMaxEntries)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handleRoot)
 	mux.HandleFunc("GET /healthz", handleHealthz)
@@ -33,7 +32,6 @@ func setupTestServer() *httptest.Server {
 	mux.HandleFunc("GET /api/admin/community-lyrics/pending", handleListPendingCommunityLyrics)
 	mux.HandleFunc("POST /api/admin/community-lyrics/{trackID}/{submissionID}/approve", handleApproveCommunityLyrics)
 	mux.HandleFunc("POST /api/admin/community-lyrics/{trackID}/{submissionID}/reject", handleRejectCommunityLyrics)
-	mux.HandleFunc("GET /api/spicy-lyrics", handleSpicyLyrics)
 	mux.HandleFunc("POST /api/parties", handleCreateParty)
 	mux.HandleFunc("POST /api/parties/{code}/join", handleJoinParty)
 	mux.HandleFunc("GET /api/parties/{code}", handleGetParty)

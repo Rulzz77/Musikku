@@ -35,11 +35,6 @@ services:
         value: "2"
       - key: JAM_CONNECTION_IDLE_MS
         value: "900000"
-      # Server-only Spicy Lyrics key. Set it in the Render service dashboard.
-      - key: SPICY_LYRICS_SECRET_KEY
-        sync: false
-      - key: MUSIKKU_SPICY_LYRICS_REQUESTS_PER_MINUTE
-        value: "30"
       # Optional: set a random 32+ character value in the Render dashboard.
       # Moderation endpoints remain disabled until this secret is configured.
       - key: MUSIKKU_COMMUNITY_LYRICS_ADMIN_TOKEN

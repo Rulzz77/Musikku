@@ -58,7 +58,7 @@ internal object LyricsTag {
 
     suspend fun forTrack(track: Song): Embeddable? {
         val sources = if (AppSettings.syncedLyrics.value) {
-            AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet()
+            AppSettings.lyricsSources.value.toSet()
         } else {
             emptySet()
         }

@@ -135,10 +135,12 @@ internal fun DownloadSession.State.toRecoverySnapshot(): DownloadRecoverySnapsho
 /**
  * Restore a saved manager snapshot.
  *
- * A Running row is intentionally converted to Queued: destinations are
- * created as pending/.part files and are not byte-resumable. The next attempt
- * resolves a fresh stream and starts the track from byte zero; completed files
- * are adopted by the normal duplicate-file check.
+ * A Running row is intentionally converted to Queued. Its byte checkpoint is
+ * stored separately from the visible queue: YouTube streams and direct source
+ * files with a strong ETag plus byte-range support can continue from that
+ * checkpoint after resolving a fresh URL. Sources without a stable validator,
+ * and HLS/DASH packages, restart their transfer. Completed files are adopted
+ * by the normal duplicate-file check.
  */
 internal fun DownloadRecoverySnapshot.toDownloadSessionState(): DownloadSession.State {
     if (schemaVersion != DownloadRecoverySnapshot.CURRENT_SCHEMA) {

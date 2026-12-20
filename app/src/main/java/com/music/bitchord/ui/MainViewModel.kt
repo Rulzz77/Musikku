@@ -44,7 +44,6 @@ import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.PersistentLyricsCache
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.TtmlLyrics
-import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -130,8 +129,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val authStore = AuthStore(app)
 
     /** The API secret stays on MusikKu's backend, never in this Android process. */
-    private val spicyLyricsEndpoint: String
-        get() = "${ListenTogether.defaultServer.trimEnd('/')}/api/spicy-lyrics"
 
     // Process-wide, so the playback service offers Like on the same tracks.
     private val _signedIn = SignedIn.state(app)
@@ -499,7 +496,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sources = setOf(rememberedProvider),
                     order = listOf(rememberedProvider),
                     prioritizeSyllableSync = false,
-                    spicyLyricsEndpoint = spicyLyricsEndpoint,
                     onSourceStarted = { source -> providerStarted(generation, source) },
                     onSourceResult = { source, result -> providerFinished(generation, source, result) },
                     onSourceCancelled = { source -> providerCancelled(generation, source) },
@@ -553,7 +549,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 sourceOrder, prioritizeSyllableSync,
-                spicyLyricsEndpoint = spicyLyricsEndpoint,
                 onSourceStarted = { source -> providerStarted(generation, source) },
                 onSourceResult = { source, result ->
                     providerFinished(generation, source, result)
@@ -566,16 +561,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _lyrics.value = selected.lines
                 _lyricsSource.value = selected.source
                 _lyricsAttribution.value = selected.attribution
-                if (selected.source != LyricsSource.SPICY_LYRICS) {
-                    withContext(Dispatchers.IO) {
-                        PersistentLyricsCache.write(
-                            context = getApplication<Application>(),
-                            cacheKey = cacheKey,
-                            source = selected.source,
-                            durationMs = durationMs,
-                            lines = selected.lines,
-                        )
-                    }
+                withContext(Dispatchers.IO) {
+                    PersistentLyricsCache.write(
+                        context = getApplication<Application>(),
+                        cacheKey = cacheKey,
+                        source = selected.source,
+                        durationMs = durationMs,
+                        lines = selected.lines,
+                    )
                 }
             } else if (_lyrics.value == null) {
                 // Last-resort cross-device fallback: only query the community
@@ -675,7 +668,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sources = setOf(source),
                 order = listOf(source),
                 prioritizeSyllableSync = false,
-                spicyLyricsEndpoint = spicyLyricsEndpoint,
                 onSourceStarted = { provider -> providerStarted(generation, provider) },
                 onSourceResult = { provider, result ->
                     providerFinished(generation, provider, result)
@@ -705,7 +697,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyricsProviderStates.update { it + (source to LyricsProviderState.FOUND) }
         if (selectedLyricsSource == source) {
             showLyricsResult(result)
-            if (result.source != LyricsSource.SPICY_LYRICS) currentLyricsRequest?.let { request ->
+            currentLyricsRequest?.let { request ->
                 val sources = AppSettings.lyricsSources.value
                 val cacheKey = PersistentLyricsCache.key(
                     videoId = request.videoId,

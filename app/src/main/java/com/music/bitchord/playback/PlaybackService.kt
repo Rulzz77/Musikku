@@ -2204,7 +2204,7 @@ class PlaybackService : MediaLibraryService() {
                     artist = song.artist,
                     durationMs = durationMs,
                     album = song.albumName,
-                    sources = AppSettings.lyricsSources.value.filterNot { it == LyricsSource.SPICY_LYRICS }.toSet(),
+                    sources = AppSettings.lyricsSources.value.toSet(),
                     order = AppSettings.lyricsSourceOrder.value,
                 )?.lines
         }

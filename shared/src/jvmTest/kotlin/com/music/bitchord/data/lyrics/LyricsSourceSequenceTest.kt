@@ -8,6 +8,12 @@ import kotlin.test.assertTrue
 class LyricsSourceSequenceTest {
 
     @Test
+    fun removedProvidersDoNotReappearInTheDefaultCatalog() {
+        assertFalse(LyricsSource.entries.any { it.name.contains("SPICY") })
+        assertFalse(LyricsSource.offered.any { it.label.equals("Spicy Lyrics", ignoreCase = true) })
+    }
+
+    @Test
     fun automaticLookupSkipsProvidersWithoutVerifiableTrackIdentity() {
         val sources = lyricsSourceSequence(
             order = LyricsSource.offered,
@@ -20,7 +26,6 @@ class LyricsSourceSequenceTest {
         assertFalse(LyricsSource.KUGOU in sources)
         assertTrue(LyricsSource.LRC_RED in sources)
         assertTrue(LyricsSource.BINI_LYRICS in sources)
-        assertTrue(LyricsSource.SPICY_LYRICS in sources)
         assertTrue(LyricsSource.LRCLIB in sources)
         assertTrue(LyricsSource.LRC_CX in sources)
         assertTrue(LyricsSource.NETEASE in sources)
@@ -42,7 +47,6 @@ class LyricsSourceSequenceTest {
         assertTrue(LyricsSource.LRCLIB !in sources)
         assertTrue(LyricsSource.LRC_RED !in sources)
         assertTrue(LyricsSource.BINI_LYRICS !in sources)
-        assertTrue(LyricsSource.SPICY_LYRICS !in sources)
     }
 
     @Test
@@ -66,7 +70,6 @@ class LyricsSourceSequenceTest {
 
         assertTrue(LyricsSource.LRCLIB in sources)
         assertTrue(LyricsSource.LRC_RED in sources)
-        assertTrue(LyricsSource.SPICY_LYRICS in sources)
         assertTrue(LyricsSource.YOUTUBE_MUSIC in sources)
     }
 

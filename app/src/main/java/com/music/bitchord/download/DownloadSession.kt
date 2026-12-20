@@ -38,10 +38,12 @@ sealed interface DownloadProgress {
  * The Android host persists a compact, versioned snapshot of recoverable
  * rows through [installPersistence]. The in-memory model stays platform-neutral:
  * it owns ordering and presentation state, while [DownloadRecoverySnapshot]
- * owns the Android preference format. A running row is restored as Queued
- * because the writer's pending destinations are not byte-resumable; the next
- * attempt starts that track again from byte zero. WorkManager-owned rows opt
- * out through [Item.recoverable] because their worker owns their lifetime.
+ * owns the Android preference format. A running row is restored as Queued,
+ * while its separate byte checkpoint survives where the source supplied a
+ * stable validator and supports ranges. YouTube direct streams and qualifying
+ * direct-source files can resume; non-validator sources and HLS/DASH packages
+ * restart their transfer. WorkManager-owned rows opt out through
+ * [Item.recoverable] because their worker owns their lifetime.
  *
  * ### Why [State.visible] is not just "something is downloading"
  *

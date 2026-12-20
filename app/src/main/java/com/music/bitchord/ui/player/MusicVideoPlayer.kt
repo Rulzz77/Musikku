@@ -460,6 +460,7 @@ object MusicVideoEngine {
 
             val cap = capFor(videoId)
             if (cachedStream(videoId, cap) != null) {
+                prefetchedStreams.remove(videoId)
                 TrackLog.d(TAG, "video: prefetch skipped (stream cache hit)", about = videoId)
                 return@launch
             }
@@ -530,6 +531,7 @@ object MusicVideoEngine {
                 val cached = cachedStream(videoId, cap)
                 if (cached != null) {
                     streamSource = "cache"
+                    prefetchedStreams.remove(videoId)
                     cached
                 } else {
                     val pending = prefetchedStreams[videoId]

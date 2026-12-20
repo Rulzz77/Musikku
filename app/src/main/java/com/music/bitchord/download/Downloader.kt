@@ -219,14 +219,10 @@ object Downloader {
     /**
      * Fetch all of [url] into [sink], for a stream that isn't googlevideo's.
      *
-     * Deliberately not a parameterised [fetch], on two counts that both matter:
-     *
-     *  - **One GET, not ranges.** The chunk loop above exists to defeat
-     *    googlevideo's pacing, and nothing else paces bytes that way. Worse, a
-     *    server that ignores `Range` answers 200 with the whole file rather
-     *    than 206 with the slice asked for — and that loop would then write the
-     *    opening of the file into the middle of the output and commit something
-     *    the right length and unplayable.
+     * Used for sources that did not prove a stable resume contract. It makes
+     * one GET rather than inferring a checkpoint from an expiring URL. A source
+     * with a strong ETag and a successful range probe uses
+     * [fetchDirectResumable] instead; manifests retain their own segment path.
      *  - **The source's own headers.** A source hands them over alongside the
      *    URL — see [SourceStream.headers][com.music.bitchord.data.sources.SourceStream.headers]
      *    — and they are whatever that server binds its links to. The

@@ -414,12 +414,16 @@ object ListenTogether {
     val customServerUrl: StateFlow<String> = _customServer.asStateFlow()
 
     /**
-     * The default party server this build ships pointed at, from `LISTEN_TOGETHER_SERVER`
-     * in `local.properties` or build environment.
+     * Optional party server configured by the build. Empty means there is no
+     * built-in server; users must enter an endpoint they trust before creating
+     * or joining a party.
      */
-    val defaultServer: String = when (val res = parseAndNormalizeServerUrl(BuildConfig.LISTEN_TOGETHER_SERVER)) {
-        is ServerUrlValidationResult.Valid -> res.normalizedUrl
-        is ServerUrlValidationResult.Invalid -> error("Invalid BuildConfig.LISTEN_TOGETHER_SERVER: ${BuildConfig.LISTEN_TOGETHER_SERVER}")
+    val defaultServer: String = BuildConfig.LISTEN_TOGETHER_SERVER.trim().let { configured ->
+        if (configured.isEmpty()) "" else when (val res = parseAndNormalizeServerUrl(configured)) {
+            is ServerUrlValidationResult.Valid -> res.normalizedUrl
+            is ServerUrlValidationResult.Invalid ->
+                error("Invalid BuildConfig.LISTEN_TOGETHER_SERVER: $configured")
+        }
     }
 
     /**
@@ -459,6 +463,7 @@ object ListenTogether {
         get() {
             val configured = _customServer.value
             return configured.isNotBlank() &&
+                defaultServer.isNotBlank() &&
                 effectiveIdleServerBase() == defaultServer &&
                 configured != defaultServer
         }
@@ -579,15 +584,19 @@ object ListenTogether {
             val customProbe = probeCustom()
             if (customProbe.isOnline) {
                 normCustom to ServerConnectionState.CustomOnline(customProbe.latencyMs)
+            } else if (defaultServer.isBlank()) {
+                "" to ServerConnectionState.Offline
             } else {
                 val defaultProbe = probeDefault()
                 if (defaultProbe.isOnline) {
-                    // Invariant: CustomFallback latency is strictly the default server's latency
                     defaultServer to ServerConnectionState.CustomFallback(defaultProbe.latencyMs)
                 } else {
                     defaultServer to ServerConnectionState.Offline
                 }
             }
+        } else if (defaultServer.isBlank()) {
+            // Never probe an empty URL or silently contact an upstream server.
+            "" to ServerConnectionState.Offline
         } else {
             val defaultProbe = probeDefault()
             if (defaultProbe.isOnline) {
@@ -689,17 +698,17 @@ object ListenTogether {
         return if (hasCustom) {
             if (probeCustom()) {
                 HealthResolution(resolvedServer = custom, health = Health.ONLINE, isFallback = false)
-            } else if (probeDefault()) {
+            } else if (defaultServer.isNotBlank() && probeDefault()) {
                 HealthResolution(resolvedServer = defaultServer, health = Health.ONLINE, isFallback = true)
             } else {
                 HealthResolution(resolvedServer = defaultServer, health = Health.OFFLINE, isFallback = false)
             }
+        } else if (defaultServer.isBlank()) {
+            HealthResolution(resolvedServer = "", health = Health.OFFLINE, isFallback = false)
+        } else if (probeDefault()) {
+            HealthResolution(resolvedServer = defaultServer, health = Health.ONLINE, isFallback = false)
         } else {
-            if (probeDefault()) {
-                HealthResolution(resolvedServer = defaultServer, health = Health.ONLINE, isFallback = false)
-            } else {
-                HealthResolution(resolvedServer = defaultServer, health = Health.OFFLINE, isFallback = false)
-            }
+            HealthResolution(resolvedServer = defaultServer, health = Health.OFFLINE, isFallback = false)
         }
     }
 

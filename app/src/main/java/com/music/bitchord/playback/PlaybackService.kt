@@ -153,6 +153,7 @@ import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
+import com.music.bitchord.ui.player.MusicVideoEngine
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
 import com.music.bitchord.ui.player.prefetchAutoMixArtwork
 import com.music.bitchord.widget.MediaWidget
@@ -2399,6 +2400,9 @@ class PlaybackService : MediaLibraryService() {
 
         val sourceSong = currentItem.toSong()
         val targetSong = targetMediaItem.toSong()
+        // Resolve the picture alongside version alignment and standby audio
+        // preparation; the visible video player consumes this result on commit.
+        if (targetSong.isVideo) MusicVideoEngine.prefetch(targetSong)
         // YouTube's own map for an officially paired cut, which needs nothing
         // fetched or measured — so it is used whether or not smart alignment
         // is on, and the measurement is skipped.

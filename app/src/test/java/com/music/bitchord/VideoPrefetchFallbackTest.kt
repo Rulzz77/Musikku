@@ -1,0 +1,59 @@
+package com.music.bitchord
+
+import com.music.bitchord.ui.player.awaitPrefetchOrResolve
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class VideoPrefetchFallbackTest {
+
+    @Test
+    fun `successful prefetch is reused without a second resolve`() = runBlocking {
+        var fallbackCalled = false
+
+        val result = awaitPrefetchOrResolve(
+            awaitPrefetch = { "prefetched-stream" },
+            resolveAgain = {
+                fallbackCalled = true
+                "fresh-stream"
+            },
+        )
+
+        assertEquals("prefetched-stream", result)
+        assertFalse(fallbackCalled)
+    }
+
+    @Test
+    fun `failed prefetch retries through the normal resolver`() = runBlocking {
+        val result = awaitPrefetchOrResolve(
+            awaitPrefetch = { throw IllegalStateException("temporary network error") },
+            resolveAgain = { "fresh-stream" },
+        )
+
+        assertEquals("fresh-stream", result)
+    }
+
+    @Test
+    fun `cancellation of the prefetch is not converted into another request`() = runBlocking {
+        val cancelled = CancellationException("caller left the screen")
+        var fallbackCalled = false
+
+        try {
+            awaitPrefetchOrResolve(
+                awaitPrefetch = { throw cancelled },
+                resolveAgain = {
+                    fallbackCalled = true
+                    "fresh-stream"
+                },
+            )
+            throw AssertionError("Expected cancellation to propagate")
+        } catch (actual: CancellationException) {
+            assertSame(cancelled, actual)
+        }
+
+        assertFalse(fallbackCalled)
+    }
+}

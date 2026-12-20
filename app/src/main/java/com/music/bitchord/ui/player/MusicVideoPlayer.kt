@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.player
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.TextureView
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +44,8 @@ import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.playback.toSong
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -93,6 +96,8 @@ object MusicVideoEngine {
 
     /** A googlevideo URL lives about six hours; a resolved stream is reused well inside that. */
     private const val STREAM_TTL_MS = 60 * 60 * 1000L
+    private const val PREFETCH_TTL_MS = 5 * 60 * 1000L
+    private const val MAX_PREFETCHED_STREAMS = 8
 
     private val scope = MainScope()
 
@@ -116,8 +121,24 @@ object MusicVideoEngine {
     /** How far ahead of the audio a seek is aimed: what the last one took to land. */
     private var seekLeadMs = 250L
 
+    /** Startup milestones for diagnosing resolver, network and decoder latency separately. */
+    private var loadStartedAtMs = 0L
+    private var streamReadyAtMs = 0L
+    private var prepareStartedAtMs = 0L
+    private var decoderReadyAtMs = 0L
+    private var firstFrameLoggedFor: String? = null
+
     /** Resolved streams by video: the stream, the height it was asked at, and when. */
     private val streams = LinkedHashMap<String, Triple<InnerTubeXResolver.VideoStream, Int, Long>>()
+
+    private data class PrefetchedStream(
+        val cap: Int,
+        val startedAtMs: Long,
+        val task: Deferred<Result<InnerTubeXResolver.VideoStream?>>,
+    )
+
+    /** Resolver work started during the audio crossfade; consumed by [load]. */
+    private val prefetchedStreams = LinkedHashMap<String, PrefetchedStream>()
 
     /**
      * Tracks with no picture to show, so a track change back to one doesn't ask
@@ -141,6 +162,8 @@ object MusicVideoEngine {
             InnerTubeXResolver.sessionGeneration.drop(1).collect {
                 noPicture.clear()
                 streams.clear()
+                prefetchedStreams.values.forEach { it.task.cancel() }
+                prefetchedStreams.clear()
                 refused.clear()
                 refresh()
             }
@@ -205,6 +228,25 @@ object MusicVideoEngine {
         override fun onRenderedFirstFrame() {
             _frameOn.value = top()
             _shownVideoId.value = loadedId
+
+            val id = loadedId
+            if (id != null && firstFrameLoggedFor != id) {
+                firstFrameLoggedFor = id
+                val now = SystemClock.elapsedRealtime()
+                val totalMs = (now - loadStartedAtMs).coerceAtLeast(0L)
+                val streamMs = if (streamReadyAtMs > 0L) (streamReadyAtMs - loadStartedAtMs).coerceAtLeast(0L) else -1L
+                val decoderMs = if (prepareStartedAtMs > 0L) (now - prepareStartedAtMs).coerceAtLeast(0L) else -1L
+                val readyMs = if (decoderReadyAtMs > 0L && prepareStartedAtMs > 0L) {
+                    (decoderReadyAtMs - prepareStartedAtMs).coerceAtLeast(0L)
+                } else {
+                    -1L
+                }
+                TrackLog.d(
+                    TAG,
+                    "video: first frame in ${totalMs}ms (stream ${streamMs}ms, decoder ${decoderMs}ms, ready ${readyMs}ms)",
+                    about = id,
+                )
+            }
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -216,6 +258,14 @@ object MusicVideoEngine {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY && prepareStartedAtMs > 0L && decoderReadyAtMs == 0L) {
+                decoderReadyAtMs = SystemClock.elapsedRealtime()
+                TrackLog.d(
+                    TAG,
+                    "video: decoder ready in ${decoderReadyAtMs - prepareStartedAtMs}ms after prepare",
+                    about = loadedId,
+                )
+            }
             if (playbackState == Player.STATE_READY && seekStartedAt > 0L) {
                 val took = System.currentTimeMillis() - seekStartedAt
                 seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 1_500L)
@@ -397,15 +447,123 @@ object MusicVideoEngine {
         }?.also { ageGated += videoId }
     }
 
+    /**
+     * Resolve the picture while the audio version is being prepared. The
+     * muted video player still starts only after the controller commits the
+     * new track, so this cannot interrupt the currently audible version.
+     */
+    fun prefetch(song: Song) {
+        if (!song.isVideo || song.videoId.isBlank()) return
+        scope.launch {
+            val videoId = song.videoId
+            if (videoId in noPicture) return@launch
+
+            val cap = capFor(videoId)
+            if (cachedStream(videoId, cap) != null) {
+                prefetchedStreams.remove(videoId)
+                TrackLog.d(TAG, "video: prefetch skipped (stream cache hit)", about = videoId)
+                return@launch
+            }
+
+            val existing = prefetchedStreams[videoId]
+            val now = SystemClock.elapsedRealtime()
+            if (
+                existing != null &&
+                existing.cap == cap &&
+                now - existing.startedAtMs <= PREFETCH_TTL_MS
+            ) {
+                TrackLog.d(
+                    TAG,
+                    "video: prefetch reused (${if (existing.task.isActive) "in flight" else "ready"})",
+                    about = videoId,
+                )
+                return@launch
+            }
+
+            if (existing != null) {
+                prefetchedStreams.remove(videoId)
+                existing.task.cancel()
+            }
+
+            val startedAt = SystemClock.elapsedRealtime()
+            val task = scope.async {
+                try {
+                    val stream = resolve(videoId, cap)
+                    if (stream != null) rememberStream(videoId, cap, stream)
+                    val took = SystemClock.elapsedRealtime() - startedAt
+                    TrackLog.d(
+                        TAG,
+                        "video: prefetch ${if (stream == null) "found no stream" else "resolved ${stream.height}p"} in ${took}ms",
+                        about = videoId,
+                    )
+                    Result.success(stream)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val took = SystemClock.elapsedRealtime() - startedAt
+                    TrackLog.w(TAG, "video: prefetch failed in ${took}ms: ${e.message}", about = videoId)
+                    Result.failure(e)
+                }
+            }
+
+            prefetchedStreams[videoId] = PrefetchedStream(cap, startedAt, task)
+            while (prefetchedStreams.size > MAX_PREFETCHED_STREAMS) {
+                val oldest = prefetchedStreams.entries.firstOrNull { it.key != videoId } ?: break
+                prefetchedStreams.remove(oldest.key)?.task?.cancel()
+            }
+            TrackLog.d(TAG, "video: prefetch started (${cap}p)", about = videoId)
+        }
+    }
+
     private fun load(videoId: String) {
         unload()
         loadedId = videoId
         val cap = capFor(videoId)
         loadedCap = cap
+        loadStartedAtMs = SystemClock.elapsedRealtime()
+        streamReadyAtMs = 0L
+        prepareStartedAtMs = 0L
+        decoderReadyAtMs = 0L
+        firstFrameLoggedFor = null
         loadJob = scope.launch {
+            var streamSource = "resolver"
             val stream = try {
-                cachedStream(videoId, cap)
-                    ?: resolve(videoId, cap)?.also { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
+                val cached = cachedStream(videoId, cap)
+                if (cached != null) {
+                    streamSource = "cache"
+                    prefetchedStreams.remove(videoId)
+                    cached
+                } else {
+                    val pending = prefetchedStreams[videoId]
+                    val usablePending = pending?.takeIf {
+                        it.cap == cap &&
+                            SystemClock.elapsedRealtime() - it.startedAtMs <= PREFETCH_TTL_MS
+                    }
+                    if (pending != null && usablePending == null) {
+                        prefetchedStreams.remove(videoId)
+                        pending.task.cancel()
+                    }
+
+                    if (usablePending != null) {
+                        streamSource = "prefetch"
+                        try {
+                            awaitPrefetchOrResolve(
+                                awaitPrefetch = { usablePending.task.await().getOrThrow() },
+                                resolveAgain = {
+                                    streamSource = "resolver-after-prefetch-failure"
+                                    resolve(videoId, cap)?.also { rememberStream(videoId, cap, it) }
+                                },
+                            )
+                        } finally {
+                            if (prefetchedStreams[videoId] === usablePending) {
+                                prefetchedStreams.remove(videoId)
+                            }
+                        }
+                    } else {
+                        streamSource = "resolver"
+                        resolve(videoId, cap)?.also { rememberStream(videoId, cap, it) }
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StreamResolveException) {
@@ -425,6 +583,12 @@ object MusicVideoEngine {
                 return@launch
             }
             if (loadedId != videoId) return@launch
+            streamReadyAtMs = SystemClock.elapsedRealtime()
+            TrackLog.d(
+                TAG,
+                "video: stream ready via ${streamSource} in ${streamReadyAtMs - loadStartedAtMs}ms",
+                about = videoId,
+            )
             // A catalogue track's "video" is its cover held still; nothing to show.
             if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
                 noPicture += videoId
@@ -440,6 +604,7 @@ object MusicVideoEngine {
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
             loadedProfile = stream.profileId
             val start = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            prepareStartedAtMs = SystemClock.elapsedRealtime()
             exo.setMediaSource(source, start + seekLeadMs)
             exo.playWhenReady = controller?.isPlaying == true
             exo.prepare()
@@ -458,6 +623,13 @@ object MusicVideoEngine {
         return stream
     }
 
+    private fun rememberStream(videoId: String, cap: Int, stream: InnerTubeXResolver.VideoStream) {
+        streams[videoId] = Triple(stream, cap, System.currentTimeMillis())
+        while (streams.size > MAX_PREFETCHED_STREAMS) {
+            streams.remove(streams.keys.first())
+        }
+    }
+
     private fun unload() {
         loadJob?.cancel()
         loadJob = null
@@ -465,6 +637,11 @@ object MusicVideoEngine {
         syncJob = null
         loadedId = null
         loadedProfile = null
+        loadStartedAtMs = 0L
+        streamReadyAtMs = 0L
+        prepareStartedAtMs = 0L
+        decoderReadyAtMs = 0L
+        firstFrameLoggedFor = null
         _shownVideoId.value = null
         _frameOn.value = null
         _quality.value = _quality.value.copy(heights = emptyList(), activeHeight = null)

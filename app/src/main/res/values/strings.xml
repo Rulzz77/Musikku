@@ -1324,7 +1324,7 @@
     <string name="spotify_import_fetching">Reading the Spotify album or playlist…</string>
     <string name="spotify_import_matching">Matching songs %1$d of %2$d</string>
     <string name="spotify_import_none">None of those songs were found on YouTube Music.</string>
-    <string name="spotify_import_failed">Couldn\'t import the playlist: %1$s</string>
+    <string name="spotify_import_failed">Couldn\'t import the Spotify collection: %1$s</string>
     <string name="spotify_import_button">Import</string>
     <string name="spotify_import_local_fallback">Couldn\'t create it on YouTube Music, so \'%1$s\' was saved on this device instead.</string>
     <string name="spotify_import_done">Imported \'%1$s\'</string>

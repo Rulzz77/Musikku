@@ -1034,6 +1034,7 @@
     <string name="listen_together_custom_server">Use your own server</string>
     <string name="listen_together_custom_server_footer">Leave this empty to use the default server. If you run your own copy, everyone in the party has to be pointed at the same one.</string>
     <string name="listen_together_using_default">Using default server</string>
+    <string name="listen_together_no_server_configured">No server configured · tap to set one</string>
     <string name="listen_together_remove_server">Remove server</string>
     <string name="listen_together_switched_to_default">Switched to default server</string>
     <string name="listen_together_custom_server_saved">Custom server saved</string>

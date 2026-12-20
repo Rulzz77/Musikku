@@ -3,10 +3,12 @@ package com.music.bitchord.playback
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+@OptIn(UnstableApi::class)
 class StreamFormatInspectorTest {
     @Test
     fun `FLAC STREAMINFO fills values omitted by the renderer format`() {

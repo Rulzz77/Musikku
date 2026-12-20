@@ -581,10 +581,9 @@ fun ListenTogetherScreen(
             }
         }
 
-        // Last, and empty by default. Nobody setting up a party needs to think
-        // about an address — there is one built in — so this is where somebody
-        // running their own server comes looking, rather than the first thing
-        // everybody else has to read past.
+        // The build's server is optional. When it is not configured, this row
+        // tells listeners to enter an endpoint they trust rather than silently
+        // presenting an upstream service as the default.
         //
         // A row and a dialog rather than a box sitting open on the page. An
         // address is typed once and then never again, and a field left on
@@ -602,7 +601,13 @@ fun ListenTogetherScreen(
                 subtitleContent = {
                     Text(
                         text = customServer.ifBlank {
-                            stringResource(R.string.listen_together_using_default)
+                            stringResource(
+                                if (ListenTogether.defaultServer.isBlank()) {
+                                    R.string.listen_together_no_server_configured
+                                } else {
+                                    R.string.listen_together_using_default
+                                },
+                            )
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -34,24 +34,19 @@ val lastfmSecret: String = (
     ).trim()
 
 /*
- * Where Listen Together's party server lives. Not a credential — it is a public
- * URL, and every device in a party has to be pointed at the same one — but it is
- * deployment-specific rather than a property of the source, which is what puts
- * it here beside the others instead of in a constant.
+ * Optional party server for Listen Together. A build can supply its own public
+ * HTTPS endpoint through local.properties or the LISTEN_TOGETHER_SERVER
+ * environment variable. When absent, the app deliberately ships with no
+ * built-in endpoint: listeners can enter a server they trust in the app.
  *
- * Empty is a supported state, not a broken build: the field below is only the
- * *default* the address box on the Listen Together screen starts with, and
- * anything typed there wins and persists. So a fresh checkout without this line
- * builds and runs, and simply asks for an address the first time somebody opens
- * the screen. See ListenTogether.DEFAULT_SERVER.
+ * MusikKu must not silently send party membership, device metadata, or
+ * listening activity to the upstream BitChord service just because a build
+ * secret was omitted.
  */
-// A blank local.properties entry is common in CI when the optional secret
-// is not configured. Treat it as absent so the built-in public service remains
-// available and Create/Join are not disabled in production APKs.
 val listenTogetherServer: String = (
     localProps.getProperty("LISTEN_TOGETHER_SERVER")?.takeIf { it.isNotBlank() }
         ?: System.getenv("LISTEN_TOGETHER_SERVER")?.takeIf { it.isNotBlank() }
-        ?: "https://bitchord-listen-together.onrender.com"
+        ?: ""
     ).trim().trimEnd('/')
 
 /*

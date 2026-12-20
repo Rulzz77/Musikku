@@ -53,6 +53,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 
 /**
+ * Returns the track portion of a stored cache key. Rendition variants are
+ * separated from the stable track identity by the first '#'.
+ */
+internal fun cacheKeyBaseForIndex(key: String): String = key.substringBefore('#')
+
+/**
  * On-disk cache of the audio itself, and the read-ahead that fills it.
  *
  * Two problems, one cache:
@@ -710,10 +716,21 @@ object AudioCache {
         playable.forEach { notedSongs[it.videoId] = it }
         if (!::cache.isInitialized) return
         scope.launch {
-            val keys = cache.keys
-            playable.forEach { song ->
-                val base = cacheKeyBaseOf(song.videoId)
-                keys.filter { it == base || it.startsWith("$base#") }.forEach { key ->
+            // The previous loop filtered every cache key once for every song
+            // (O(songs × cache entries)). Build a one-pass index by stable
+            // track identity instead, then visit only matching renditions.
+            // Cache keys use the first '#' as the rendition separator; see
+            // [keyFactory] and [cacheKeyBaseOf].
+            val songsByBase = playable.associateBy { cacheKeyBaseOf(it.videoId) }
+            val keysByBase = HashMap<String, MutableList<String>>(songsByBase.size)
+            cache.keys.forEach { key ->
+                val base = cacheKeyBaseForIndex(key)
+                if (base in songsByBase) {
+                    keysByBase.getOrPut(base) { ArrayList() }.add(key)
+                }
+            }
+            songsByBase.forEach { (base, song) ->
+                keysByBase[base].orEmpty().forEach { key ->
                     runCatching {
                         val meta = cache.getContentMetadata(key)
                         if (meta.get(META_ORIGIN, null as String?) == null) return@runCatching

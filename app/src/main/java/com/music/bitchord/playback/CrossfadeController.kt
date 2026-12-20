@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
@@ -54,6 +55,20 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import java.util.Locale
+
+/**
+ * The Automix stats sentence is human-readable status, not a frame-clock
+ * signal. Refreshing it more often than four times a second only rebuilds
+ * identical formatted strings during 20–30 ms transition ticks.
+ */
+internal const val AUTOMIX_DETAIL_MIN_INTERVAL_MS = 250L
+
+internal fun automixDetailRefreshDue(
+    lastPublishedAtMs: Long?,
+    nowMs: Long,
+    intervalMs: Long = AUTOMIX_DETAIL_MIN_INTERVAL_MS,
+): Boolean = lastPublishedAtMs == null || nowMs - lastPublishedAtMs >= intervalMs
+
 
 /**
  * A real crossfade: two tracks audible at once, the outgoing one falling as the
@@ -3016,6 +3031,7 @@ class CrossfadeController(
 
     private var lastSmartPlan: TransitionPlan? = null
     private var lastSmartPlanStartMs = 0L
+    private var lastAutomixDetailAtMs: Long? = null
 
     /**
      * The detailed Automix line under the stream stats: both songs' analysis
@@ -3024,10 +3040,16 @@ class CrossfadeController(
     private fun publishAutomixDetail() {
         val player = active()
         val item = player.currentMediaItem
-        val text = when {
-            !AppSettings.smartFadeEnabled.value || item == null || ListenTogether.state.value.inParty -> null
-            else -> describeAutomix(player, item)
+        if (!AppSettings.smartFadeEnabled.value || item == null || ListenTogether.state.value.inParty) {
+            lastAutomixDetailAtMs = null
+            if (AppSettings.automixDetail.value != null) AppSettings.automixDetail.value = null
+            return
         }
+
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!automixDetailRefreshDue(lastAutomixDetailAtMs, nowMs)) return
+        lastAutomixDetailAtMs = nowMs
+        val text = describeAutomix(player, item)
         if (AppSettings.automixDetail.value != text) AppSettings.automixDetail.value = text
     }
 

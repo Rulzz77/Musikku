@@ -7,7 +7,7 @@
 - Production application ID: `id.musikku.player`
 - Development application ID: `id.musikku.dev`
 - Internal Android namespace: `com.music.bitchord` (retained intentionally for the first low-risk fork)
-- Fork version: `0.1.59`, versionCode `60`
+- Fork version: `1.2.4`, versionCode `189`
 
 ## Important upstream dependencies
 
@@ -15,7 +15,7 @@ The upstream app README advertises YouTube Music search/playback, configurable m
 
 Addon authentication uses Android hardware-key attestation. MusikKu intentionally leaves `ADDON_AUTH_SERVER` blank by default: the upstream BitChord service checks the official BitChord package/signing identity, so pointing this fork at it does not grant addon access and would still send the device's attestation certificate chain (plus an optional tester code) to that upstream service. When no server is configured, ordinary addons continue to work; only addons that explicitly require BitChord authentication are unavailable, and no attestation request is sent. Configure `ADDON_AUTH_SERVER` in `local.properties`, the build environment, or the GitHub Actions secret only when a trusted service explicitly supports this app/signing identity and its key is trusted by the addon operators.
 
-The Listen Together default remains an upstream-hosted URL (`https://bitchord-listen-together.onrender.com`) unless `LISTEN_TOGETHER_SERVER` is configured. This is a separate runtime dependency for party coordination; use a trusted self-hosted endpoint before enabling it when independence from upstream is required.
+Listen Together does not ship with the upstream BitChord server as its fallback. A build may supply a trusted endpoint with `LISTEN_TOGETHER_SERVER`; otherwise the built-in endpoint is blank and listeners must enter a server they trust in the app. The release workflow does not need a server secret for the rest of MusikKu to build, but Listen Together remains unavailable until an endpoint is configured.
 
 The update checker points to `Rulzz77/Musikku` GitHub Releases, and the release workflow publishes to the current repository.
 

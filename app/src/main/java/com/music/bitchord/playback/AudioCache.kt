@@ -53,6 +53,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 
 /**
+ * Returns the track portion of a stored cache key. Rendition variants are
+ * separated from the stable track identity by the first '#'.
+ */
+internal fun cacheKeyBaseForIndex(key: String): String = key.substringBefore('#')
+
+/**
  * On-disk cache of the audio itself, and the read-ahead that fills it.
  *
  * Two problems, one cache:
@@ -74,12 +80,6 @@ import kotlin.coroutines.coroutineContext
  * original `bitchord://watch?v=<id>` request, and a cache hit never resolves a
  * URL at all.
  */
-/**
- * Returns the track portion of a stored cache key. Rendition variants are
- * separated from the stable track identity by the first '#'.
- */
-internal fun cacheKeyBaseForIndex(key: String): String = key.substringBefore('#')
-
 @UnstableApi
 object AudioCache {
 

@@ -352,10 +352,8 @@ object Downloader {
                     }
                     responseTotal = range.total
                     chunkBytes = range.endInclusive - range.start + 1L
-                    if (chunkBytes <= 0L || range.endInclusive >= range.total) {
-                        if (range.endInclusive != range.total - 1L) {
-                            throw ResumeRejectedException("The source returned an out-of-bounds byte range")
-                        }
+                    if (chunkBytes <= 0L) {
+                        throw ResumeRejectedException("The source returned an empty byte range")
                     }
                 } else {
                     // A server may stop supporting Range after the probe. A
@@ -404,7 +402,7 @@ object Downloader {
     )
 
     internal fun parseContentRange(value: String?): ContentByteRange? {
-        val match = Regex("""bytes\\s+(\\d+)-(\\d+)/(\\d+)""", RegexOption.IGNORE_CASE)
+        val match = Regex("""bytes\s+(\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
             .matchEntire(value?.trim().orEmpty()) ?: return null
         val start = match.groupValues[1].toLongOrNull() ?: return null
         val end = match.groupValues[2].toLongOrNull() ?: return null

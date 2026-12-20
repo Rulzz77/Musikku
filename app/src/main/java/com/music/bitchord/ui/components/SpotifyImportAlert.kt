@@ -96,6 +96,7 @@ fun SpotifyImportAlert(
     var unmatched by remember { mutableStateOf<List<SpotifyImportTrack>?>(null) }
     var lookupFailedTracks by remember { mutableStateOf<List<SpotifyImportTrack>>(emptyList()) }
     var importTitle by remember { mutableStateOf<String?>(null) }
+    var sourceTrackCount by remember { mutableStateOf(0) }
     var resolvedSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var submitted by remember { mutableStateOf(false) }
     var editingMissing by remember { mutableStateOf<SpotifyImportTrack?>(null) }
@@ -201,7 +202,6 @@ fun SpotifyImportAlert(
                 }
                 resolvedSongs = resolvedSongs + uniqueSongs
                 unmatched = stillMissing
-                if (stillMissing.isEmpty()) finishImport()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -214,8 +214,8 @@ fun SpotifyImportAlert(
     }
 
     fun start() {
-        val id = SpotifyImporter.extractPlaylistId(link)
-        if (id == null) {
+        val collection = SpotifyImporter.extractCollectionRef(link)
+        if (collection == null) {
             status = context.getString(R.string.spotify_import_invalid)
             failed = true
             return
@@ -226,7 +226,7 @@ fun SpotifyImportAlert(
         status = context.getString(R.string.spotify_import_fetching)
         scope.launch {
             try {
-                val (name, tracks) = SpotifyImporter.fetchPlaylistTracks(id)
+                val (name, tracks) = SpotifyImporter.fetchCollectionTracks(collection)
                 val (songs, missed) = SpotifyImporter.resolveToSongsWithDiagnostics(
                     tracks,
                     effectiveLanguage(),
@@ -236,9 +236,9 @@ fun SpotifyImportAlert(
                 }
                 if (songs.isEmpty() && missed.isEmpty()) error(context.getString(R.string.spotify_import_none))
                 importTitle = name
+                sourceTrackCount = tracks.size
                 resolvedSongs = songs
                 unmatched = missed
-                if (missed.isEmpty()) finishImport()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -250,9 +250,7 @@ fun SpotifyImportAlert(
     }
 
     AlertScaffold(hazeState = hazeState, onDismiss = {
-        if (!working && !replacementSearching) {
-            if (unmatched != null && resolvedSongs.isNotEmpty()) finishImport() else onDismiss()
-        }
+        if (!working && !replacementSearching) onDismiss()
     }) {
         Column(
             modifier = Modifier
@@ -280,9 +278,18 @@ fun SpotifyImportAlert(
                 Text(
                     text = if ((working || failed) && status != null) status.orEmpty()
                     else unmatchedSummary,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.spotify_import_ready_summary, resolvedSongs.size, sourceTrackCount),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                 )
                 Column(
@@ -575,6 +582,13 @@ fun SpotifyImportAlert(
                 emphasised = true,
                 onClick = ::finishImport,
                 enabled = !working && resolvedSongs.isNotEmpty(),
+            )
+            AlertRule()
+            AlertAction(
+                label = stringResource(R.string.cancel),
+                emphasised = false,
+                onClick = onDismiss,
+                enabled = !working,
             )
         } else {
             AlertAction(

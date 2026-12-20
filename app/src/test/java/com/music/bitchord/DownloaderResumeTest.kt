@@ -147,7 +147,8 @@ class DownloaderResumeTest {
     }
 
     @Test
-    fun `a changed ETag never appends bytes from a different source file`() {\n        runBlocking {
+    fun `a changed ETag never appends bytes from a different source file`() {
+        runBlocking {
         server.enqueue(
             MockResponse()
                 .setResponseCode(206)

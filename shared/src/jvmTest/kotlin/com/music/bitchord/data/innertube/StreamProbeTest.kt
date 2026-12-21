@@ -125,6 +125,28 @@ class StreamProbeTest {
         }
     }
 
+    @Test
+    fun treatsSlowTricklingBodyAsUnreachableWhenTheProbeCannotFillItsRangeInTime() {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Content-Type", "audio/mp4")
+                    .setBody(Buffer().write(ByteArray(64 * 1024)))
+                    .throttleBody(4 * 1024L, 100, TimeUnit.MILLISECONDS),
+            )
+            val result = probe(
+                server = server,
+                client = OkHttpClient.Builder()
+                    .callTimeout(250, TimeUnit.MILLISECONDS)
+                    .build(),
+            ).execute(server.url("/media").toString())
+
+            assertEquals(StreamProbeVerdict.UNREACHABLE, result.verdict)
+            assertNotNull(result.failure)
+        }
+    }
+
     private fun probe(
         server: MockWebServer,
         client: OkHttpClient = OkHttpClient.Builder()

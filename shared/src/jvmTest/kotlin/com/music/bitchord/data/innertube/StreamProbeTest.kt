@@ -147,6 +147,7 @@ class StreamProbeTest {
                 client = OkHttpClient.Builder()
                     .callTimeout(250, TimeUnit.MILLISECONDS)
                     .build(),
+                bytesToRead = 64 * 1024L,
             ).execute(server.url("/media").toString())
 
             assertEquals(StreamProbeVerdict.UNREACHABLE, result.verdict)
@@ -160,11 +161,12 @@ class StreamProbeTest {
             .callTimeout(1, TimeUnit.SECONDS)
             .build(),
         rangeBytesFor: (String) -> Long = { Long.MAX_VALUE },
+        bytesToRead: Long = 16L,
     ) = StreamProbe(
         client = client,
         rangeBytesFor = rangeBytesFor,
         mediaHeadersFor = { mapOf("X-Player-Client" to "musikku-probe-test") },
         authBoundaryBytes = 1024L,
-        bytesToRead = 16L,
+        bytesToRead = bytesToRead,
     )
 }

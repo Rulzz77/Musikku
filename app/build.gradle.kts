@@ -213,6 +213,9 @@ android {
         compose = true
         buildConfig = true
     }
+    // Run instrumentation against the release-like variant so ART verifies R8 output.
+    testBuildType = "benchmark"
+
     testOptions {
         unitTests {
             // Unit tests run against a stub android.jar whose methods throw

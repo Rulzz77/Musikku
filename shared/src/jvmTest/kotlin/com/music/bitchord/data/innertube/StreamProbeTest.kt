@@ -15,6 +15,7 @@ class StreamProbeTest {
     @Test
     fun acceptsAudioOnlyAfterTheRequiredBytesArriveAndSendsRealFetchHeaders() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(206)
@@ -40,6 +41,7 @@ class StreamProbeTest {
     @Test
     fun unboundedRangeDoesNotOverflowWhenProbeStartsAfterAuthBoundary() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(206)
@@ -62,6 +64,7 @@ class StreamProbeTest {
     @Test
     fun treatsHttpRefusalAsRefusedRatherThanAPlayableStream() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(MockResponse().setResponseCode(403).setBody("forbidden"))
             val result = probe(server).execute(server.url("/media").toString())
 
@@ -73,6 +76,7 @@ class StreamProbeTest {
     @Test
     fun treatsHtmlInterstitialAsRefusedEvenWhenHttpStatusIsSuccessful() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(200)
@@ -90,6 +94,7 @@ class StreamProbeTest {
     @Test
     fun treatsStalledMediaBodyAsUnreachableWithinTheConfiguredCallTimeout() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(206)
@@ -112,6 +117,7 @@ class StreamProbeTest {
     @Test
     fun acceptsAudio416OnlyWhenItActuallyReturnsTheProbeBytes() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(416)
@@ -128,6 +134,7 @@ class StreamProbeTest {
     @Test
     fun treatsSlowTricklingBodyAsUnreachableWhenTheProbeCannotFillItsRangeInTime() {
         MockWebServer().use { server ->
+            server.start()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(206)

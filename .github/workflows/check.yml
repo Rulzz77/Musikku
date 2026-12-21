@@ -93,7 +93,7 @@ jobs:
           :app:assembleProdRelease
 
       - name: Set up Android SDK command-line tools
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: 'platform-tools emulator'
@@ -102,8 +102,8 @@ jobs:
       # The action can fail during its post-boot input/settings calls on a
       # software-emulated runner before the Gradle instrumentation command starts.
       # Keep the same API 36 ART regression gate without disabling the test.
-      - name: Verify critical UI classes on Android Runtime
-        if: github.event_name == 'workflow_dispatch'
+      - name: Verify release-like APK on Android Runtime
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
         timeout-minutes: 45
         shell: bash
         run: |
@@ -242,11 +242,10 @@ jobs:
           adb -s "$SERIAL" logcat -b all -v threadtime > "$LOGCAT_LOG" 2>&1 &
           LOGCAT_PID=$!
 
-          echo "Running ART smoke test with bounded Gradle memory."
+          echo "Running the R8-enabled ProdBenchmark variant and the complete Android instrumentation suite."
           ./gradlew --no-daemon --max-workers=1 --console=plain \
             -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
-            :app:connectedProdDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
+            :app:connectedProdBenchmarkAndroidTest
 
       - name: Upload test reports
         if: failure()

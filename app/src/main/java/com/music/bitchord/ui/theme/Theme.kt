@@ -26,7 +26,7 @@ import com.music.bitchord.data.settings.ThemeMode
 // spots (Replay's rank badge) that want that specific red regardless of theme.
 val AccentRed = Color(0xFFFA2D48)
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     // Midnight Silver: restrained silver-sage accents over deep charcoal surfaces.
     primary = Color(0xFF8D9A94),
     onPrimary = Color(0xFF151B18),
@@ -55,7 +55,7 @@ private val DarkColors = darkColorScheme(
     inversePrimary = Color(0xFF526159),
 )
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     // A matching cool silver-gray appearance for users who prefer Light mode.
     primary = Color(0xFF5E6D64),
     onPrimary = Color.White,

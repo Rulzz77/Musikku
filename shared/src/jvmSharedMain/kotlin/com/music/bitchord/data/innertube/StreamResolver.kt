@@ -909,8 +909,8 @@ object StreamResolver {
     private val streamProbe by lazy {
         StreamProbe(
             client = prober,
-            rangeBytesFor = PlayerClient::rangeBytesFor,
-            mediaHeadersFor = ::mediaHeadersFor,
+            rangeBytesFor = { PlayerClient.rangeBytesFor(it) },
+            mediaHeadersFor = { mediaHeadersFor(it) },
             authBoundaryBytes = AUTH_BOUNDARY_BYTES,
             bytesToRead = PROBE_READ_BYTES,
         )

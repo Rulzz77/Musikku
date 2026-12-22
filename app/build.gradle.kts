@@ -420,8 +420,11 @@ dependencies {
     // the OkHttp version already on the runtime classpath.
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-    // AndroidJUnitRunner references androidx.tracing.Trace at runtime.
-    androidTestImplementation("androidx.tracing:tracing-ktx:1.2.0")
+    // AndroidJUnitRunner 1.7.0 loads androidx.tracing.Trace. Keep the
+    // app runtime aligned with the instrumentation runtime: AGP resolves the
+    // benchmark test classpath consistently with the benchmark app classpath.
+    implementation("androidx.tracing:tracing:1.3.0")
+    androidTestImplementation("androidx.tracing:tracing:1.3.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

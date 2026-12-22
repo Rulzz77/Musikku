@@ -423,7 +423,7 @@ dependencies {
     // AndroidJUnitRunner needs androidx.tracing.Trace during instrumentation
     // bootstrap. The benchmark app is R8-minified, so keep the library on the
     // target APK as well as the instrumentation APK.
-    benchmarkImplementation("androidx.tracing:tracing:1.3.0")
+    add("benchmarkImplementation", "androidx.tracing:tracing:1.3.0")
     androidTestImplementation("androidx.tracing:tracing:1.3.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")

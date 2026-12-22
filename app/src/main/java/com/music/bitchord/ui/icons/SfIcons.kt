@@ -74,7 +74,8 @@ object SfIcons {
     val PlayCircle: ImageVector by lazy { Icons.Rounded.PlayCircle }
     val PlaylistPlay: ImageVector by lazy { Icons.Rounded.PlaylistPlay }
     val RadioButtonChecked: ImageVector by lazy { Icons.Rounded.RadioButtonChecked }
-    val Settings: ImageVector by lazy { Icons.Rounded.Settings }
+    // Keep the semantic Settings alias aligned with the newer sliders/tune glyph.
+    val Settings: ImageVector by lazy { Icons.Rounded.Tune }
     val Share: ImageVector by lazy { Icons.Rounded.Share }
     val ShowChart: ImageVector by lazy { Icons.Rounded.ShowChart }
     val SignalCellularAlt: ImageVector by lazy { Icons.Rounded.SignalCellularAlt }

@@ -38,15 +38,40 @@ class ExampleInstrumentedTest {
         verifyAppClass("com.music.bitchord.ui.screens.SettingsSheetKt")
     }
 
+    @Test
+    fun playbackServicePassesArtVerification() {
+        verifyAppClass("com.music.bitchord.playback.PlaybackService")
+    }
+
+    @Test
+    fun canvasArtworkPlayerPassesArtVerification() {
+        verifyAppClass("com.music.bitchord.ui.player.CanvasArtworkPlayerKt")
+    }
+
+    @Test
+    fun musicVideoPlayerPassesArtVerification() {
+        verifyAppClass("com.music.bitchord.ui.player.MusicVideoPlayerKt")
+    }
+
+    @Test
+    fun mainActivityPassesArtVerification() {
+        verifyAppClass("com.music.bitchord.MainActivity")
+    }
+
     private fun verifyAppClass(className: String) {
         val loader = InstrumentationRegistry.getInstrumentation().targetContext.classLoader
-        val loaded = Class.forName(className, true, loader)
+        val loaded = Class.forName(className, false, loader)
 
-        // Resolve declared method signatures as well as the class itself.
+        // Resolve declared method and constructor signatures as well as the class itself.
         // A VerifyError here fails the instrumented test just as it would the app.
         loaded.declaredMethods.forEach { method ->
             method.returnType
             method.parameterTypes
+            method.exceptionTypes
+        }
+        loaded.declaredConstructors.forEach { constructor ->
+            constructor.parameterTypes
+            constructor.exceptionTypes
         }
         assertNotNull("Could not load $className on Android Runtime", loaded)
     }

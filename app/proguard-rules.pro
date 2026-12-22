@@ -1,3 +1,8 @@
+# AndroidJUnitRunner references androidx.tracing.Trace before any app code is
+# invoked. The R8 benchmark APK has no direct source reference to the tracing
+# API, so preserve it for the instrumentation runner's bootstrap class loader.
+-keep class androidx.tracing.** { *; }
+
 # R8 is on for release for speed, not size — see the note on isMinifyEnabled in
 # build.gradle.kts. These rules keep it away from everything that finds classes
 # by name at runtime, where a missing class shows up as a crash on a device

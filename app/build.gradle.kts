@@ -213,6 +213,9 @@ android {
         compose = true
         buildConfig = true
     }
+    // Run instrumentation against the release-like variant so ART verifies R8 output.
+    testBuildType = "benchmark"
+
     testOptions {
         unitTests {
             // Unit tests run against a stub android.jar whose methods throw
@@ -417,6 +420,11 @@ dependencies {
     // the OkHttp version already on the runtime classpath.
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    // AndroidJUnitRunner needs androidx.tracing.Trace during instrumentation
+    // bootstrap. The benchmark app is R8-minified, so keep the library on the
+    // target APK as well as the instrumentation APK.
+    add("benchmarkImplementation", "androidx.tracing:tracing:1.3.0")
+    androidTestImplementation("androidx.tracing:tracing:1.3.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

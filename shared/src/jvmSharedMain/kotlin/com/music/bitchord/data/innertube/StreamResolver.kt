@@ -859,52 +859,23 @@ object StreamResolver {
      * rather than a more favourable version of it.
      */
     private fun probe(url: String): Probe {
-        val length = url.toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()
-        val start = if (length != null && length > AUTH_BOUNDARY_BYTES + PROBE_READ_BYTES) AUTH_BOUNDARY_BYTES else 0L
-        // A host with no range cap of its own reports Long.MAX_VALUE, which
-        // must not be added to [start]: that overflowed into a negative end
-        // and a 416 read as a refusal. Its real fetch asks for the rest of
-        // the file, so the probe does too.
-        val window = PlayerClient.rangeBytesFor(url)
-        val range = when {
-            window != Long.MAX_VALUE -> "bytes=$start-${minOf(start + window, length ?: Long.MAX_VALUE) - 1}"
-            length != null -> "bytes=$start-${length - 1}"
-            else -> "bytes=$start-"
+        val result = streamProbe.execute(url)
+        val verdict = when (result.verdict) {
+            StreamProbeVerdict.OK -> Probe.OK
+            StreamProbeVerdict.REFUSED -> Probe.REFUSED
+            StreamProbeVerdict.UNREACHABLE -> Probe.UNREACHABLE
         }
-        val builder = okhttp3.Request.Builder().url(url)
-            .header("Range", range)
-        val sentHeaders = mediaHeadersFor(url)
-        sentHeaders.forEach { (name, value) -> builder.header(name, value) }
-        return try {
-            prober.newCall(builder.build()).execute().use { response ->
-                val contentType = response.header("Content-Type")
-                val verdict = when {
-                    response.code in REFUSAL_CODES -> Probe.REFUSED
-                    response.code !in 200..299 && response.code != 416 -> Probe.UNREACHABLE
-                    // A refusal dressed as a success: an error page, or the
-                    // consent/captcha interstitial, rather than audio.
-                    contentType?.startsWith("audio/") != true -> Probe.REFUSED
-                    // Headers can arrive long before a body that never does —
-                    // exactly the shaping this whole path exists to sidestep.
-                    // Insisting on the bytes is the point: a trickle that
-                    // yields its first byte and stalls is a failure too.
-                    response.body?.source()?.request(PROBE_READ_BYTES) != true -> Probe.UNREACHABLE
-                    else -> Probe.OK
-                }
-                if (verdict != Probe.OK) {
-                    TrackLog.w(
-                        TAG,
-                        "probe $verdict: HTTP ${response.code} type=$contentType " +
-                            "range=$range ${describeMediaUrl(url)} " +
-                            "sent=${sentHeaders.keys.sorted()}",
-                    )
-                }
-                verdict
-            }
-        } catch (e: Exception) {
-            TrackLog.w(TAG, "probe failed: ${e.message}")
-            Probe.UNREACHABLE
+
+        result.failure?.let { TrackLog.w(TAG, "probe failed: ${it.message}") }
+        if (result.failure == null && verdict != Probe.OK) {
+            TrackLog.w(
+                TAG,
+                "probe $verdict: HTTP ${result.responseCode} type=${result.contentType} " +
+                    "range=${result.range} ${describeMediaUrl(url)} " +
+                    "sent=${result.sentHeaderNames.sorted()}",
+            )
         }
+        return verdict
     }
 
     private val REFUSAL_CODES = setOf(403, 404, 410)
@@ -934,6 +905,16 @@ object StreamResolver {
     }
 
     private const val PROBE_TIMEOUT_SECONDS = 6L
+
+    private val streamProbe by lazy {
+        StreamProbe(
+            client = prober,
+            rangeBytesFor = { PlayerClient.rangeBytesFor(it) },
+            mediaHeadersFor = { mediaHeadersFor(it) },
+            authBoundaryBytes = AUTH_BOUNDARY_BYTES,
+            bytesToRead = PROBE_READ_BYTES,
+        )
+    }
 
     /** Where googlevideo stops authorising some clients' URLs (InnerTubeX: "CDN 403 after 1 MiB"). */
     private const val AUTH_BOUNDARY_BYTES = 1024L * 1024

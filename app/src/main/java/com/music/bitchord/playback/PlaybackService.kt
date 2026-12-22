@@ -36,18 +36,13 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
-import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
@@ -178,7 +173,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -235,27 +229,7 @@ const val ACTION_COMMIT_RADIO_QUEUE = "com.music.bitchord.action.COMMIT_RADIO_QU
 /** Session command behind the player menu's "Upgrade quality". */
 const val ACTION_UPGRADE_QUALITY = "com.music.bitchord.action.UPGRADE_QUALITY"
 
-/**
- * App-side gate for explicit quality retries.
- *
- * Automatic upgrades never pass through this object. Returning the remaining
- * wait rather than a Boolean gives the log enough information to distinguish
- * a deliberate throttle from a search which failed to start.
- */
-internal class ManualUpgradeThrottle(private val cooldownMs: Long) {
-    private var lastAcceptedAtMs: Long? = null
 
-    @Synchronized
-    fun tryAcquire(nowMs: Long): Long {
-        val previous = lastAcceptedAtMs
-        if (previous != null) {
-            val remaining = cooldownMs - (nowMs - previous)
-            if (remaining > 0) return remaining
-        }
-        lastAcceptedAtMs = nowMs
-        return 0L
-    }
-}
 
 
 /**
@@ -6233,20 +6207,10 @@ class PlaybackService : MediaLibraryService() {
         // are still looking — [lookup.isActive] below is what tells those
         // apart, which is the question the old head start answered by timing
         // out rather than by asking.
-        val quick: SourceStream? = select {
-            lookup.onAwait { it }
-            // A fallback that finished without a URL has not won anything.
-            //
-            // This clause used to yield null unconditionally, which treats "the
-            // YouTube walk is over" as "YouTube has a URL" — true only while
-            // failing was the slow outcome. It no longer is: [StreamResolver]
-            // now answers a known-unplayable track immediately, so the losing
-            // leg crosses the line first and, before this, took the track down
-            // with it while a module lookup that was about to succeed was still
-            // running. Exactly the case in the report — an age-gated track that
-            // YouTube would never serve and a catalogue that had it all along.
-            fallback.onAwait { resolved -> if (resolved.isSuccess) null else lookup.await() }
-        }
+        val quick: SourceStream? = StreamResolutionRace.firstPlayable(
+            moduleLookup = lookup,
+            youtubeFallback = fallback,
+        )
 
         // A manifest cannot be substituted here, however good it is. This
         // function runs on the loader thread, *inside* the open of a media
@@ -9133,7 +9097,10 @@ class PlaybackService : MediaLibraryService() {
             scope.launch(Dispatchers.IO) {
                 try {
                     cachedHomeFeed()
-                } catch (_: Exception) {}
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    TrackLog.w("PlaybackService", "Android Auto home feed warmup failed", error)
+                }
             }
 
             return Futures.immediateFuture(LibraryResult.ofItem(rootItem, rootParams))
@@ -10190,83 +10157,3 @@ class PlaybackService : MediaLibraryService() {
         const val PARTY_QUEUE_ECHO_TIMEOUT_MS = 5_000L
     }
 }
-
-/**
- * The stock renderers, plus FFmpeg after the MediaCodec one.
- *
- * FFmpeg comes last so it only gets a track no platform decoder takes: AC-4
- * and Dolby Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
- * then plays as its 5.1 bed, folded down to stereo — the object layer needs
- * Dolby's decoder, which is the only thing that can read it. Same sink as the
- * MediaCodec renderer, so the DSP chain and the precision path see no
- * difference between the two.
- *
- * ALAC goes to FFmpeg on every device, because MediaCodec is never offered it
- * ([withoutPlatformAlac]). Samsung ships no ALAC codec, which is where FFmpeg
- * was proved; Qualcomm vendor images ship `c2.qti.alac.sw.decoder`, which
- * released itself on its first input buffer (realme RMX3842, Android 16) and
- * misreports position on the tracks it does play. A codec that fails mid-
- * playback is never retried on the next renderer — the track just falls to
- * YouTube — so the only fix is not to start there. Nothing is given up: the
- * vendor codec is software as well, and lossless decoders agree to the bit.
- *
- * Shared by the real players and the upgrade audition, which must be able to
- * decode whatever it is auditioning or it can never prove it — and with the
- * same decoder, or the proof is of something else.
- */
-private open class FfmpegFallbackRenderersFactory(
-    context: Context,
-    private val needsAutoMixClock: (() -> Boolean)? = null,
-) : DefaultRenderersFactory(context) {
-    override fun buildAudioRenderers(
-        context: Context,
-        extensionRendererMode: Int,
-        mediaCodecSelector: MediaCodecSelector,
-        enableDecoderFallback: Boolean,
-        audioSink: AudioSink,
-        eventHandler: Handler,
-        eventListener: AudioRendererEventListener,
-        out: ArrayList<Renderer>,
-    ) {
-        val firstAudioRenderer = out.size
-        super.buildAudioRenderers(
-            context,
-            extensionRendererMode,
-            withoutPlatformAlac(mediaCodecSelector),
-            enableDecoderFallback,
-            audioSink,
-            eventHandler,
-            eventListener,
-            out,
-        )
-        out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
-        if (needsAutoMixClock != null) {
-            for (index in firstAudioRenderer until out.size) {
-                out[index] = AutoMixAudioClockRenderer(out[index], needsAutoMixClock)
-            }
-        }
-    }
-}
-
-/**
- * [selector] with no decoders for ALAC, so `MediaCodecAudioRenderer` reports
- * it unsupported and the track selector hands it to FFmpeg — unless this
- * build's FFmpeg cannot decode it (an ABI it was not built for), where a
- * vendor codec is still better than none. Wraps rather than replaces, so a
- * subclass's own selector (the FLAC one) keeps working underneath.
- */
-private fun withoutPlatformAlac(selector: MediaCodecSelector) =
-    MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
-            emptyList()
-        } else {
-            selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
-        }
-    }
-
-/**
- * Asked once per process, and only when an ALAC track is first looked at: the
- * native library then loads on the playback thread, as it did before, rather
- * than on the main thread while a player is built.
- */
-private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }

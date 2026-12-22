@@ -76,7 +76,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :app:assembleDevDebugAndroidTest
+          :app:assembleDevBenchmarkAndroidTest
 
       - name: Upload the dev APK
         uses: actions/upload-artifact@v7
@@ -92,6 +92,9 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
+      # Emulator boot + ART instrumentation is deliberately opt-in: it is a
+      # slow release audit, not a required per-PR check. Run it manually before
+      # a release from Actions > Check > Run workflow.
       - name: Set up Android SDK command-line tools
         if: github.event_name == 'workflow_dispatch'
         uses: android-actions/setup-android@v4.0.4
@@ -102,7 +105,7 @@ jobs:
       # The action can fail during its post-boot input/settings calls on a
       # software-emulated runner before the Gradle instrumentation command starts.
       # Keep the same API 36 ART regression gate without disabling the test.
-      - name: Verify critical UI classes on Android Runtime
+      - name: Verify release-like APK on Android Runtime
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 45
         shell: bash
@@ -242,11 +245,10 @@ jobs:
           adb -s "$SERIAL" logcat -b all -v threadtime > "$LOGCAT_LOG" 2>&1 &
           LOGCAT_PID=$!
 
-          echo "Running ART smoke test with bounded Gradle memory."
+          echo "Running the R8-enabled ProdBenchmark variant and the complete Android instrumentation suite."
           ./gradlew --no-daemon --max-workers=1 --console=plain \
             -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
-            :app:connectedProdDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ExampleInstrumentedTest
+            :app:connectedProdBenchmarkAndroidTest
 
       - name: Upload test reports
         if: failure()

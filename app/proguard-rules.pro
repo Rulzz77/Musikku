@@ -85,11 +85,11 @@
 -dontwarn org.ietf.jgss.**
 
 # ---- Compose player verifier regression --------------------------------------
-# v1.2.6 crashed when ART verified NowPlayingScreen's R8-optimised DEX:
-# VerifyError (Function0 register where an Integer was expected). Keep the
-# large composable entrypoint out of R8 optimisation while leaving the rest
-# of the release build minified and optimised. This is deliberately scoped to
-# the generated file facade and the NowPlayingScreen method only.
--keep class com.music.bitchord.ui.player.NowPlayingScreenKt {
-    public static *** NowPlayingScreen*(...);
-}
+# ART has crashed while loading NowPlayingScreen after R8 rewrote the large
+# Compose-generated method (Function0 register where an Integer was expected).
+# Keeping only the public entrypoint still leaves compiler-generated methods
+# and lambda holder classes from the same file exposed to the same optimiser.
+# Preserve this one file facade and its generated companions; R8 remains on for
+# every other app class and every other player file.
+-keep class com.music.bitchord.ui.player.NowPlayingScreenKt { *; }
+-keep class com.music.bitchord.ui.player.NowPlayingScreenKt$* { *; }

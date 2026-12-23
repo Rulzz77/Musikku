@@ -85,7 +85,9 @@ jobs:
           path: app/build/outputs/apk/dev/debug/*.apk
 
       - name: Build production release with R8
-        if: github.event_name == 'workflow_dispatch'
+        # PRs must compile the same minified APK users install. The slow ART
+        # emulator audit remains manual-only below.
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
         timeout-minutes: 35
         run: >-
           ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace

@@ -50,6 +50,9 @@ internal object ForeignPlaylistBackupImporter {
                     )
                 val songs = readSongs(database, family, columns)
                 val playlists = readPlaylists(database, family, columns, songs)
+                require(playlists.size <= MAX_PLAYLISTS) {
+                    "This backup contains more than $MAX_PLAYLISTS playlists."
+                }
                 val normalized = playlists
                     .mapNotNull { playlist ->
                         val tracks = playlist.tracks
@@ -290,7 +293,7 @@ internal object ForeignPlaylistBackupImporter {
                     mappingSongColumn = "song_id"
                     val sql = "SELECT song_playlist_map.playlist_id AS playlist_id, song_playlist_map.song_id AS song_id FROM song_playlist_map " +
                         "JOIN user_playlist ON user_playlist.playlist_id = song_playlist_map.playlist_id " +
-                        "WHERE user_playlist.user_id = ? ORDER BY song_playlist_map.playlist_id, position"
+                        "WHERE user_playlist.user_id = ? ORDER BY song_playlist_map.playlist_id, song_playlist_map.position"
                     database.rawQuery(sql, arrayOf(userId)).use { cursor ->
                         while (cursor.moveToNext()) {
                             memberMap.getOrPut(cursor.getString(0)) { mutableListOf() } += cursor.getString(1)
@@ -341,7 +344,11 @@ internal object ForeignPlaylistBackupImporter {
                 while (cursor.moveToNext()) {
                     val playlistId = cursor.getString(0)
                     val songId = cursor.getString(1)
-                    memberMap.getOrPut(playlistId) { mutableListOf() } += songId
+                    val members = memberMap.getOrPut(playlistId) { mutableListOf() }
+                    require(members.size < MAX_TRACKS) {
+                        "A playlist in this backup contains more than $MAX_TRACKS tracks."
+                    }
+                    members += songId
                 }
             }
         } else if (family == "SimpMusic" && tables["local_playlist"]?.contains("tracks") == true) {
@@ -366,6 +373,9 @@ internal object ForeignPlaylistBackupImporter {
         ids: List<String>,
         songs: Map<String, SpotifyImportTrack>,
     ): ExportedPlaylist? {
+        require(ids.size <= MAX_TRACKS) {
+            "A playlist in this backup contains more than $MAX_TRACKS tracks."
+        }
         val tracks = ids.mapNotNull { id -> songs[id] }
         return tracks.takeIf(List<SpotifyImportTrack>::isNotEmpty)?.let {
             ExportedPlaylist(title = title.trim().ifBlank { "Imported playlist" }, tracks = it)

@@ -198,7 +198,8 @@ internal object ForeignPlaylistBackupImporter {
             ).orEmpty().trim().let(::normalizeArtistField)
             val album = cursor.text("albumName", "albumTitle", "album_name", "album")
             val duration = cursor.text("durationText", "duration", "durationSec", "durationSeconds", "durationSec")
-            require(songs.size < 100_000) { "This backup contains too many songs to import safely." }\n            songs[id] = SpotifyImportTrack(
+            require(songs.size < 100_000) { "This backup contains too many songs to import safely." }
+            songs[id] = SpotifyImportTrack(
                 title = title,
                 artist = artist,
                 durationMs = parseDuration(duration),

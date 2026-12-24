@@ -8,7 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.spotify.ForeignPlaylistBackupImporter
 import com.music.bitchord.data.spotify.PlaylistFileParser
-import com.music.bitchord.data.spotify.SpotifyImportTrack
 import com.music.bitchord.data.spotify.SpotifyImporter
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -49,30 +48,36 @@ import java.io.ByteArrayOutputStream
 
 private const val MAX_PLAYLIST_FILE_BYTES = 5 * 1024 * 1024
 
+private data class ReadyImportedPlaylist(
+    val title: String,
+    val songs: List<Song>,
+)
+
 /**
- * Imports a portable playlist export into a device-owned MusikKu playlist.
+ * Imports a portable playlist export or a supported music-app SQLite backup
+ * into device-owned MusikKu playlists.
  *
- * The same conservative Spotify matcher is reused for YouTube Music matching,
- * but this path never creates or edits a remote YouTube Music playlist and
- * never requires a Spotify login.
+ * No provider credentials are requested. Track matching uses MusikKu's
+ * existing conservative YouTube Music matcher, and the result stays local.
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun PlaylistFileImportAlert(
     hazeState: HazeState,
-    onImported: (title: String, songs: List<Song>) -> Unit,
+    onImported: (playlists: List<Pair<String, List<Song>>>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fileName by remember { mutableStateOf<String?>(null) }
-    var playlistTitle by remember { mutableStateOf<String?>(null) }
+    var sourceLabel by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     var sourceTrackCount by remember { mutableStateOf(0) }
-    var matchedSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var unmatchedTracks by remember { mutableStateOf<List<SpotifyImportTrack>>(emptyList()) }
+    var matchedTrackCount by remember { mutableStateOf(0) }
+    var unmatchedTrackCount by remember { mutableStateOf(0) }
+    var readyPlaylists by remember { mutableStateOf<List<ReadyImportedPlaylist>>(emptyList()) }
 
     fun loadFile(uri: Uri) {
         if (working) return
@@ -80,48 +85,80 @@ fun PlaylistFileImportAlert(
         failed = false
         status = context.getString(R.string.playlist_import_reading)
         fileName = null
-        playlistTitle = null
+        sourceLabel = null
         sourceTrackCount = 0
-        matchedSongs = emptyList()
-        unmatchedTracks = emptyList()
+        matchedTrackCount = 0
+        unmatchedTrackCount = 0
+        readyPlaylists = emptyList()
 
         scope.launch {
             try {
-                val parsed = withContext(Dispatchers.IO) {
+                val input = withContext(Dispatchers.IO) {
                     val name = displayName(context, uri)
-                    val text = readTextLimited(context, uri)
-                    name to PlaylistFileParser.parse(name, text)
+                    val extension = name.substringAfterLast('.', "").lowercase()
+                    val exported = if (extension in setOf("db", "sqlite", "zip")) {
+                        val backup = ForeignPlaylistBackupImporter.parse(context, uri, name)
+                        backup.sourceName to backup.playlists.map { it.title to it.tracks }
+                    } else {
+                        val playlist = PlaylistFileParser.parse(name, readTextLimited(context, uri))
+                        "Playlist file" to listOf(playlist.title to playlist.tracks)
+                    }
+                    ImportedSource(name, exported.first, exported.second)
                 }
-                fileName = parsed.first
-                playlistTitle = parsed.second.title
-                sourceTrackCount = parsed.second.tracks.size
+                fileName = input.fileName
+                sourceLabel = input.sourceName
+                sourceTrackCount = input.playlists.sumOf { it.second.size }
                 status = context.getString(
                     R.string.playlist_import_matching,
                     0,
-                    parsed.second.tracks.size,
+                    sourceTrackCount,
                 )
 
-                val (songs, missing) = SpotifyImporter.resolveToSongsWithDiagnostics(
-                    tracks = parsed.second.tracks,
-                    onLookupFailures = { failures ->
-                        unmatchedTracks = failures
-                    },
-                    onProgress = { complete, total ->
-                        status = context.getString(R.string.playlist_import_matching, complete, total)
-                    },
-                )
-                matchedSongs = songs.distinctBy { it.videoId }.filter { it.videoId.isNotBlank() }
-                unmatchedTracks = missing
-                status = if (matchedSongs.isEmpty()) {
-                    context.getString(R.string.playlist_import_no_matches)
-                } else {
-                    context.getString(
+                val ready = mutableListOf<ReadyImportedPlaylist>()
+                var matchedCount = 0
+                var unmatchedCount = 0
+                input.playlists.forEachIndexed { index, sourcePlaylist ->
+                    status = context.getString(
+                        R.string.playlist_import_matching,
+                        index + 1,
+                        input.playlists.size,
+                    )
+                    val (songs, missing) = SpotifyImporter.resolveToSongsWithDiagnostics(
+                        tracks = sourcePlaylist.second,
+                        onProgress = { complete, total ->
+                            status = context.getString(
+                                R.string.playlist_import_matching_tracks,
+                                index + 1,
+                                input.playlists.size,
+                                complete,
+                                total,
+                            )
+                        },
+                    )
+                    val uniqueSongs = songs.distinctBy { it.videoId }.filter { it.videoId.isNotBlank() }
+                    matchedCount += uniqueSongs.size
+                    unmatchedCount += missing.size
+                    if (uniqueSongs.isNotEmpty()) {
+                        ready += ReadyImportedPlaylist(sourcePlaylist.first, uniqueSongs)
+                    }
+                }
+                readyPlaylists = ready
+                matchedTrackCount = matchedCount
+                unmatchedTrackCount = unmatchedCount
+                failed = ready.isEmpty()
+                status = when {
+                    ready.isEmpty() -> context.getString(R.string.playlist_import_no_matches)
+                    input.playlists.size > 1 -> context.getString(
+                        R.string.playlist_import_backup_ready,
+                        ready.size,
+                        matchedCount,
+                    )
+                    else -> context.getString(
                         R.string.playlist_import_ready,
-                        matchedSongs.size,
-                        parsed.second.tracks.size,
+                        matchedCount,
+                        sourceTrackCount,
                     )
                 }
-                failed = matchedSongs.isEmpty()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -168,11 +205,19 @@ fun PlaylistFileImportAlert(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            if (fileName != null) {
+            sourceLabel?.let { source ->
                 Text(
-                    text = fileName.orEmpty(),
+                    text = stringResource(R.string.playlist_import_source, source),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            fileName?.let { name ->
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -184,7 +229,9 @@ fun PlaylistFileImportAlert(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.padding(end = 10.dp).height(22.dp))
+                    CircularProgressIndicator(
+                        modifier = Modifier.padding(end = 10.dp).height(22.dp),
+                    )
                     Text(
                         text = status.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
@@ -199,16 +246,35 @@ fun PlaylistFileImportAlert(
                     textAlign = TextAlign.Center,
                 )
             }
-            if (sourceTrackCount > 0 && !working) {
+            if (!working && sourceTrackCount > 0) {
                 Text(
                     text = stringResource(
-                        R.string.playlist_import_unmatched,
-                        unmatchedTracks.size,
+                        R.string.playlist_import_matched_summary,
+                        matchedTrackCount,
+                        sourceTrackCount,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                if (unmatchedTrackCount > 0) {
+                    Text(
+                        text = stringResource(R.string.playlist_import_unmatched, unmatchedTrackCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                readyPlaylists.forEach { playlist ->
+                    Text(
+                        text = "${playlist.title} · ${playlist.songs.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             TextButton(
                 onClick = { filePicker.launch(arrayOf("*/*")) },
@@ -218,13 +284,12 @@ fun PlaylistFileImportAlert(
             }
         }
         AlertRule()
-        if (matchedSongs.isNotEmpty()) {
+        if (readyPlaylists.isNotEmpty()) {
             AlertAction(
                 label = stringResource(R.string.playlist_import_create),
                 emphasised = true,
                 onClick = {
-                    val title = playlistTitle?.takeIf(String::isNotBlank) ?: "Imported playlist"
-                    onImported(title, matchedSongs)
+                    onImported(readyPlaylists.map { it.title to it.songs })
                     onDismiss()
                 },
                 enabled = !working,
@@ -239,6 +304,12 @@ fun PlaylistFileImportAlert(
         )
     }
 }
+
+private data class ImportedSource(
+    val fileName: String,
+    val sourceName: String,
+    val playlists: List<Pair<String, List<com.music.bitchord.data.spotify.SpotifyImportTrack>>>,
+)
 
 private fun displayName(context: Context, uri: Uri): String {
     val name = runCatching {

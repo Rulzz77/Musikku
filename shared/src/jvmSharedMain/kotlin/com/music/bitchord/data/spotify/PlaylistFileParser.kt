@@ -178,7 +178,11 @@ object PlaylistFileParser {
     private fun collectJsonTracks(element: JsonElement, tracks: MutableList<SpotifyImportTrack>) {
         when (element) {
             is JsonObject -> {
-                jsonTrack(element)?.let(tracks::add)
+                val isCollectionContainer = element.entries.any { (key, value) ->
+                    key.lowercase(Locale.ROOT) in setOf("tracks", "songs", "items", "data") &&
+                        (value is JsonArray || value is JsonObject)
+                }
+                if (!isCollectionContainer) jsonTrack(element)?.let(tracks::add)
                 element.values.forEach { child -> collectJsonTracks(child, tracks) }
             }
             is JsonArray -> element.forEach { child -> collectJsonTracks(child, tracks) }

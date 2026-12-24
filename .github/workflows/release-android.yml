@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: musikku-release
+  group: musikku-release-recovery
   cancel-in-progress: false
 
 jobs:
@@ -464,7 +464,7 @@ jobs:
             echo "Creating deltas from previous release: $PREVIOUS_TAG"
             PREVIOUS_VERSION="${PREVIOUS_TAG#v}"
 
-            if sudo apt-get update -qq && sudo apt-get install -y bsdiff; then
+            if timeout 180s sudo apt-get update -qq && timeout 90s sudo apt-get install -y bsdiff; then
               mkdir -p previous-release
               if gh release download "$PREVIOUS_TAG" \
                 --repo "$GITHUB_REPOSITORY" \

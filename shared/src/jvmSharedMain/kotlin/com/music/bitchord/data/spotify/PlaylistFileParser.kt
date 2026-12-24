@@ -178,12 +178,22 @@ object PlaylistFileParser {
     private fun collectJsonTracks(element: JsonElement, tracks: MutableList<SpotifyImportTrack>) {
         when (element) {
             is JsonObject -> {
-                val isCollectionContainer = element.entries.any { (key, value) ->
-                    key.lowercase(Locale.ROOT) in setOf("tracks", "songs", "items", "data") &&
-                        (value is JsonArray || value is JsonObject)
+                val keys = element.keys.map { it.lowercase(Locale.ROOT) }.toSet()
+                val isCollectionContainer = keys.any {
+                    it in setOf("tracks", "songs", "items", "data", "results", "entries")
                 }
-                if (!isCollectionContainer) jsonTrack(element)?.let(tracks::add)
-                element.values.forEach { child -> collectJsonTracks(child, tracks) }
+                val hasTrackTitle = keys.any { key -> titleKeys.any { normalizeHeader(it) == normalizeHeader(key) } }
+                val hasArtist = keys.any { key -> artistKeys.any { normalizeHeader(it) == normalizeHeader(key) } }
+                if (!isCollectionContainer && hasTrackTitle && (hasArtist || keys.any { it in setOf("duration", "duration_ms", "album") })) {
+                    jsonTrack(element)?.let(tracks::add)
+                }
+                element.entries
+                    .filter { (key, _) ->
+                        key.lowercase(Locale.ROOT) in setOf(
+                            "tracks", "songs", "items", "data", "results", "entries", "track",
+                        )
+                    }
+                    .forEach { (_, child) -> collectJsonTracks(child, tracks) }
             }
             is JsonArray -> element.forEach { child -> collectJsonTracks(child, tracks) }
             else -> Unit

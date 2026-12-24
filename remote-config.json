@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "revision": 4,
+  "revision": 5,
   "features": {
     "globalSearch": true,
     "playlistSearch": true
   },
   "update": {
-    "mode": "optional",
-    "minimumSupportedVersion": "0.0.0",
-    "message": ""
+    "mode": "mandatory",
+    "minimumSupportedVersion": "1.3.2",
+    "message": "Pembaruan penting. Silakan perbarui MusikKu ke versi 1.3.2 untuk melanjutkan."
   }
 }

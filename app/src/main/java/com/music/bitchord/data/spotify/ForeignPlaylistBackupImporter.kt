@@ -191,8 +191,39 @@ internal object ForeignPlaylistBackupImporter {
         family: String,
         tables: Map<String, Set<String>>,
     ): Map<String, SpotifyImportTrack> {
-        val table = if (family == "Prism" || family == "Kreate" && "songs" in tables) "songs" else "song"
         val songs = LinkedHashMap<String, SpotifyImportTrack>()
+        if (family == "Kreate" && "user_song" in tables && "song" in tables) {
+            val userId = database.rawQuery(
+                "SELECT id FROM user ORDER BY active_since DESC, last_seen DESC, id LIMIT 1",
+                null,
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                ?: error("The Kreate backup has no active profile.")
+            val sql = """
+                SELECT s.id AS id, COALESCE(u.name, s.name) AS title, u.artists AS artists,
+                       s.duration AS duration, s.is_explicit AS is_explicit
+                FROM song s
+                LEFT JOIN user_song u ON u.song_id = s.id AND u.user_id = ?
+                WHERE s.origin = 'YOUTUBE'
+            """.trimIndent()
+            database.rawQuery(sql, arrayOf(userId)).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.text("id") ?: continue
+                    val title = cursor.text("title").orEmpty().trim()
+                    if (title.isBlank()) continue
+                    val artist = normalizeArtistField(cursor.text("artists").orEmpty())
+                    val duration = cursor.text("duration")
+                    require(songs.size < 100_000) { "This backup contains too many songs to import safely." }
+                    songs[id] = SpotifyImportTrack(
+                        title = title,
+                        artist = artist,
+                        durationMs = parseDuration(duration),
+                    )
+                }
+            }
+            return songs
+        }
+
+        val table = if (family == "Prism" || family == "Kreate" && "songs" in tables) "songs" else "song"
         readRows(database, table) { cursor ->
             val id = cursor.text("id", "videoId") ?: return@readRows
             val title = cursor.text("title", "name").orEmpty().trim()
@@ -201,7 +232,7 @@ internal object ForeignPlaylistBackupImporter {
                 "artistName", "artistsText", "artist", "artist_name", "artists",
             ).orEmpty().trim().let(::normalizeArtistField)
             val album = cursor.text("albumName", "albumTitle", "album_name", "album")
-            val duration = cursor.text("durationText", "duration", "durationSec", "durationSeconds", "durationSec")
+            val duration = cursor.text("durationText", "duration", "durationSec", "durationSeconds")
             require(songs.size < 100_000) { "This backup contains too many songs to import safely." }
             songs[id] = SpotifyImportTrack(
                 title = title,
@@ -257,7 +288,7 @@ internal object ForeignPlaylistBackupImporter {
                     mappingTable = "song_playlist_map"
                     mappingPlaylistColumn = "playlist_id"
                     mappingSongColumn = "song_id"
-                    val sql = "SELECT playlist_id AS playlist_id, song_id AS song_id FROM song_playlist_map " +
+                    val sql = "SELECT song_playlist_map.playlist_id AS playlist_id, song_playlist_map.song_id AS song_id FROM song_playlist_map " +
                         "JOIN user_playlist ON user_playlist.playlist_id = song_playlist_map.playlist_id " +
                         "WHERE user_playlist.user_id = ? ORDER BY song_playlist_map.playlist_id, position"
                     database.rawQuery(sql, arrayOf(userId)).use { cursor ->
@@ -349,7 +380,17 @@ internal object ForeignPlaylistBackupImporter {
     private fun normalizeArtistField(value: String): String {
         val trimmed = value.trim()
         if (!trimmed.startsWith("[")) return trimmed
-        return jsonStringArray(trimmed).joinToString(", ")
+        return runCatching {
+            val array = JSONArray(trimmed)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.opt(index)
+                when (item) {
+                    is org.json.JSONObject -> item.optString("name").takeIf(String::isNotBlank)
+                    is String -> item.takeIf(String::isNotBlank)
+                    else -> null
+                }
+            }.joinToString(", ")
+        }.getOrDefault(trimmed)
     }
 
     private fun parseDuration(value: String?): Long? {

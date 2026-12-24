@@ -198,7 +198,7 @@ internal object ForeignPlaylistBackupImporter {
             ).orEmpty().trim().let(::normalizeArtistField)
             val album = cursor.text("albumName", "albumTitle", "album_name", "album")
             val duration = cursor.text("durationText", "duration", "durationSec", "durationSeconds", "durationSec")
-            songs[id] = SpotifyImportTrack(
+            require(songs.size < 100_000) { "This backup contains too many songs to import safely." }\n            songs[id] = SpotifyImportTrack(
                 title = title,
                 artist = artist,
                 durationMs = parseDuration(duration),
@@ -265,7 +265,7 @@ internal object ForeignPlaylistBackupImporter {
                         val id = cursor.text(playlistIdColumn) ?: return@readRows
                         val title = cursor.text(playlistTitleColumn).orEmpty().ifBlank { "Imported playlist" }
                         val ids = memberMap[id].orEmpty()
-                        profilePlaylists += makePlaylist(title, ids, songs)
+                        makePlaylist(title, ids, songs)?.let(profilePlaylists::add)
                     }
                     return profilePlaylists
                 }
@@ -296,7 +296,7 @@ internal object ForeignPlaylistBackupImporter {
             else -> return emptyList()
         }
 
-        if (mappingTable != null && mappingTable in tables) {
+        if (mappingTable != null && mappingTable.lowercase() in tables) {
             val hasPosition = tables[mappingTable.lowercase()]?.contains("position") == true
             val orderBy = if (hasPosition) " ORDER BY ${identifier(mappingPlaylistColumn)}, position" else " ORDER BY rowid"
             val query = "SELECT ${identifier(mappingPlaylistColumn)}, ${identifier(mappingSongColumn)} " +
@@ -320,7 +320,7 @@ internal object ForeignPlaylistBackupImporter {
         readRows(database, playlistTable) { cursor ->
             val id = cursor.text(playlistIdColumn) ?: return@readRows
             val title = cursor.text(playlistTitleColumn).orEmpty().ifBlank { "Imported playlist" }
-            result += makePlaylist(title, memberMap[id].orEmpty(), songs)
+            makePlaylist(title, memberMap[id].orEmpty(), songs)?.let(result::add)
         }
         return result
     }

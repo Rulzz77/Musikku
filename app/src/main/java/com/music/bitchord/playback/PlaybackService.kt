@@ -6744,14 +6744,16 @@ class PlaybackService : MediaLibraryService() {
         if (restoredContext.songs.isEmpty()) return false
 
         val contextToken = restoredContext.contextToken
+        // Build each canonical track once. toMediaItem() checks whether an
+        // offline copy still exists and builds its metadata/URI, so rebuilding
+        // those same tracks for the physical queue window only repeats work.
+        // QueueShuffle stamps its own canonical copies below; the base items
+        // remain reusable for each occurrence in the player's bounded window.
         val canonicalMediaItems = restoredContext.songs.mapIndexed { index, song ->
-            val canonical = song.copy(queueEntryId = "context:$contextToken:$index")
-            QueueShuffle.withQueueMetadata(
-                canonical.toMediaItem(),
-                newEntryId = canonical.queueEntryId,
-                newCanonicalIndex = index,
-                newTier = QueueTier.CONTEXT,
-            )
+            song.copy(
+                queueTier = QueueTier.CONTEXT,
+                queueEntryId = "context:$contextToken:$index",
+            ).toMediaItem()
         }
         QueueShuffle.setCanonicalContext(canonicalMediaItems)
 
@@ -6760,11 +6762,23 @@ class PlaybackService : MediaLibraryService() {
             if (canonicalIndex == null) {
                 entry.song.toMediaItem()
             } else {
-                boundedMediaItem(
-                    entry.song.copy(queueTier = QueueTier.CONTEXT),
-                    canonicalIndex,
-                    entry.cycleId ?: restoredWindow.cycleId,
-                )
+                val canonicalItem = canonicalMediaItems.getOrNull(canonicalIndex)
+                if (canonicalItem == null) {
+                    // Keep the defensive fallback for a malformed projection.
+                    boundedMediaItem(
+                        entry.song.copy(queueTier = QueueTier.CONTEXT),
+                        canonicalIndex,
+                        entry.cycleId ?: restoredWindow.cycleId,
+                    )
+                } else {
+                    QueueShuffle.withQueueMetadata(
+                        canonicalItem,
+                        newEntryId = "window:${UUID.randomUUID()}",
+                        newCanonicalIndex = canonicalIndex,
+                        newTier = QueueTier.CONTEXT,
+                        newContextCycleId = entry.cycleId ?: restoredWindow.cycleId,
+                    )
+                }
             }
         }
         if (items.size != projected.entries.size) return false

@@ -592,6 +592,13 @@ fun SpotifyImportAlert(
             )
         } else {
             AlertAction(
+                label = stringResource(R.string.playlist_import_choose_file),
+                emphasised = false,
+                onClick = onImportFile,
+                enabled = !working,
+            )
+            AlertRule()
+            AlertAction(
                 label = stringResource(R.string.spotify_import_button),
                 emphasised = true,
                 onClick = ::start,

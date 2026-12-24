@@ -1746,4 +1746,16 @@
     <string name="settings_footer_tagline">~YouTube Music &amp; server Dengarkan Bersama</string>
     <string name="library_replay_hours">%1$d jam mendengarkan</string>
     <string name="library_replay_minutes">%1$d menit mendengarkan</string>
+    <string name="playlist_import_title">Impor file playlist</string>
+    <string name="playlist_import_description">Impor ekspor playlist dari Spotify, Apple Music, Deezer, Tidal, Amazon Music, atau aplikasi lain. Format yang didukung: CSV, TSV, M3U, M3U8, JSON, dan teks biasa.</string>
+    <string name="playlist_import_reading">Membaca file playlist…</string>
+    <string name="playlist_import_matching">Mencocokkan lagu: %1$d dari %2$d</string>
+    <string name="playlist_import_ready">%1$d dari %2$d lagu berhasil dicocokkan. Lagu yang tidak cocok akan dilewati.</string>
+    <string name="playlist_import_no_matches">Tidak ada lagu yang berhasil dicocokkan. Periksa file lalu coba lagi.</string>
+    <string name="playlist_import_unmatched">%1$d lagu tidak ditemukan dan akan dilewati.</string>
+    <string name="playlist_import_choose_file">Impor dari file</string>
+    <string name="playlist_import_create">Buat playlist lokal</string>
+    <string name="playlist_import_failed">Impor playlist gagal. Coba gunakan file lain.</string>
+    <string name="playlist_import_done">Playlist berhasil diimpor: %1$s</string>
+    <string name="playlist_import_local_subtitle">%1$d lagu · Di perangkat ini</string>
 </resources>

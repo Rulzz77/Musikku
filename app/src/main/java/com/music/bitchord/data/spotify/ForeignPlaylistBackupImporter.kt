@@ -80,39 +80,43 @@ internal object ForeignPlaylistBackupImporter {
                     copyLimited(stream, output, MAX_ARCHIVE_BYTES)
                 }
             }
-            if (!isArchive) {
-                val target = File(context.cacheDir, "playlist-import-${System.nanoTime()}.db")
-                source.copyTo(target, overwrite = true)
-                require(target.length() <= MAX_DATABASE_BYTES) { "The database backup is too large." }
-                return target
-            }
 
             val target = File(context.cacheDir, "playlist-import-${System.nanoTime()}.db")
-            var found = false
-            ZipInputStream(FileInputStream(source)).use { zip ->
-                var entries = 0
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    entries++
-                    require(entries <= MAX_ARCHIVE_ENTRIES) { "The backup archive contains too many files." }
-                    if (!entry.isDirectory &&
-                        entry.name.substringAfterLast('/').substringAfterLast('\\')
-                            .lowercase().let { it.endsWith(".db") || it.endsWith(".sqlite") }
-                    ) {
-                        FileOutputStream(target).use { output ->
-                            copyLimited(zip, output, MAX_DATABASE_BYTES)
-                        }
-                        found = true
-                        break
-                    }
-                    zip.closeEntry()
+            try {
+                if (!isArchive) {
+                    source.copyTo(target, overwrite = true)
+                    require(target.length() <= MAX_DATABASE_BYTES) { "The database backup is too large." }
+                    return target
                 }
+
+                var found = false
+                ZipInputStream(FileInputStream(source)).use { zip ->
+                    var entries = 0
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        entries++
+                        require(entries <= MAX_ARCHIVE_ENTRIES) {
+                            "The backup archive contains too many files."
+                        }
+                        if (!entry.isDirectory &&
+                            entry.name.substringAfterLast('/').substringAfterLast('\\')
+                                .lowercase().let { it.endsWith(".db") || it.endsWith(".sqlite") }
+                        ) {
+                            FileOutputStream(target).use { output ->
+                                copyLimited(zip, output, MAX_DATABASE_BYTES)
+                            }
+                            found = true
+                            break
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                require(found) { "No SQLite database was found inside this ZIP backup." }
+                return target
+            } catch (error: Throwable) {
+                target.delete()
+                throw error
             }
-            require(found) { "No SQLite database was found inside this ZIP backup." }
-            return target
-        } catch (error: Throwable) {
-            source.delete()
-            throw error
         } finally {
             source.delete()
         }

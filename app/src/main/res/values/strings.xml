@@ -1605,7 +1605,7 @@
     <string name="library_replay_hours">%1$d hours listened</string>
     <string name="library_replay_minutes">%1$d minutes listened</string>
     <string name="playlist_import_title">Import playlist file</string>
-    <string name="playlist_import_description">Import a playlist export from Spotify, Apple Music, Deezer, Tidal, Amazon Music, or another app. Supported formats: CSV, TSV, M3U, M3U8, JSON, and plain text.</string>
+    <string name="playlist_import_description">Import playlist exports from Spotify, Apple Music, Deezer, Tidal, Amazon Music, or another app. Also migrate playlists from InnerTune, ViMusic, Kreate, SimpMusic, and Prism database backups. Supports CSV, TSV, M3U, M3U8, JSON, TXT, DB, SQLite, and ZIP files.</string>
     <string name="playlist_import_reading">Reading playlist file…</string>
     <string name="playlist_import_matching">Matching tracks: %1$d of %2$d</string>
     <string name="playlist_import_ready">Matched %1$d of %2$d tracks. Unmatched tracks will be skipped.</string>
@@ -1616,4 +1616,9 @@
     <string name="playlist_import_failed">Playlist import failed. Please try another file.</string>
     <string name="playlist_import_done">Imported playlist: %1$s</string>
     <string name="playlist_import_local_subtitle">%1$d songs · On this device</string>
+    <string name="playlist_import_matching_tracks">Playlist %1$d of %2$d · tracks %3$d of %4$d</string>
+    <string name="playlist_import_backup_ready">%1$d playlists ready · %2$d tracks matched</string>
+    <string name="playlist_import_source">Source: %1$s</string>
+    <string name="playlist_import_matched_summary">%1$d of %2$d tracks matched</string>
+    <string name="playlist_import_multiple_done">Imported %1$d playlists</string>
 </resources>

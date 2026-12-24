@@ -1747,7 +1747,7 @@
     <string name="library_replay_hours">%1$d jam mendengarkan</string>
     <string name="library_replay_minutes">%1$d menit mendengarkan</string>
     <string name="playlist_import_title">Impor file playlist</string>
-    <string name="playlist_import_description">Impor ekspor playlist dari Spotify, Apple Music, Deezer, Tidal, Amazon Music, atau aplikasi lain. Format yang didukung: CSV, TSV, M3U, M3U8, JSON, dan teks biasa.</string>
+    <string name="playlist_import_description">Impor ekspor playlist dari Spotify, Apple Music, Deezer, Tidal, Amazon Music, atau aplikasi lain. Migrasikan juga playlist dari backup database InnerTune, ViMusic, Kreate, SimpMusic, dan Prism. Mendukung file CSV, TSV, M3U, M3U8, JSON, TXT, DB, SQLite, dan ZIP.</string>
     <string name="playlist_import_reading">Membaca file playlist…</string>
     <string name="playlist_import_matching">Mencocokkan lagu: %1$d dari %2$d</string>
     <string name="playlist_import_ready">%1$d dari %2$d lagu berhasil dicocokkan. Lagu yang tidak cocok akan dilewati.</string>
@@ -1758,4 +1758,9 @@
     <string name="playlist_import_failed">Impor playlist gagal. Coba gunakan file lain.</string>
     <string name="playlist_import_done">Playlist berhasil diimpor: %1$s</string>
     <string name="playlist_import_local_subtitle">%1$d lagu · Di perangkat ini</string>
+    <string name="playlist_import_matching_tracks">Playlist %1$d dari %2$d · lagu %3$d dari %4$d</string>
+    <string name="playlist_import_backup_ready">%1$d playlist siap · %2$d lagu cocok</string>
+    <string name="playlist_import_source">Sumber: %1$s</string>
+    <string name="playlist_import_matched_summary">%1$d dari %2$d lagu cocok</string>
+    <string name="playlist_import_multiple_done">%1$d playlist berhasil diimpor</string>
 </resources>

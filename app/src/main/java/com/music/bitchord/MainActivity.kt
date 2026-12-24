@@ -167,6 +167,7 @@ import com.music.bitchord.ui.navigation.AppRoute
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
+import com.music.bitchord.ui.components.PlaylistFileImportAlert
 import com.music.bitchord.ui.screens.AccountAndScrobblingScreen
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
@@ -810,6 +811,7 @@ private fun BitChordApp(
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    var showPlaylistFileImportDialog by remember { mutableStateOf(false) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
     // three tabs, the search rows, the artist page's carousels, the release
@@ -5534,6 +5536,33 @@ private fun BitChordApp(
                     }
                 },
                 onDismiss = { showSpotifyImportDialog = false },
+                onImportFile = {
+                    showSpotifyImportDialog = false
+                    showPlaylistFileImportDialog = true
+                },
+            )
+        }
+
+        if (showPlaylistFileImportDialog) {
+            BackHandler { showPlaylistFileImportDialog = false }
+            PlaylistFileImportAlert(
+                hazeState = hazeState,
+                onImported = { importedPlaylists ->
+                    val created = importedPlaylists.mapNotNull { (title, songs) ->
+                        songs.takeIf { it.isNotEmpty() }?.let { OfflinePlaylists.create(title, it) }
+                    }
+                    if (created.isNotEmpty()) {
+                        val first = created.first()
+                        showQueueNotice(context.getString(R.string.playlist_import_multiple_done, created.size))
+                        viewModel.openDetail(
+                            first.browseId,
+                            first.title,
+                            context.getString(R.string.playlist_import_local_subtitle, first.songs.size),
+                            first.songs.firstOrNull()?.thumbnailUrl,
+                        )
+                    }
+                },
+                onDismiss = { showPlaylistFileImportDialog = false },
             )
         }
 

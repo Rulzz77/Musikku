@@ -629,7 +629,6 @@ private fun PlaylistShelf(
                     label = stringResource(Res.string.import_spotify),
                     subtitle = stringResource(Res.string.import_spotify_subtitle),
                     onClick = onImport,
-                    logo = Res.drawable.spotify_logo,
                 )
             }
         },

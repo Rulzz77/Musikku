@@ -83,6 +83,7 @@ fun SpotifyImportAlert(
     /** Called once the songs are matched; [privacy] is meaningful only when signed in. */
     onImported: (title: String, privacy: PlaylistPrivacy, songs: List<Song>) -> Unit,
     onDismiss: () -> Unit,
+    onImportFile: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

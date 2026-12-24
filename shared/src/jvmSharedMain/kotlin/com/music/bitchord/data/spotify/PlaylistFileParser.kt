@@ -192,7 +192,7 @@ object PlaylistFileParser {
     private fun jsonTrack(obj: JsonObject): SpotifyImportTrack? {
         val title = firstString(obj, titleKeys) ?: return null
         val artist = firstArtistString(obj, artistKeys).orEmpty()
-        val album = firstString(obj, albumKeys)
+        val album = firstString(obj, albumKeys) ?: (obj["album"] as? JsonObject)?.let { firstString(it, listOf("name", "title")) }
         val durationEntry = durationKeys.firstNotNullOfOrNull { key ->
             obj.entries.firstOrNull { normalizeHeader(it.key) == normalizeHeader(key) }
         }
@@ -238,7 +238,7 @@ object PlaylistFileParser {
             val line = raw.trim()
             if (line.isBlank() || line.startsWith("#") || line.startsWith("//")) return@mapNotNull null
             if (normalizeHeader(line) in setOf("artist title", "title artist", "tracklist")) return@mapNotNull null
-            val cleaned = line.replace(Regex("^\\s*(?:\\[\\d+]|\\d{1,3}[.)\\-:]?)\\s*"), "")
+            val cleaned = line.replace(Regex("^\\s*(?:\\[\\d+\\]\\s*|\\d{1,3}\\s*[.)\\-:]\\s*|\\d{1,3}\\s+)"), "")
                 .trim()
                 .trimStart('-', '*', '•')
                 .trim()
@@ -248,7 +248,7 @@ object PlaylistFileParser {
     }
 
     private fun parseDisplayTrack(display: String, durationMs: Long?): SpotifyImportTrack {
-        val cleaned = display.trim().replace(Regex("^\\s*\\d{1,3}[.)\\-:]\\s*"), "")
+        val cleaned = display.trim().replace(Regex("^\\s*(?:\\[\\d+\\]\\s*|\\d{1,3}\\s*[.)\\-:]\\s*|\\d{1,3}\\s+)"), "")
         val separators = listOf(" - ", " — ", " – ", " | ", " / ")
         val split = separators.firstNotNullOfOrNull { separator ->
             val index = cleaned.indexOf(separator)

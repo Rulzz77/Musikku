@@ -27,19 +27,19 @@ import com.music.bitchord.data.settings.ThemeMode
 val AccentRed = Color(0xFFFA2D48)
 
 internal val DarkColors = darkColorScheme(
-    // Midnight Silver: restrained silver-sage accents over deep charcoal surfaces.
-    primary = Color(0xFF8D9A94),
-    onPrimary = Color(0xFF151B18),
-    primaryContainer = Color(0xFF34413B),
-    onPrimaryContainer = Color(0xFFDCE3DE),
-    secondary = Color(0xFFA8B2AC),
-    onSecondary = Color(0xFF202824),
-    secondaryContainer = Color(0xFF303A35),
-    onSecondaryContainer = Color(0xFFE0E6E2),
-    tertiary = Color(0xFFC5CFC9),
-    onTertiary = Color(0xFF202824),
-    tertiaryContainer = Color(0xFF414B45),
-    onTertiaryContainer = Color(0xFFE5EAE7),
+    // Muted Petrol: a visible blue-green accent that stays soft against charcoal surfaces.
+    primary = Color(0xFF789B92),
+    onPrimary = Color(0xFF14211D),
+    primaryContainer = Color(0xFF304A44),
+    onPrimaryContainer = Color(0xFFD8E8E2),
+    secondary = Color(0xFFA4BAB2),
+    onSecondary = Color(0xFF1D2925),
+    secondaryContainer = Color(0xFF394F48),
+    onSecondaryContainer = Color(0xFFE0EAE5),
+    tertiary = Color(0xFFBECCC5),
+    onTertiary = Color(0xFF24312C),
+    tertiaryContainer = Color(0xFF455A52),
+    onTertiaryContainer = Color(0xFFE6EEE9),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     background = Color(0xFF111512),
@@ -52,23 +52,23 @@ internal val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF3D4741),
     inverseSurface = Color(0xFFE9ECE8),
     inverseOnSurface = Color(0xFF222925),
-    inversePrimary = Color(0xFF526159),
+    inversePrimary = Color(0xFF4A756B),
 )
 
 internal val LightColors = lightColorScheme(
-    // A matching cool silver-gray appearance for users who prefer Light mode.
-    primary = Color(0xFF5E6D64),
+    // The same muted petrol hue, darkened enough to keep white text readable in Light mode.
+    primary = Color(0xFF486F66),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE3DE),
-    onPrimaryContainer = Color(0xFF1B2520),
-    secondary = Color(0xFF68776F),
+    primaryContainer = Color(0xFFD9E9E3),
+    onPrimaryContainer = Color(0xFF1A302A),
+    secondary = Color(0xFF55786F),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE1E7E3),
-    onSecondaryContainer = Color(0xFF222D27),
-    tertiary = Color(0xFF68776F), // White label text now meets normal-text contrast.
+    secondaryContainer = Color(0xFFE0ECE7),
+    onSecondaryContainer = Color(0xFF20352F),
+    tertiary = Color(0xFF60786F),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE8ECE9),
-    onTertiaryContainer = Color(0xFF252E29),
+    tertiaryContainer = Color(0xFFE5EDE8),
+    onTertiaryContainer = Color(0xFF25362F),
     error = Color(0xFFBA1A1A),
     onError = Color.White,
     background = Color(0xFFF3F5F3),
@@ -81,7 +81,7 @@ internal val LightColors = lightColorScheme(
     outlineVariant = Color(0xFFDCE2DE),
     inverseSurface = Color(0xFF29332D),
     inverseOnSurface = Color(0xFFE9ECE8),
-    inversePrimary = Color(0xFF8D9A94),
+    inversePrimary = Color(0xFF8DAFA5),
 )
 
 /** A softer rose palette with the same deep surfaces as the standard dark theme. */

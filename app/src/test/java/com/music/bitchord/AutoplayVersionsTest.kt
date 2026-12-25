@@ -56,11 +56,12 @@ class AutoplayVersionsTest {
     @Test
     fun queuedSongBlocksItsAlternateWithoutChangingTheQueue() {
         val queued = song("Creep")
+        val existing = mutableListOf(queued)
         val result = groupAutoplayVersions(
-            existing = listOf(queued),
+            existing = existing,
             candidates = listOf(song("Creep (Live)"), song("No Surprises")),
         )
-        assertEquals(listOf(queued), listOf(queued))
+        assertEquals(listOf("Creep"), existing.map { it.title })
         assertEquals(listOf("No Surprises"), result.map { it.title })
     }
 

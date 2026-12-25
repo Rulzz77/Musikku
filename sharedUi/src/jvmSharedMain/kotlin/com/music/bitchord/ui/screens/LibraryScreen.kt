@@ -359,7 +359,9 @@ fun LibraryScreen(
             val hasSearchResults = (showDevice && (quickLinks.isNotEmpty() || sourceLinks.isNotEmpty() ||
                 visibleDeviceItems.isNotEmpty())) || pinnedItems.isNotEmpty() ||
                 visibleAccountShelves.any { it.items.isNotEmpty() }
-            if (searchTerm.isNotBlank() && !hasSearchResults) {
+            if (searchTerm.isNotBlank() && !hasSearchResults &&
+                (!showAccountCollections || (state !is UiState.Loading && state !is UiState.Error))
+            ) {
                 item(key = "library-search-empty") {
                     Text(stringResource(Res.string.library_search_no_results, searchTerm),
                         style = MaterialTheme.typography.bodyMedium,
@@ -670,9 +672,9 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
 private val LINK_ICON_SIZE = 24.dp
 
 /**
- * The one shelf on this page that can be written to: it leads with the tile
- * that creates a playlist, and holding a card gets rename and delete on top of
- * the queue actions every other shelf's menu offers.
+ * The playlist shelf leads with independent Spotify and file-import actions.
+ * Holding a playlist card keeps its rename and delete actions alongside the
+ * queue actions offered by every other shelf.
  */
 @Composable
 private fun PlaylistShelf(
@@ -758,8 +760,8 @@ private const val LIBRARY_ROW_MAX_ITEMS = 5
  * title whenever there's more than that, opening the rest as a
  * vertically-scrolling grid instead. See [LibraryGridPage].
  *
- * A service-specific leading card, when present, occupies the first slot and
- * counts against the same cap.
+ * Leading actions, when present, occupy the first slots and count against the
+ * same cap.
  */
 @Composable
 internal fun LibraryGridShelf(

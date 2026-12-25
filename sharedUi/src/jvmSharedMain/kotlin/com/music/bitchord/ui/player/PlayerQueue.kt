@@ -499,7 +499,7 @@ internal fun InlineQueue(
                         icon = BitChordIcons.Shuffle,
                         title = stringResource(Res.string.queue_shuffle_title),
                         status = stringResource(
-                            if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off,
+                            if (shuffleEnabled) Res.string.queue_shuffle_active else Res.string.queue_shuffle_inactive,
                         ),
                         active = shuffleEnabled,
                         enabled = !controlsLocked,

@@ -13,8 +13,8 @@ package com.music.bitchord.data.lyrics
  */
 object EnhancedLrc {
 
-    private val LINE = Regex("""^\[(\d{1,3}):(\d{2})[.:](\d{2,3})](.*)$""")
-    private val WORD = Regex("""<(\d{1,3}):(\d{2})[.:](\d{2,3})>([^<]*)""")
+    private val LINE = Regex("""^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?](.*)$""")
+    private val WORD = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>([^<]*)""")
 
     /** Empty when [lrc] carries no word stamps — the caller can then fall back. */
     fun parse(lrc: String): List<LyricLine> {
@@ -67,8 +67,13 @@ object EnhancedLrc {
         stamp(match.groupValues[1], match.groupValues[2], match.groupValues[3])
 
     private fun stamp(minutes: String, seconds: String, fraction: String): Long {
-        // Two digits mean centiseconds, three mean milliseconds.
-        val fractionMs = if (fraction.length == 3) fraction.toLong() else fraction.toLong() * 10
+        // LRC fractions may be omitted, tenths, centiseconds, or milliseconds.
+        val fractionMs = when (fraction.length) {
+            0 -> 0L
+            1 -> fraction.toLong() * 100
+            2 -> fraction.toLong() * 10
+            else -> fraction.toLong()
+        }
         return minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs
     }
 

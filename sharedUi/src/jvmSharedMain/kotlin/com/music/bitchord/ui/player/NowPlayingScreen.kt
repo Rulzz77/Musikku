@@ -2228,14 +2228,8 @@ fun NowPlayingScreen(
         PlayerActionRow(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
-            shuffleEnabled = shuffleEnabled,
-            repeatMode = repeatMode,
-            autoplayEnabled = autoplayEnabled,
             onToggleLyrics = toggleLyrics,
             onToggleQueue = toggleQueue,
-            onToggleShuffle = onToggleShuffle,
-            onCycleRepeat = onCycleRepeat,
-            onToggleAutoplay = onToggleAutoplay,
             onOpenOutput = openAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
@@ -3208,6 +3202,18 @@ fun NowPlayingScreen(
                                 queue = queue,
                                 currentIndex = queueIndex,
                                 autoplayEnabled = autoplayEnabled,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatActive = repeatMode != RepeatModes.OFF,
+                                repeatStatus = stringResource(
+                                    when (repeatMode) {
+                                        RepeatModes.ONE -> Res.string.repeat_one
+                                        RepeatModes.ALL -> Res.string.repeat_all
+                                        else -> Res.string.repeat_off
+                                    },
+                                ),
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat,
+                                onToggleAutoplay = onToggleAutoplay,
                                 controlsLocked = controlsLocked,
                                 hazeState = queueHaze,
                                 onJumpTo = onJumpTo,
@@ -3818,6 +3824,18 @@ fun NowPlayingScreen(
                             queue = queue,
                             currentIndex = queueIndex,
                             autoplayEnabled = autoplayEnabled,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatActive = repeatMode != RepeatModes.OFF,
+                                repeatStatus = stringResource(
+                                    when (repeatMode) {
+                                        RepeatModes.ONE -> Res.string.repeat_one
+                                        RepeatModes.ALL -> Res.string.repeat_all
+                                        else -> Res.string.repeat_off
+                                    },
+                                ),
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat,
+                                onToggleAutoplay = onToggleAutoplay,
                             controlsLocked = controlsLocked,
                             hazeState = queueHaze,
                             onJumpTo = onJumpTo,
@@ -5535,6 +5553,18 @@ fun NowPlayingScreen(
                                     queue = queue,
                                     currentIndex = queueIndex,
                                     autoplayEnabled = autoplayEnabled,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatActive = repeatMode != RepeatModes.OFF,
+                                repeatStatus = stringResource(
+                                    when (repeatMode) {
+                                        RepeatModes.ONE -> Res.string.repeat_one
+                                        RepeatModes.ALL -> Res.string.repeat_all
+                                        else -> Res.string.repeat_off
+                                    },
+                                ),
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat,
+                                onToggleAutoplay = onToggleAutoplay,
                                     controlsLocked = controlsLocked,
                                     hazeState = queueHaze,
                                     onJumpTo = onJumpTo,

@@ -397,4 +397,9 @@
     <string name="queue_autoplay_description">Tambahkan lagu berikutnya secara otomatis</string>
 
     <string name="queue_autoplay_title">Putar otomatis</string>
+    <string name="queue_shuffle_active">Aktif</string>
+    <string name="queue_shuffle_inactive">Nonaktif</string>
+    <string name="queue_repeat_all_status">Semua lagu</string>
+    <string name="queue_repeat_one_status">Satu lagu</string>
+    <string name="queue_repeat_off_status">Nonaktif</string>
 </resources>

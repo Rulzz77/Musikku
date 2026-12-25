@@ -3211,6 +3211,11 @@ fun NowPlayingScreen(
                                         else -> Res.string.queue_repeat_off_status
                                     },
                                 ),
+                                repeatHaptic = when (repeatMode) {
+                                    RepeatModes.OFF -> Haptic.ToggleOn
+                                    RepeatModes.ONE -> Haptic.ToggleOff
+                                    else -> Haptic.Select
+                                },
                                 onToggleShuffle = onToggleShuffle,
                                 onCycleRepeat = onCycleRepeat,
                                 onToggleAutoplay = onToggleAutoplay,
@@ -3833,6 +3838,11 @@ fun NowPlayingScreen(
                                     else -> Res.string.queue_repeat_off_status
                                 },
                             ),
+                            repeatHaptic = when (repeatMode) {
+                                RepeatModes.OFF -> Haptic.ToggleOn
+                                RepeatModes.ONE -> Haptic.ToggleOff
+                                else -> Haptic.Select
+                            },
                             onToggleShuffle = onToggleShuffle,
                             onCycleRepeat = onCycleRepeat,
                             onToggleAutoplay = onToggleAutoplay,
@@ -5562,6 +5572,11 @@ fun NowPlayingScreen(
                                             else -> Res.string.queue_repeat_off_status
                                         },
                                     ),
+                                    repeatHaptic = when (repeatMode) {
+                                        RepeatModes.OFF -> Haptic.ToggleOn
+                                        RepeatModes.ONE -> Haptic.ToggleOff
+                                        else -> Haptic.Select
+                                    },
                                     onToggleShuffle = onToggleShuffle,
                                     onCycleRepeat = onCycleRepeat,
                                     onToggleAutoplay = onToggleAutoplay,

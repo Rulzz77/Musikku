@@ -3962,6 +3962,7 @@ private fun BitChordApp(
                                 // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                                onImportPlaylistFile = { showPlaylistFileImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                 replay = {
                                     LibraryReplayEntry(
@@ -5528,10 +5529,6 @@ private fun BitChordApp(
                     }
                 },
                 onDismiss = { showSpotifyImportDialog = false },
-                onImportFile = {
-                    showSpotifyImportDialog = false
-                    showPlaylistFileImportDialog = true
-                },
             )
         }
 

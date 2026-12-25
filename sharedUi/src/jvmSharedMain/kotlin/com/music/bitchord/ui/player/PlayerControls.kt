@@ -641,7 +641,6 @@ internal fun PlayerActionRow(
                 contentDescription = stringResource(Res.string.up_next),
                 onClick = onToggleQueue,
                 highlighted = queueOpen,
-                haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
                 haptic = Haptic.Expand,
                 vibrant = true,
                 modifier = Modifier.align(Alignment.CenterEnd),

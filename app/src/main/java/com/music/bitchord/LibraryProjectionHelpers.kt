@@ -97,6 +97,33 @@ internal fun unfolderedHomePlaylistShelfItems(
         item.browseId == null || item.browseId !in folderedBrowseIds
     }
 
+/**
+ * One Home shelf for every playlist the listener owns or imported:
+ * account playlists first, then Spotify imports, then device playlists.
+ * Foldered entries stay out of the shelf, and browse ids prevent the same
+ * account-backed playlist from appearing twice through multiple projections.
+ */
+internal fun homePlaylistShelfItems(
+    accountItems: List<ShelfItem>,
+    importedItems: List<ShelfItem>,
+    deviceItems: List<ShelfItem>,
+    folderedBrowseIds: Set<String>,
+    pinnedBrowseIds: List<String>,
+): List<ShelfItem> {
+    val candidates = (accountItems + importedItems + deviceItems).filter { item ->
+        item.browseId == null || item.browseId !in folderedBrowseIds
+    }
+    val seenIds = HashSet<String>()
+    val unique = candidates.filter { item ->
+        val id = item.browseId
+        id == null || seenIds.add(id)
+    }
+    val byId = unique.mapNotNull { item -> item.browseId?.let { it to item } }.toMap()
+    val pinned = pinnedBrowseIds.mapNotNull(byId::get)
+    val pinnedIds = pinned.mapNotNull { it.browseId }.toSet()
+    return pinned + unique.filterNot { it.browseId != null && it.browseId in pinnedIds }
+}
+
 internal fun homePlaylistShelves(
     context: Context,
     playlistItems: List<ShelfItem>,

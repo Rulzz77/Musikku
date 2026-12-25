@@ -609,6 +609,7 @@ internal fun VolumeRow(
 @Composable
 internal fun PlayerActionRow(
     lyricsOpen: Boolean,
+    queueOpen: Boolean,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenOutput: () -> Unit,
@@ -639,7 +640,8 @@ internal fun PlayerActionRow(
                 icon = BitChordIcons.Queue,
                 contentDescription = stringResource(Res.string.up_next),
                 onClick = onToggleQueue,
-                highlighted = false,
+                highlighted = queueOpen,
+                haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
                 haptic = Haptic.Expand,
                 vibrant = true,
                 modifier = Modifier.align(Alignment.CenterEnd),
@@ -1269,6 +1271,7 @@ private fun BottomGlyph(
     tapWindowMs: Long = 0L,
     /** Dodged rather than added, for the bottom row's glyphs — see [vibrantChrome]. */
     vibrant: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
     // Read only from the click handler, never during composition, so writing it
@@ -1278,7 +1281,7 @@ private fun BottomGlyph(
     val tileColor = chromeWhite(BOTTOM_ACTIVE_TILE_ALPHA)
     val tileChrome = LocalPlayerChrome.current
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(BOTTOM_ACTION_SIZE)
             // Lit, Apple's way: a rounded tile with the glyph cut out of it, the
             // artwork showing through. The glyph is drawn first and the tile over

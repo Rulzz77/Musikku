@@ -534,7 +534,7 @@ internal fun InlineQueue(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(Res.string.autoplay),
+                            text = stringResource(Res.string.queue_autoplay_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White,
                         )

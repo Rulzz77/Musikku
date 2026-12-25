@@ -3824,18 +3824,18 @@ fun NowPlayingScreen(
                             queue = queue,
                             currentIndex = queueIndex,
                             autoplayEnabled = autoplayEnabled,
-                                shuffleEnabled = shuffleEnabled,
-                                repeatActive = repeatMode != RepeatModes.OFF,
-                                repeatStatus = stringResource(
-                                    when (repeatMode) {
-                                        RepeatModes.ONE -> Res.string.repeat_one
-                                        RepeatModes.ALL -> Res.string.repeat_all
-                                        else -> Res.string.repeat_off
-                                    },
-                                ),
-                                onToggleShuffle = onToggleShuffle,
-                                onCycleRepeat = onCycleRepeat,
-                                onToggleAutoplay = onToggleAutoplay,
+                            shuffleEnabled = shuffleEnabled,
+                            repeatActive = repeatMode != RepeatModes.OFF,
+                            repeatStatus = stringResource(
+                                when (repeatMode) {
+                                    RepeatModes.ONE -> Res.string.repeat_one
+                                    RepeatModes.ALL -> Res.string.repeat_all
+                                    else -> Res.string.repeat_off
+                                },
+                            ),
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onToggleAutoplay = onToggleAutoplay,
                             controlsLocked = controlsLocked,
                             hazeState = queueHaze,
                             onJumpTo = onJumpTo,
@@ -5553,18 +5553,18 @@ fun NowPlayingScreen(
                                     queue = queue,
                                     currentIndex = queueIndex,
                                     autoplayEnabled = autoplayEnabled,
-                                shuffleEnabled = shuffleEnabled,
-                                repeatActive = repeatMode != RepeatModes.OFF,
-                                repeatStatus = stringResource(
-                                    when (repeatMode) {
-                                        RepeatModes.ONE -> Res.string.repeat_one
-                                        RepeatModes.ALL -> Res.string.repeat_all
-                                        else -> Res.string.repeat_off
-                                    },
-                                ),
-                                onToggleShuffle = onToggleShuffle,
-                                onCycleRepeat = onCycleRepeat,
-                                onToggleAutoplay = onToggleAutoplay,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatActive = repeatMode != RepeatModes.OFF,
+                                    repeatStatus = stringResource(
+                                        when (repeatMode) {
+                                            RepeatModes.ONE -> Res.string.repeat_one
+                                            RepeatModes.ALL -> Res.string.repeat_all
+                                            else -> Res.string.repeat_off
+                                        },
+                                    ),
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onToggleAutoplay = onToggleAutoplay,
                                     controlsLocked = controlsLocked,
                                     hazeState = queueHaze,
                                     onJumpTo = onJumpTo,

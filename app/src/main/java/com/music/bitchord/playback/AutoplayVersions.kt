@@ -18,6 +18,9 @@ private val BRACKETED_VERSION_SUFFIX =
 private val DASH_VERSION_SUFFIX =
     Regex("""\s+[-–—:|]\s*$VERSION_LABEL\s*$""", RegexOption.IGNORE_CASE)
 
+private val PLAIN_VERSION_SUFFIX =
+    Regex("""\s+$VERSION_LABEL\s*$""", RegexOption.IGNORE_CASE)
+
 private val VERSION_PUNCTUATION = Regex("""[^\p{L}\p{N}]+""")
 private val VERSION_SPACES = Regex("""\s+""")
 
@@ -43,6 +46,8 @@ private fun Song.versionKey(): SongVersionKey? {
                 BRACKETED_VERSION_SUFFIX.replace(baseTitle, "")
             DASH_VERSION_SUFFIX.containsMatchIn(baseTitle) ->
                 DASH_VERSION_SUFFIX.replace(baseTitle, "")
+            PLAIN_VERSION_SUFFIX.containsMatchIn(baseTitle) ->
+                PLAIN_VERSION_SUFFIX.replace(baseTitle, "")
             else -> baseTitle
         }
         if (next != baseTitle) {
@@ -69,7 +74,11 @@ private fun sameVersionGroup(a: SongVersionKey, b: SongVersionKey): Boolean =
  * reordered or replaced; a later preferred result may replace an earlier
  * recommendation in the same group while retaining that group's position.
  */
-internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>): List<Song> {
+internal fun groupAutoplayVersions(
+    existing: List<Song>,
+    candidates: List<Song>,
+    preferVideos: Boolean = false,
+): List<Song> {
     val queued = existing.mapNotNull(Song::versionKey)
     val selected = mutableListOf<Pair<Song, SongVersionKey?>>()
 
@@ -88,7 +97,7 @@ internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>)
             val (oldSong, oldKey) = selected[existingIndex]
             val candidateIsPreferred = when {
                 oldKey == null -> false
-                song.isVideo != oldSong.isVideo -> !song.isVideo
+                song.isVideo != oldSong.isVideo -> song.isVideo == preferVideos
                 key.hasKnownVersionSuffix != oldKey.hasKnownVersionSuffix -> !key.hasKnownVersionSuffix
                 else -> song.title.length < oldSong.title.length
             }

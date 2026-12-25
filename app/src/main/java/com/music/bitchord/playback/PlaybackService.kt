@@ -1,6 +1,7 @@
 package com.music.bitchord.playback
 
 import android.app.ActivityManager
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.media.MediaMetadataRetriever
 import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.widget.Toast
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
@@ -8181,6 +8183,45 @@ class PlaybackService : MediaLibraryService() {
         if (!lbEnabled || lbToken.isBlank()) return
         scope.launch {
             ListenBrainzManager.submitPlayingNow(lbToken, song, positionMs, durationMs, AppSettings.listenBrainzPrimaryArtistOnly.value)
+        }
+    }
+
+    /**
+     * Android 12+ can reject a late foreground-service promotion when Media3
+     * updates the media notification after the app has moved to the background.
+     * Keep the session notification available without promoting the service
+     * rather than letting that platform exception terminate playback.
+     */
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ) {
+        try {
+            super.onUpdateNotification(session, startInForegroundRequired)
+        } catch (error: Exception) {
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                error is ForegroundServiceStartNotAllowedException
+            ) {
+                TrackLog.w(
+                    "PLAYBACK_LIFECYCLE",
+                    "Foreground service promotion was blocked in background; retrying media notification without foreground promotion",
+                    error,
+                )
+                if (startInForegroundRequired) {
+                    runCatching {
+                        super.onUpdateNotification(session, false)
+                    }.onFailure { fallbackError ->
+                        TrackLog.w(
+                            "PLAYBACK_LIFECYCLE",
+                            "Non-foreground media notification fallback failed",
+                            fallbackError,
+                        )
+                    }
+                }
+            } else {
+                throw error
+            }
         }
     }
 

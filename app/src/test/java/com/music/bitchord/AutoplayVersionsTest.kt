@@ -87,4 +87,24 @@ class AutoplayVersionsTest {
             groupAutoplayVersions(emptyList(), candidates).map { it.title },
         )
     }
+
+    @Test
+    fun groupsPlainTrailingVersionLabelWithoutTreatingTitlePrefixesAsVersions() {
+        val candidates = listOf(song("Creep Live"), song("Creep"), song("Love Story"))
+        assertEquals(
+            listOf("Creep", "Love Story"),
+            groupAutoplayVersions(emptyList(), candidates).map { it.title },
+        )
+    }
+
+    @Test
+    fun preservesVideoPreferenceForMusicVideoRadio() {
+        val result = groupAutoplayVersions(
+            existing = emptyList(),
+            candidates = listOf(song("Creep (Live)"), song("Creep (Official Video)", video = true)),
+            preferVideos = true,
+        )
+        assertEquals(1, result.size)
+        assertEquals(true, result.single().isVideo)
+    }
 }

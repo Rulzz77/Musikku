@@ -327,6 +327,16 @@ fun LibraryScreen(
                                     )
                                 }
                             }
+                            if (shelf.title.equals(PLAYLISTS, ignoreCase = true) &&
+                                showPlaylists && searchTerm.isBlank()
+                            ) {
+                                item(key = "playlist-folders") { playlistFolderContent() }
+                            }
+                        }
+                        if (shelves.none { it.title.equals(PLAYLISTS, ignoreCase = true) } &&
+                            showPlaylists && searchTerm.isBlank()
+                        ) {
+                            item(key = "playlist-folders") { playlistFolderContent() }
                         }
                     }
                 }
@@ -344,12 +354,11 @@ fun LibraryScreen(
                         onShowAll = { onShowAll(emptyPlaylists) },
                     )
                 }
-            }
-            if (showPlaylists && searchTerm.isBlank()) {
                 item(key = "playlist-folders") { playlistFolderContent() }
             }
-            val hasSearchResults = quickLinks.isNotEmpty() || sourceLinks.isNotEmpty() ||
-                (showDevice && visibleDeviceItems.isNotEmpty()) || pinnedItems.isNotEmpty() || visibleAccountShelves.any { it.items.isNotEmpty() }
+            val hasSearchResults = (showDevice && (quickLinks.isNotEmpty() || sourceLinks.isNotEmpty() ||
+                visibleDeviceItems.isNotEmpty())) || pinnedItems.isNotEmpty() ||
+                visibleAccountShelves.any { it.items.isNotEmpty() }
             if (searchTerm.isNotBlank() && !hasSearchResults) {
                 item(key = "library-search-empty") {
                     Text(stringResource(Res.string.library_search_no_results, searchTerm),

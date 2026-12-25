@@ -920,12 +920,10 @@ private fun pillWidth(segments: Int): Dp =
     PILL_SEGMENT_WIDTH * segments + 1.dp * (segments - 1)
 
 /**
- * A row of controls joined into one capsule.
+ * A row of related controls joined into one capsule.
  *
- * The join is a hairline rather than a gap, which is what makes several
- * controls read as a single object — the shape the player uses for a set of
- * choices that all answer the same question. There are two: where the sound is
- * going, and how the queue is played.
+ * A hairline divider keeps output and Listen Together actions reading as one
+ * destination group rather than as unrelated buttons.
  */
 @Composable
 private fun Pill(

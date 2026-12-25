@@ -1151,11 +1151,24 @@ private fun BitChordApp(
     val libraryStateWithoutFolderedPlaylists = remember(libraryState, folderedPlaylistBrowseIds) {
         libraryWithoutFolderedPlaylists(libraryState, folderedPlaylistBrowseIds)
     }
-    val unfolderedHomePlaylistItems = remember(offlinePlaylistItems, folderedPlaylistBrowseIds) {
-        unfolderedHomePlaylistShelfItems(offlinePlaylistItems, folderedPlaylistBrowseIds)
+    val pinnedHomePlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+    val homePlaylistItems = remember(
+        accountPlaylistItems,
+        localPlaylistItems,
+        offlinePlaylistItems,
+        folderedPlaylistBrowseIds,
+        pinnedHomePlaylists,
+    ) {
+        homePlaylistShelfItems(
+            accountItems = accountPlaylistItems,
+            importedItems = localPlaylistItems,
+            deviceItems = offlinePlaylistItems,
+            folderedBrowseIds = folderedPlaylistBrowseIds,
+            pinnedBrowseIds = pinnedHomePlaylists,
+        )
     }
-    val homeLocalPlaylistShelves = remember(unfolderedHomePlaylistItems, context) {
-        homePlaylistShelves(context, unfolderedHomePlaylistItems)
+    val homeLocalPlaylistShelves = remember(homePlaylistItems, context) {
+        homePlaylistShelves(context, homePlaylistItems)
     }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded

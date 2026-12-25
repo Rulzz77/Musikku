@@ -40,4 +40,31 @@ class CustomLyricsTest {
         assertNull(CustomLyrics.parse("   "))
         assertNull(CustomLyrics.parse("x".repeat(CustomLyrics.MAX_BYTES + 1)))
     }
+
+    @Test
+    fun `parses enhanced LRC with whole-second line and word timestamps`() {
+        val parsed = assertNotNull(
+            CustomLyrics.parse("[00:01]<00:01>Alpha <00:02>beta<00:03>"),
+        )
+
+        assertEquals(CustomLyrics.Format.WORD_SYNCED, parsed.format)
+        val line = parsed.lines.first { !it.isGap }
+        assertEquals(1_000L, line.timeMs)
+        assertEquals("Alpha beta", line.text)
+        assertTrue(line.isWordSynced)
+    }
+
+    @Test
+    fun `parses enhanced LRC single-digit fractions as tenths of a second`() {
+        val parsed = assertNotNull(
+            CustomLyrics.parse("[00:01.5]<00:01.5>Alpha <00:02.1>beta<00:02.9>"),
+        )
+
+        assertEquals(CustomLyrics.Format.WORD_SYNCED, parsed.format)
+        val line = parsed.lines.first { !it.isGap }
+        assertEquals(1_500L, line.timeMs)
+        assertEquals("Alpha beta", line.text)
+        assertTrue(line.isWordSynced)
+    }
+
 }

@@ -546,7 +546,7 @@ internal fun InlineQueue(
                     }
                     Switch(
                         checked = autoplayEnabled,
-                        onCheckedChange = null,
+                        onCheckedChange = { onToggleAutoplay() },
                         enabled = !controlsLocked,
                     )
                 }

@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TooltipBox
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -303,6 +306,12 @@ internal fun InlineQueue(
     queue: List<Song>,
     currentIndex: Int,
     autoplayEnabled: Boolean,
+    shuffleEnabled: Boolean,
+    repeatActive: Boolean,
+    repeatStatus: String,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
     /**
      * Read-only: the party's running order is the host's while this is set, so
      * the queue is here to be looked at and scrolled, not worked.
@@ -473,7 +482,77 @@ internal fun InlineQueue(
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        if (!selectionState.active) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(Res.string.queue_playback_modes),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White.copy(alpha = 0.92f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QueueModeCard(
+                        icon = BitChordIcons.Shuffle,
+                        title = stringResource(Res.string.queue_shuffle_title),
+                        status = stringResource(
+                            if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off,
+                        ),
+                        active = shuffleEnabled,
+                        enabled = !controlsLocked,
+                        onClick = onToggleShuffle,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QueueModeCard(
+                        icon = BitChordIcons.Repeat,
+                        title = stringResource(Res.string.queue_repeat_title),
+                        status = repeatStatus,
+                        active = repeatActive,
+                        enabled = !controlsLocked,
+                        onClick = onCycleRepeat,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .clickable(enabled = !controlsLocked, onClick = onToggleAutoplay)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        BitChordIcons.Infinity,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(Res.string.autoplay),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = stringResource(Res.string.queue_autoplay_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.58f),
+                        )
+                    }
+                    Switch(
+                        checked = autoplayEnabled,
+                        onCheckedChange = null,
+                        enabled = !controlsLocked,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -781,6 +860,41 @@ private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun QueueModeCard(
+    icon: ImageVector,
+    title: String,
+    status: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.76f)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.17f)
+                else Color.White.copy(alpha = 0.07f),
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(text = title, style = MaterialTheme.typography.titleSmall, color = Color.White)
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

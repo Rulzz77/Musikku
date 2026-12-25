@@ -395,4 +395,6 @@
     <string name="queue_shuffle_title">Acak</string>
     <string name="queue_repeat_title">Ulangi</string>
     <string name="queue_autoplay_description">Tambahkan lagu berikutnya secara otomatis</string>
+
+    <string name="queue_autoplay_title">Putar otomatis</string>
 </resources>

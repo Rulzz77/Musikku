@@ -1,4 +1,21 @@
 pluginManagement {
+    // AGP 8.13.2 bundles R8 8.13.19, which predates the fix for the R8
+    // outliner verification bug (b/551348855). Override only the shrinker:
+    // the stable R8 9.4.18 release contains that fix without moving the
+    // Android Gradle Plugin, Kotlin, Compose, or Gradle toolchain together.
+    buildscript {
+        repositories {
+            google()
+            mavenCentral()
+            maven {
+                url = uri("https://storage.googleapis.com/r8-releases/raw")
+            }
+        }
+        dependencies {
+            classpath("com.android.tools:r8:9.4.18")
+        }
+    }
+
     repositories {
         google()
         mavenCentral()
@@ -24,7 +41,7 @@ include(":sharedUi")
 // configuration time — before the desktop module it has nothing to do with can
 // build at all.
 // Read as a Properties file, not line by line: Android Studio writes the path
-// escaped (`C\:\Users\...` on Windows), and only Properties undoes that.
+// escaped (`C\\:\\Users\\...` on Windows), and only Properties undoes that.
 val androidSdk: String? = file("local.properties")
     .takeIf { it.isFile }
     ?.let { f -> java.util.Properties().apply { f.inputStream().use(::load) } }

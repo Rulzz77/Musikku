@@ -1314,8 +1314,8 @@
     <string name="song_cache_unlimited_subtitle">No limit. Cached audio can keep growing until your storage is full.</string>
     <string name="clear_song_cache_title">Clear song cache?</string>
     <string name="clear_song_cache_warning">All cached songs will be deleted and the Cached songs folder will be emptied. They will stream again the next time you play them.</string>
-    <string name="import_spotify">Import Playlist</string>
-    <string name="import_spotify_subtitle">Spotify or a playlist file</string>
+    <string name="import_spotify">Import from Spotify</string>
+    <string name="import_spotify_subtitle">Import Spotify playlists and albums</string>
     <string name="spotify_import_title">Import Playlist</string>
     <string name="spotify_import_description">Paste a Spotify album or playlist link below, or choose “Import from file” to use an export or backup from another music app. Tracks are matched on YouTube Music.</string>
     <string name="spotify_import_description_local">Paste a Spotify album or playlist link below, or choose “Import from file” to use an export or backup from another music app. Tracks are matched on YouTube Music and saved on this device.</string>

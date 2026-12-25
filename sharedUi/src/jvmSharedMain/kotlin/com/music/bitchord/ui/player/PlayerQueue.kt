@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -303,6 +306,13 @@ internal fun InlineQueue(
     queue: List<Song>,
     currentIndex: Int,
     autoplayEnabled: Boolean,
+    /** Show the fixed playback-mode controls in the main player queue. */
+    showPlaybackModes: Boolean = false,
+    shuffleEnabled: Boolean = false,
+    repeatMode: Int = RepeatModes.OFF,
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeat: () -> Unit = {},
+    onToggleAutoplay: () -> Unit = {},
     /**
      * Read-only: the party's running order is the host's while this is set, so
      * the queue is here to be looked at and scrolled, not worked.
@@ -472,6 +482,18 @@ internal fun InlineQueue(
                     }
                 }
             }
+        }
+        if (showPlaybackModes && !selectionState.active) {
+            Spacer(Modifier.height(12.dp))
+            QueuePlaybackModes(
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                autoplayEnabled = autoplayEnabled,
+                enabled = !controlsLocked,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleAutoplay = onToggleAutoplay,
+            )
         }
         Spacer(Modifier.height(4.dp))
         Box(
@@ -737,6 +759,160 @@ private fun SwipeableQueueRow(
                 if (handleDragging) currentDragEnd()
                 handleDragging = false
             },
+        )
+    }
+}
+
+@Composable
+private fun QueuePlaybackModes(
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    autoplayEnabled: Boolean,
+    enabled: Boolean,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
+) {
+    val repeatStatus = when (repeatMode) {
+        RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+        RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+        else -> stringResource(Res.string.repeat_off)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+    ) {
+        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(Res.string.queue_playback_mode),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+            )
+            Text(
+                text = stringResource(Res.string.queue_playback_mode_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.62f),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            QueueModeCard(
+                modifier = Modifier.weight(1f),
+                title = stringResource(Res.string.queue_shuffle),
+                status = stringResource(if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off),
+                icon = BitChordIcons.Shuffle,
+                active = shuffleEnabled,
+                enabled = enabled,
+                onClick = onToggleShuffle,
+            )
+            QueueModeCard(
+                modifier = Modifier.weight(1f),
+                title = stringResource(Res.string.queue_repeat),
+                status = repeatStatus,
+                icon = BitChordIcons.Repeat,
+                active = repeatMode != RepeatModes.OFF,
+                enabled = enabled,
+                onClick = onCycleRepeat,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(19.dp))
+                .background(Color.White.copy(alpha = 0.075f))
+                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(19.dp))
+                .padding(horizontal = 14.dp, vertical = 9.dp)
+                .alpha(if (enabled) 1f else 0.48f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = BitChordIcons.Infinity,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(25.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(Res.string.autoplay_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                )
+                Text(
+                    text = stringResource(Res.string.autoplay_queue_description),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.62f),
+                    maxLines = 2,
+                )
+            }
+            Switch(
+                checked = autoplayEnabled,
+                onCheckedChange = { onToggleAutoplay() },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueModeCard(
+    modifier: Modifier,
+    title: String,
+    status: String,
+    icon: ImageVector,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(19.dp)
+    val activeColor = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = modifier
+            .height(104.dp)
+            .clip(shape)
+            .background(
+                if (active) activeColor.copy(alpha = 0.19f) else Color.White.copy(alpha = 0.075f),
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) activeColor.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.08f),
+                shape = shape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.48f)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+            4.dp,
+            Alignment.CenterVertically,
+        ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) activeColor else Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.size(24.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            maxLines = 1,
+        )
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

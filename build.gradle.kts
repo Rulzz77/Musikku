@@ -9,12 +9,12 @@
  * Phone app version. The in-app updater reads the version name as a number;
  * the "v" belongs to the release tag, not this value.
  */
-extra["musikkuVersionCode"] = 197
-extra["musikkuVersionName"] = "1.3.4"
+extra["musikkuVersionCode"] = 198
+extra["musikkuVersionName"] = "1.3.5"
 extra["musikkuBetaSuffix"] = ""
 
 /*
- * Bump this by hand before cutting each sideloaded test build ("beta2",
+ * Bump this by hand before each sideloaded test build ("beta2",
  * "beta3", ...) and blank it out before cutting the real release. Marks the
  * versionName above as a pre-release: AppUpdateChecker.isNewer() treats any
  * "-suffix" as older than a clean release of the same number, so testers

@@ -291,7 +291,7 @@ fun LibraryScreen(
                     }
                     is UiState.Success -> {
                         val shelves = visibleAccountShelves
-                        if (selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS) {
+                        if ((selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS) && searchTerm.isBlank()) {
                             if (shelves.none { it.title.equals(PLAYLISTS, ignoreCase = true) }) {
                                 item(key = "shelf:$PLAYLISTS") {
                                     val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
@@ -299,8 +299,8 @@ fun LibraryScreen(
                                         shelf = emptyPlaylists,
                                         onItemClick = onShelfItemClick,
                                         onItemLongPress = onShelfItemLongPress,
-                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                        onImportPlaylistFile = onImportPlaylistFile,
+                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist.takeIf { searchTerm.isBlank() },
+                                        onImportPlaylistFile = onImportPlaylistFile.takeIf { searchTerm.isBlank() },
                                         onShowAll = { onShowAll(emptyPlaylists) },
                                     )
                                 }
@@ -314,8 +314,8 @@ fun LibraryScreen(
                                         shelf = shelf,
                                         onItemClick = onShelfItemClick,
                                         onItemLongPress = onShelfItemLongPress,
-                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                        onImportPlaylistFile = onImportPlaylistFile,
+                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist.takeIf { searchTerm.isBlank() },
+                                        onImportPlaylistFile = onImportPlaylistFile.takeIf { searchTerm.isBlank() },
                                         onShowAll = { onShowAll(shelf) },
                                     )
                                 } else {

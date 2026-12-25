@@ -114,7 +114,7 @@ suspend fun loadAutoplayTracks(
     // Keep the original queue rules; optionally remove known alternate cuts
     // from the incoming recommendations before the existing recording matcher.
     val candidates = if (AppSettings.groupSongVersions.value) {
-        groupAutoplayVersions(existing, related)
+        groupAutoplayVersions(existing, related, preferVideos = videos)
     } else {
         related
     }

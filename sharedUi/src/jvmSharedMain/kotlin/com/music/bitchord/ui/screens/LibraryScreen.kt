@@ -10,11 +10,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.ROW_ART_PX
@@ -102,6 +106,7 @@ fun LibraryScreen(
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportFilePlaylist: (() -> Unit)? = null,
     onShowAll: (HomeShelf) -> Unit,
     replay: @Composable () -> Unit,
     onRetry: () -> Unit,
@@ -117,16 +122,37 @@ fun LibraryScreen(
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     var selectedFilterName by rememberSaveable { mutableStateOf(LibraryFilter.ALL.name) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val selectedFilter = LibraryFilter.entries.firstOrNull { it.name == selectedFilterName } ?: LibraryFilter.ALL
+    val normalizedQuery = searchQuery.trim()
     val onDevice = stringResource(Res.string.on_device)
-    val sourceLinks = remember(links) { links.filter { it.isConnectedSource() } }
-    val quickLinks = remember(links) { links.filterNot { it.isConnectedSource() } }
+    val sourceLinks = remember(links, normalizedQuery) {
+        links.filter { it.isConnectedSource() && it.item.matchesLibraryQuery(normalizedQuery) }
+    }
+    val quickLinks = remember(links, normalizedQuery) {
+        links.filterNot { it.isConnectedSource() }.filter { it.item.matchesLibraryQuery(normalizedQuery) }
+    }
+    val filteredDeviceItems = remember(deviceItems, normalizedQuery) {
+        deviceItems.filter { it.matchesLibraryQuery(normalizedQuery) }
+    }
     val showDevice = selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.DEVICE
     val showPlaylists = selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.PLAYLISTS
     val showAccountCollections = signedIn && selectedFilter != LibraryFilter.DEVICE
-    val accountShelves = remember(state, selectedFilter) {
+    val accountShelves = remember(state, selectedFilter, normalizedQuery) {
         (state as? UiState.Success)?.data?.shelves
             ?.filter { it.matches(selectedFilter) }
+            ?.map { shelf ->
+                if (normalizedQuery.isBlank() || shelf.title.contains(normalizedQuery, ignoreCase = true)) {
+                    shelf
+                } else {
+                    shelf.copy(items = shelf.items.filter { it.matchesLibraryQuery(normalizedQuery) })
+                }
+            }
+            ?.filter { shelf ->
+                normalizedQuery.isBlank() ||
+                    shelf.title.contains(normalizedQuery, ignoreCase = true) ||
+                    shelf.items.isNotEmpty()
+            }
             .orEmpty()
     }
     val visibleAccountShelves = remember(accountShelves, pinnedPlaylists) {
@@ -138,14 +164,22 @@ fun LibraryScreen(
             }
         }
     }
-    val playlistItems = remember(state) {
-        (state as? UiState.Success)?.data?.shelves
+    val playlistItems = remember(state, normalizedQuery) {
+        val shelf = (state as? UiState.Success)?.data?.shelves
             ?.firstOrNull { it.title.equals(PLAYLISTS, ignoreCase = true) }
-            ?.items
+        when {
+            shelf == null -> null
+            normalizedQuery.isBlank() || shelf.title.contains(normalizedQuery, ignoreCase = true) -> shelf.items
+            else -> shelf.items.filter { it.matchesLibraryQuery(normalizedQuery) }
+        }
     }
     val pinnedItems = remember(playlistItems, pinnedPlaylists) {
         playlistItems.orEmpty().filter { it.browseId in pinnedPlaylists }
     }
+    val hasVisibleSearchResults =
+        (showDevice && (quickLinks.isNotEmpty() || sourceLinks.isNotEmpty() || filteredDeviceItems.isNotEmpty())) ||
+            (showPlaylists && pinnedItems.isNotEmpty()) ||
+            (showAccountCollections && visibleAccountShelves.isNotEmpty())
 
     PullToRefresh(
         refreshing = refreshing,
@@ -186,6 +220,13 @@ fun LibraryScreen(
                 LibraryFilterChips(
                     selected = selectedFilter,
                     onSelected = { selectedFilterName = it.name },
+                )
+            }
+
+            item(key = "library-search") {
+                LibrarySearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
                 )
             }
 
@@ -234,7 +275,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (showPlaylists) {
+            if (showPlaylists && normalizedQuery.isBlank()) {
                 item(key = "playlist-folders") { playlistFolderContent() }
                 if (pinnedItems.isNotEmpty()) {
                     item(key = "pinned-playlists:heading") { PinnedPlaylistHeading() }
@@ -254,9 +295,9 @@ fun LibraryScreen(
                 }
             }
 
-            if (showDevice && deviceItems.isNotEmpty()) {
+            if (showDevice && filteredDeviceItems.isNotEmpty()) {
                 item(key = "shelf:$onDevice") {
-                    val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
+                    val onDeviceShelf = HomeShelf(title = onDevice, items = filteredDeviceItems)
                     LibraryGridShelf(
                         shelf = onDeviceShelf,
                         onItemClick = onShelfItemClick,
@@ -283,6 +324,7 @@ fun LibraryScreen(
                                         onItemClick = onShelfItemClick,
                                         onItemLongPress = onShelfItemLongPress,
                                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                        onImportFilePlaylist = onImportFilePlaylist,
                                         onShowAll = { onShowAll(emptyPlaylists) },
                                     )
                                 }
@@ -297,6 +339,7 @@ fun LibraryScreen(
                                         onItemClick = onShelfItemClick,
                                         onItemLongPress = onShelfItemLongPress,
                                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                        onImportFilePlaylist = onImportFilePlaylist,
                                         onShowAll = { onShowAll(shelf) },
                                     )
                                 } else {
@@ -313,7 +356,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (!signedIn && showPlaylists) {
+            if (!signedIn && showPlaylists && normalizedQuery.isBlank()) {
                 item(key = "shelf:$PLAYLISTS") {
                     val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
                     PlaylistShelf(
@@ -321,7 +364,19 @@ fun LibraryScreen(
                         onItemClick = onShelfItemClick,
                         onItemLongPress = onShelfItemLongPress,
                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                        onImportFilePlaylist = onImportFilePlaylist,
                         onShowAll = { onShowAll(emptyPlaylists) },
+                    )
+                }
+            }
+
+            if (normalizedQuery.isNotBlank() && !hasVisibleSearchResults) {
+                item(key = "library-search-empty") {
+                    Text(
+                        text = stringResource(Res.string.library_search_no_results),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 28.dp),
                     )
                 }
             }
@@ -329,7 +384,7 @@ fun LibraryScreen(
             // Replay is still available in the All view, but follows the
             // collection shelves so it no longer competes with the Library's
             // primary browsing controls at the top.
-            if (selectedFilter == LibraryFilter.ALL) {
+            if (selectedFilter == LibraryFilter.ALL && normalizedQuery.isBlank()) {
                 item(key = "replay") { replay() }
             }
         }
@@ -341,6 +396,11 @@ private fun LibraryLink.isConnectedSource(): Boolean =
         item.title.equals("WebDAV", ignoreCase = true) ||
         item.title.equals("SMB", ignoreCase = true)
 
+private fun ShelfItem.matchesLibraryQuery(query: String): Boolean =
+    query.isBlank() ||
+        title.contains(query, ignoreCase = true) ||
+        subtitle.contains(query, ignoreCase = true)
+
 private fun HomeShelf.matches(filter: LibraryFilter): Boolean {
     val normalized = title.trim()
     return when (filter) {
@@ -351,6 +411,70 @@ private fun HomeShelf.matches(filter: LibraryFilter): Boolean {
         LibraryFilter.ARTISTS -> normalized.equals("Artists", ignoreCase = true) ||
             normalized.equals("Artist", ignoreCase = true)
         LibraryFilter.DEVICE -> false
+    }
+}
+
+@Composable
+private fun LibrarySearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(bottom = 12.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = BitChordIcons.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.weight(1f),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (value.isBlank()) {
+                        Text(
+                            text = stringResource(Res.string.library_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
+        if (value.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickable { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(Res.string.clear_search),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
     }
 }
 
@@ -613,26 +737,119 @@ private fun PlaylistShelf(
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: (ShelfItem) -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportFilePlaylist: (() -> Unit)? = null,
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
 ) {
-    LibraryGridShelf(
-        shelf = shelf,
-        onItemClick = onItemClick,
-        onItemLongPress = onItemLongPress,
-        onShowAll = onShowAll,
-        pinnedPlaylists = pinnedPlaylists,
-        leadingCard = onImportSpotifyPlaylist?.let { onImport ->
-            {
-                NewShelfCard(
-                    icon = BitChordIcons.Download,
-                    label = stringResource(Res.string.import_spotify),
-                    subtitle = stringResource(Res.string.import_spotify_subtitle),
-                    onClick = onImport,
+    Column(Modifier.padding(bottom = 22.dp)) {
+        SectionHeader(
+            title = shelf.title,
+            subtitle = shelf.subtitle,
+            onShowAll = onShowAll.takeIf { shelf.items.size > LIBRARY_ROW_MAX_ITEMS },
+        )
+        if (onImportSpotifyPlaylist != null || onImportFilePlaylist != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PAGE_GUTTER)
+                    .padding(bottom = if (shelf.items.isEmpty()) 0.dp else 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
+            ) {
+                onImportSpotifyPlaylist?.let { onImport ->
+                    PlaylistImportCard(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(Res.string.import_spotify),
+                        subtitle = stringResource(Res.string.import_spotify_subtitle),
+                        spotify = true,
+                        onClick = onImport,
+                    )
+                }
+                onImportFilePlaylist?.let { onImport ->
+                    PlaylistImportCard(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(Res.string.import_playlist_file),
+                        subtitle = stringResource(Res.string.import_playlist_file_subtitle),
+                        spotify = false,
+                        onClick = onImport,
+                    )
+                }
+            }
+        }
+        if (shelf.items.isNotEmpty()) {
+            ShelfRow(
+                contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
+            ) {
+                items(shelf.items.take(LIBRARY_ROW_MAX_ITEMS)) { item ->
+                    ShelfCard(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                        onLongPress = { onItemLongPress(item) },
+                        isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistImportCard(
+    modifier: Modifier,
+    title: String,
+    subtitle: String,
+    spotify: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .heightIn(min = 116.dp)
+            .clip(MusikKuShapes.panel)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(MusikKuShapes.iconTile)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (spotify) {
+                Icon(
+                    painter = painterResource(Res.drawable.spotify_logo),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(25.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = BitChordIcons.Download,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
                 )
             }
-        },
-    )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** A Library shelf's preview row never swipes past this many cards. */

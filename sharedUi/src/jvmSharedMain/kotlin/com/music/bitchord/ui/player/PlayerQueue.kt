@@ -106,6 +106,8 @@ import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
@@ -309,6 +311,7 @@ internal fun InlineQueue(
     shuffleEnabled: Boolean,
     repeatActive: Boolean,
     repeatStatus: String,
+    repeatHaptic: Haptic,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleAutoplay: () -> Unit,
@@ -361,6 +364,11 @@ internal fun InlineQueue(
     val swipeToPlayNext by AppUi.host.swipeToPlayNext.collectAsStateWithLifecycle()
     val tracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
     val selectionState = selection ?: remember { QueueSelectionState() }
+    val autoplayHaptics = rememberHaptics()
+    val toggleAutoplay = {
+        autoplayHaptics.play(if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn)
+        onToggleAutoplay()
+    }
     val allTracks = remember(tracks) { tracks.rows }
     val latestTracks by rememberUpdatedState(tracks)
     val drag = rememberQueueDrag(listState, tracks, onMove, onDragActiveChange)
@@ -502,6 +510,7 @@ internal fun InlineQueue(
                             if (shuffleEnabled) Res.string.queue_shuffle_active else Res.string.queue_shuffle_inactive,
                         ),
                         active = shuffleEnabled,
+                        haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
                         enabled = !controlsLocked,
                         onClick = onToggleShuffle,
                         modifier = Modifier.weight(1f),
@@ -511,6 +520,7 @@ internal fun InlineQueue(
                         title = stringResource(Res.string.queue_repeat_title),
                         status = repeatStatus,
                         active = repeatActive,
+                        haptic = repeatHaptic,
                         enabled = !controlsLocked,
                         onClick = onCycleRepeat,
                         modifier = Modifier.weight(1f),
@@ -521,7 +531,7 @@ internal fun InlineQueue(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color.White.copy(alpha = 0.07f))
-                        .clickable(enabled = !controlsLocked, onClick = onToggleAutoplay)
+                        .clickable(enabled = !controlsLocked, onClick = toggleAutoplay)
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -546,7 +556,7 @@ internal fun InlineQueue(
                     }
                     Switch(
                         checked = autoplayEnabled,
-                        onCheckedChange = { onToggleAutoplay() },
+                        onCheckedChange = { toggleAutoplay() },
                         enabled = !controlsLocked,
                     )
                 }
@@ -871,8 +881,10 @@ private fun QueueModeCard(
     active: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    haptic: Haptic,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberHaptics()
     val tint = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.76f)
     Column(
         modifier = modifier
@@ -881,7 +893,10 @@ private fun QueueModeCard(
                 if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.17f)
                 else Color.White.copy(alpha = 0.07f),
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                haptics.play(haptic)
+                onClick()
+            }
             .padding(horizontal = 10.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),

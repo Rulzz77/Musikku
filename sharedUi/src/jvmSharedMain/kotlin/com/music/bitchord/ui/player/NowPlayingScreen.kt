@@ -3206,9 +3206,9 @@ fun NowPlayingScreen(
                                 repeatActive = repeatMode != RepeatModes.OFF,
                                 repeatStatus = stringResource(
                                     when (repeatMode) {
-                                        RepeatModes.ONE -> Res.string.repeat_one
-                                        RepeatModes.ALL -> Res.string.repeat_all
-                                        else -> Res.string.repeat_off
+                                        RepeatModes.ONE -> Res.string.queue_repeat_one_status
+                                        RepeatModes.ALL -> Res.string.queue_repeat_all_status
+                                        else -> Res.string.queue_repeat_off_status
                                     },
                                 ),
                                 onToggleShuffle = onToggleShuffle,
@@ -3828,9 +3828,9 @@ fun NowPlayingScreen(
                             repeatActive = repeatMode != RepeatModes.OFF,
                             repeatStatus = stringResource(
                                 when (repeatMode) {
-                                    RepeatModes.ONE -> Res.string.repeat_one
-                                    RepeatModes.ALL -> Res.string.repeat_all
-                                    else -> Res.string.repeat_off
+                                    RepeatModes.ONE -> Res.string.queue_repeat_one_status
+                                    RepeatModes.ALL -> Res.string.queue_repeat_all_status
+                                    else -> Res.string.queue_repeat_off_status
                                 },
                             ),
                             onToggleShuffle = onToggleShuffle,
@@ -5557,9 +5557,9 @@ fun NowPlayingScreen(
                                     repeatActive = repeatMode != RepeatModes.OFF,
                                     repeatStatus = stringResource(
                                         when (repeatMode) {
-                                            RepeatModes.ONE -> Res.string.repeat_one
-                                            RepeatModes.ALL -> Res.string.repeat_all
-                                            else -> Res.string.repeat_off
+                                            RepeatModes.ONE -> Res.string.queue_repeat_one_status
+                                            RepeatModes.ALL -> Res.string.queue_repeat_all_status
+                                            else -> Res.string.queue_repeat_off_status
                                         },
                                     ),
                                     onToggleShuffle = onToggleShuffle,

@@ -94,11 +94,11 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
           :app:assembleProdRelease
 
-      # Emulator boot + ART instrumentation is deliberately opt-in: it is a
-      # slow release audit, not a required per-PR check. Run it manually before
-      # a release from Actions > Check > Run workflow.
+      # Emulator boot + ART instrumentation is intentionally expensive. Run it
+      # manually for normal PRs, but include PR #281 because its change targets
+      # an ART VerifyError and must pass this runtime gate before release.
       - name: Set up Android SDK command-line tools
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.number == 281)
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: 'platform-tools emulator'
@@ -108,7 +108,7 @@ jobs:
       # software-emulated runner before the Gradle instrumentation command starts.
       # Keep the same API 36 ART regression gate without disabling the test.
       - name: Verify release-like APK on Android Runtime
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.number == 281)
         timeout-minutes: 45
         shell: bash
         run: |

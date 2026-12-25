@@ -273,6 +273,8 @@
     <string name="show_total_duration_subtitle">Menampilkan durasi penuh lagu, bukan sisa waktu pemutaran</string>
     <string name="animated_cover_art_subtitle">Memutar video berulang yang disertakan beberapa rilisan alih-alih sampul diam</string>
     <string name="dont_repeat_songs_subtitle">Putar Otomatis tidak akan menyarankan lagu yang sudah diputar atau disarankan dalam sesi ini</string>
+    <string name="group_song_versions">Kelompokkan versi alternatif lagu</string>
+    <string name="group_song_versions_subtitle">Putar Otomatis dan radio hanya menyarankan satu versi lagu. Remix dan cover tetap dipisahkan.</string>
     <string name="download_quality_subtitle">%1$s per trek, apa pun koneksinya</string>
     <string name="filter_non_music_audio">Filter audio non-musik</string>
     <string name="filter_non_music_audio_subtitle">Menyembunyikan klip di bawah 30 detik, file WAV, catatan suara, rekaman, dan suara sistem</string>

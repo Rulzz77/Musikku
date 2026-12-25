@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Kind of public Spotify collection that can be imported from a link. */
@@ -531,16 +533,49 @@ object SpotifyImporter {
         }
     }
 
+
+    /**
+     * Retries only transient Pathfinder page failures. The page request is
+     * rebuilt with the same offset by the caller, so a retry cannot skip tracks.
+     * Cancellation is preserved because the backoff uses coroutine delay.
+     */
+    internal suspend fun <T> retrySpotifyPathfinderPage(
+        maxRetries: Int = PATHFINDER_MAX_RETRIES,
+        waitBeforeRetry: suspend (Long) -> Unit = { delay(it) },
+        request: () -> T,
+    ): T {
+        require(maxRetries >= 0) { "maxRetries must not be negative" }
+        var retries = 0
+        while (true) {
+            try {
+                return request()
+            } catch (error: SpotifyPathfinderHttpException) {
+                if (!error.isTransient || retries >= maxRetries) throw error
+                retries++
+                val serverDelay = error.retryAfterSeconds
+                    ?.takeIf { it in 1L..5L }
+                    ?.times(1_000L)
+                val backoff = (500L shl (retries - 1)).coerceAtMost(4_000L)
+                waitBeforeRetry(serverDelay ?: backoff)
+            } catch (error: IOException) {
+                if (retries >= maxRetries) throw error
+                retries++
+                waitBeforeRetry((500L shl (retries - 1)).coerceAtMost(4_000L))
+            }
+        }
+    }
+
     /** Tracks the embed page lists before it cuts off. */
     private const val MIN_REPLACEMENT_CANDIDATES = 8
     private const val MAX_REPLACEMENT_CANDIDATES = 15
     private const val EMBED_TRACK_LIMIT = 100
     private const val PAGE_SIZE = 100
+    private const val PATHFINDER_MAX_RETRIES = 2
     private const val PATHFINDER_URL = "https://api-partner.spotify.com/pathfinder/v1/query"
     private const val FETCH_PLAYLIST_HASH = "19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d"
 
     /** Tracks from [start] to the end of the playlist, a page at a time. */
-    private fun fetchRemainingTracks(
+    private suspend fun fetchRemainingTracks(
         playlistId: String,
         token: String,
         start: Int,
@@ -562,9 +597,16 @@ object SpotifyImporter {
                 .header("App-platform", "WebPlayer")
                 .header("Accept", "application/json")
                 .build()
-            val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("HTTP ${response.code}")
-                response.body?.string().orEmpty()
+            val body = retrySpotifyPathfinderPage {
+                Http.client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw SpotifyPathfinderHttpException(
+                            statusCode = response.code,
+                            retryAfterSeconds = response.header("Retry-After")?.toLongOrNull(),
+                        )
+                    }
+                    response.body?.string().orEmpty()
+                }
             }
             val content = json.parseToJsonElement(body).jsonObject["data"]?.jsonObject
                 ?.get("playlistV2")?.jsonObject?.get("content")?.jsonObject
@@ -873,3 +915,11 @@ private fun JsonObject.spotifyAlbumName(): String? {
 
 private fun String.normalizedImportKey(): String =
     lowercase().replace(Regex("[ \\t\\n]+"), " ").trim()
+
+/** A Pathfinder HTTP response that may be retried without changing playlist offset. */
+internal class SpotifyPathfinderHttpException(
+    val statusCode: Int,
+    val retryAfterSeconds: Long?,
+) : IOException("Spotify continuation request failed (HTTP $statusCode)") {
+    val isTransient: Boolean = statusCode == 429 || statusCode in 500..599
+}

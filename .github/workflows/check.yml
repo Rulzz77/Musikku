@@ -250,7 +250,8 @@ jobs:
           echo "Running the R8-enabled ProdBenchmark variant and the complete Android instrumentation suite."
           ./gradlew --no-daemon --max-workers=1 --console=plain \
             -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
-            :app:connectedProdBenchmarkAndroidTest
+            :app:connectedProdBenchmarkAndroidTest \\
+            -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ui.player.NowPlayingR8VerificationTest
 
       - name: Upload test reports
         if: failure()

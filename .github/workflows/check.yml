@@ -60,10 +60,10 @@ jobs:
         shell: bash
         run: |
           {
-            printf 'LASTFM_API_KEY=%s\\n' "$LASTFM_API_KEY"
-            printf 'LASTFM_SECRET=%s\\n' "$LASTFM_SECRET"
-            printf 'LISTEN_TOGETHER_SERVER=%s\\n' "$LISTEN_TOGETHER_SERVER"
-            printf 'ADDON_AUTH_SERVER=%s\\n' "$ADDON_AUTH_SERVER"
+            printf 'LASTFM_API_KEY=%s\n' "$LASTFM_API_KEY"
+            printf 'LASTFM_SECRET=%s\n' "$LASTFM_SECRET"
+            printf 'LISTEN_TOGETHER_SERVER=%s\n' "$LISTEN_TOGETHER_SERVER"
+            printf 'ADDON_AUTH_SERVER=%s\n' "$ADDON_AUTH_SERVER"
           } > local.properties
 
       - name: Run focused ART verifier test on Android 17
@@ -91,9 +91,9 @@ jobs:
             timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
             timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
 
-            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace \\
-              -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \\
-              :app:connectedProdBenchmarkAndroidTest \\
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace \
+              -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
+              :app:connectedProdBenchmarkAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ui.player.NowPlayingR8VerificationTest
 
   android:

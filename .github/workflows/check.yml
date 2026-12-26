@@ -69,6 +69,10 @@ jobs:
 
       - name: Run focused ART verifier test on Android 16
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Recent Android Emulator releases reject -accel off unless this
+          # explicit opt-in is present on hosted VMs without KVM.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           system-image-api-level: 36

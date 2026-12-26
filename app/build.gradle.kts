@@ -195,6 +195,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("release")
+            // Runtime classes used by AndroidJUnitRunner are not necessarily
+            // referenced by the minified app itself. Keep the Kotlin lazy
+            // facade for the instrumentation process in this test-only APK.
+            proguardFiles("proguard-benchmark.pro")
         }
     }
     compileOptions {
@@ -424,7 +428,12 @@ dependencies {
     // bootstrap. The benchmark app is R8-minified, so keep the library on the
     // target APK as well as the instrumentation APK.
     add("benchmarkImplementation", "androidx.tracing:tracing:1.3.0")
+    // The instrumentation runner uses Kotlin APIs (TestDirCalculator uses
+    // kotlin.LazyKt). Put the stdlib on both APK classpaths: the test APK and
+    // the minified target APK in which AndroidJUnitRunner is started.
+    add("benchmarkImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.3.20")
     androidTestImplementation("androidx.tracing:tracing:1.3.0")
+    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.20")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

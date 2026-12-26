@@ -33,9 +33,10 @@ jobs:
               - 'app/proguard-rules.pro'
               - 'sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/**'
               - 'app/src/androidTest/java/com/music/bitchord/ui/player/NowPlayingR8VerificationTest.kt'
+              - '.github/workflows/check.yml'
 
   now-playing-art:
-    name: Now Playing ART verifier · API 37
+    name: Now Playing ART verifier · API 36
     needs: detect-player-art-changes
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.detect-player-art-changes.outputs.player_art == 'true')
     runs-on: ubuntu-latest
@@ -66,11 +67,11 @@ jobs:
             printf 'ADDON_AUTH_SERVER=%s\n' "$ADDON_AUTH_SERVER"
           } > local.properties
 
-      - name: Run focused ART verifier test on Android 17
+      - name: Run focused ART verifier test on Android 16
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 37
-          system-image-api-level: 37
+          api-level: 36
+          system-image-api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_5

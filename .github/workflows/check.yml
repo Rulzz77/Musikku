@@ -85,14 +85,32 @@ jobs:
           path: app/build/outputs/apk/dev/debug/*.apk
 
       - name: Build production release with R8
-        # PRs must compile the same minified APK users install. The slow ART
-        # emulator audit remains manual-only below.
+        # PRs must compile the same minified APK users install. Maven Central
+        # occasionally responds with HTTP 429 on hosted runners; retry the
+        # complete Gradle task so transient rate limits do not fail validation.
+        # The slow ART emulator audit remains manual-only below.
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
-        timeout-minutes: 35
-        run: >-
-          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :app:assembleProdRelease
+        timeout-minutes: 55
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Production R8 build attempt $attempt/3"
+            if ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace \
+              -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
+              :app:assembleProdRelease; then
+              exit 0
+            fi
+
+            if [[ "$attempt" -lt 3 ]]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; retrying after ${delay}s (transient repository throttling may clear)."
+              sleep "$delay"
+            fi
+          done
+
+          echo "::error::Production R8 build failed after 3 attempts."
+          exit 1
 
       # Emulator boot + ART instrumentation is intentionally expensive. Run it
       # manually for normal PRs, but include PR #281 because its change targets

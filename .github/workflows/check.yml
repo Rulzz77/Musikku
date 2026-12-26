@@ -39,7 +39,10 @@ jobs:
     name: Now Playing ART verifier · API 36
     needs: detect-player-art-changes
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.detect-player-art-changes.outputs.player_art == 'true')
-    runs-on: ubuntu-latest
+    # Linux hosted VMs lack nested virtualization; the software emulator
+    # loses Android system services under the R8 build load. Use Intel macOS
+    # so the API 36 emulator runs with native hardware acceleration.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -69,16 +72,14 @@ jobs:
 
       - name: Run focused ART verifier test on Android 16
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # Recent Android Emulator releases reject -accel off unless this
-          # explicit opt-in is present on hosted VMs without KVM.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           system-image-api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_5
+          cores: 4
+          ram-size: 4096M
           force-avd-creation: true
           disable-animations: true
           emulator-boot-timeout: 900

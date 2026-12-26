@@ -1,9 +1,10 @@
 // Top-level build file where you can add configuration options to all sub-projects/modules.
 /*
- * Use the Android Gradle Plugin's bundled D8/R8 rather than a separately
- * injected root buildscript dependency. AGP 8.13.2 bundles R8 8.13.19, which
- * supports Kotlin 2.3 metadata and includes the DEX verifier fixes needed by
- * the large Compose player screen. Keep the Gradle wrapper in sync at 8.13.
+ * Pin R8 independently of AGP: AGP 8.13.2 bundles R8 8.13.19, while the
+ * explicit R8 9.6.3 override in settings.gradle.kts includes the later
+ * outliner / catch-handler verifier fixes relevant to NowPlayingScreen.
+ * Keep the Gradle wrapper in sync at 8.13; do not change AGP, Kotlin or Compose
+ * as part of this isolated shrinker regression test.
  */
 /*
  * Phone app version. The in-app updater reads the version name as a number;

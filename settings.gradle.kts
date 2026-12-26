@@ -1,9 +1,10 @@
 pluginManagement {
-    // Follow upstream BitChord's R8 8.13.23 baseline for the large Compose
-    // NowPlayingScreen. MusikKu had moved to R8 9.4.18 in PR #281; because the
-    // current crash is an Enum.ordinal() NPE during player recomposition, test
-    // the upstream shrinker line before taking another newer R8 regression.
-    // AGP 8.13.2 bundles 8.13.19, so pin 8.13.23 explicitly.
+    // The physical-device log still reports an ART VerifyError in the large
+    // Compose-generated NowPlayingScreen lambda on v1.3.8 / R8 8.13.23.
+    // PR #281's R8 9.4.18 change was a trial, not a confirmed fix. The related
+    // R8 outliner catch-handler verifier fix (b/551348855) landed after 9.4.18;
+    // pin stable R8 9.6.3, which includes the later 9.5/9.6 branch fixes.
+    // Keep AGP/Kotlin/Compose unchanged to isolate this shrinker update.
     buildscript {
         repositories {
             google()
@@ -13,7 +14,7 @@ pluginManagement {
             }
         }
         dependencies {
-            classpath("com.android.tools:r8:8.13.23")
+            classpath("com.android.tools:r8:9.6.3")
         }
     }
 

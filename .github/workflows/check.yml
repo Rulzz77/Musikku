@@ -96,10 +96,7 @@ jobs:
             timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
             timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
 
-            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace \
-              -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \
-              :app:connectedProdBenchmarkAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ui.player.NowPlayingR8VerificationTest
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" :app:connectedProdBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ui.player.NowPlayingR8VerificationTest
 
   android:
     name: Android

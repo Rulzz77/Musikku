@@ -1,0 +1,81 @@
+name: Now Playing ART verifier smoke
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/now-playing-art-smoke.yml"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "app/build.gradle.kts"
+      - "app/proguard-rules.pro"
+      - "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/**"
+      - "app/src/androidTest/java/com/music/bitchord/ui/player/NowPlayingR8VerificationTest.kt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: now-playing-art-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  art-verifier:
+    name: ART class-load smoke (API 37)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Write local.properties
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+          ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
+        shell: bash
+        run: |
+          {
+            printf 'LASTFM_API_KEY=%s\\n' "$LASTFM_API_KEY"
+            printf 'LASTFM_SECRET=%s\\n' "$LASTFM_SECRET"
+            printf 'LISTEN_TOGETHER_SERVER=%s\\n' "$LISTEN_TOGETHER_SERVER"
+            printf 'ADDON_AUTH_SERVER=%s\\n' "$ADDON_AUTH_SERVER"
+          } > local.properties
+
+      - name: Run focused ART verifier test on Android 17
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 37
+          system-image-api-level: 37
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window
+            -gpu swiftshader_indirect
+            -no-audio
+            -no-boot-anim
+            -camera-back none
+          script: |
+            set -euo pipefail
+            chmod +x ./gradlew
+
+            # API 37 can report boot-complete before these package services respond.
+            timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
+            timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
+
+            ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace \\
+              -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" \\
+              :app:connectedProdBenchmarkAndroidTest \\
+              -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ui.player.NowPlayingR8VerificationTest

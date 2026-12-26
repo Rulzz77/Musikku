@@ -100,4 +100,7 @@
 # recomposing NowPlayingScreen. Keep app-owned enums boxed until this optimizer
 # regression is fixed in a verified R8 release; unrelated classes remain
 # minified/optimized as before.
--keep enum com.music.bitchord.** { *; }
+# v1.3.7 still reproduced the same Enum.ordinal() null crash on device.
+# The receiver may be an enum from a dependency, not only one owned by MusikKu.
+# Keep enum types boxed across the app and its libraries while this is investigated.
+-keep enum * { *; }

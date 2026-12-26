@@ -381,7 +381,7 @@ private fun FullscreenLyricsAmbientBackdrop(
 @Composable
 private fun LyricsViewBackdrop(
     trackKey: String,
-    mode: LyricsBackgroundMode,
+    mode: LyricsBackgroundMode?,
     imageUrl: String?,
     artistImageUrl: String?,
     blurPx: Int,
@@ -391,8 +391,11 @@ private fun LyricsViewBackdrop(
 ) {
     // Keep high-frequency Canvas frame invalidation inside this backdrop only;
     // the parent player and its controls do not need to recompose for each sample.
+    // The setting is normally non-null, but the crash log reports a null enum
+    // receiver in this file. Resolve it before Kotlin generates enum ordinal dispatch.
+    val resolvedMode = mode ?: LyricsBackgroundMode.DYNAMIC_KAWARP
     val canvasFrame by canvasFrameState
-    when (mode) {
+    when (resolvedMode) {
         LyricsBackgroundMode.DYNAMIC_KAWARP -> {
             FullscreenLyricsAmbientBackdrop(
                 trackKey = trackKey,
@@ -405,7 +408,7 @@ private fun LyricsViewBackdrop(
 
         LyricsBackgroundMode.ARTIST_IMAGE,
         LyricsBackgroundMode.COVER_ART -> {
-            val selectedImage = if (mode == LyricsBackgroundMode.ARTIST_IMAGE) {
+            val selectedImage = if (resolvedMode == LyricsBackgroundMode.ARTIST_IMAGE) {
                 artistImageUrl?.takeIf(String::isNotBlank) ?: imageUrl
             } else {
                 imageUrl

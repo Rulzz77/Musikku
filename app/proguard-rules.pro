@@ -93,3 +93,11 @@
 # every other app class and every other player file.
 -keep class com.music.bitchord.ui.player.NowPlayingScreenKt { *; }
 -keep class com.music.bitchord.ui.player.NowPlayingScreenKt$* { *; }
+
+# R8 enum-unboxing regression: a nullable enum receiver can lose its null
+# check when a virtual call such as Enum.ordinal() is rewritten. The Android
+# crash log reports exactly "Enum.ordinal() on a null object reference" while
+# recomposing NowPlayingScreen. Keep app-owned enums boxed until this optimizer
+# regression is fixed in a verified R8 release; unrelated classes remain
+# minified/optimized as before.
+-keep enum com.music.bitchord.** { *; }

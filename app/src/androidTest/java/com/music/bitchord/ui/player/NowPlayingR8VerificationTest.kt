@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.player
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -8,25 +9,25 @@ import org.junit.runner.RunWith
 /**
  * Focused ART regression gate for the release-like R8 output.
  *
- * Do not run the general AutoMix instrumentation suite against this APK:
- * those tests exercise internal implementation classes which are correctly
- * removed/rewritten by release shrinking and are unrelated to this verifier
- * regression. Loading the two Compose facades and resolving their methods is
- * the targeted check for the reported MiniPlayer -> Now Playing crash.
+ * Resolve classes from the target application APK, not the instrumentation
+ * APK: the test APK has a separate class loader and cannot load app classes.
  */
 @RunWith(AndroidJUnit4::class)
 class NowPlayingR8VerificationTest {
     @Test
     fun nowPlayingAndMiniPlayerClassesVerifyOnArt() {
+        val targetClassLoader =
+            InstrumentationRegistry.getInstrumentation().targetContext.classLoader
+
         val nowPlaying = Class.forName(
             "com.music.bitchord.ui.player.NowPlayingScreenKt",
             false,
-            javaClass.classLoader,
+            targetClassLoader,
         )
         val miniPlayer = Class.forName(
-            "com.music.bitchord.ui.player.MiniPlayerKt",
+            "com.music.bitchord.ui.components.MiniPlayerKt",
             false,
-            javaClass.classLoader,
+            targetClassLoader,
         )
 
         assertTrue(nowPlaying.declaredMethods.isNotEmpty())

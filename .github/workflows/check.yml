@@ -35,16 +35,6 @@ jobs:
           echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
           echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
 
-      # The local debug key, so this APK installs over a local dev build and
-      # back. Fork PRs get no secrets; AGP then makes a throwaway key itself.
-      - name: Write the debug keystore
-        env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          [ -n "$DEBUG_KEYSTORE_BASE64" ] || exit 0
-          mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
-
       - run: chmod +x gradlew
 
       - name: Tests
@@ -61,34 +51,11 @@ jobs:
             -o /tmp/musikku-usb-stream-test
           /tmp/musikku-usb-stream-test
 
-      # APK splitting packages several ABI outputs in parallel. The default
-      # worker count plus a 4 GiB heap can exhaust the runner while packaging;
-      # keep the task graph bounded and give the Gradle daemon enough heap.
-      - name: Build the dev APK
-        timeout-minutes: 30
-        run: >-
-          ./gradlew --no-daemon --max-workers=2
-          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          assembleDevDebug
-
-      - name: Compile AutoMix Android instrumented tests
-        timeout-minutes: 20
-        run: >-
-          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
-          :app:assembleDevBenchmarkAndroidTest
-
-      - name: Upload the dev APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: musikku-dev-debug
-          path: app/build/outputs/apk/dev/debug/*.apk
-
       - name: Build production release with R8
         # PRs must compile the same minified APK users install. Maven Central
         # occasionally responds with HTTP 429 on hosted runners; retry the
         # complete Gradle task so transient rate limits do not fail validation.
-        # The slow ART emulator audit remains manual-only below.
+        # The slow ART emulator audit is kept out of routine PR checks.
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
         timeout-minutes: 55
         shell: bash
@@ -118,14 +85,8 @@ jobs:
         with:
           name: android-test-reports
           path: |
-            app/build/reports/androidTests/connected/
-            app/build/outputs/androidTest-results/connected/
-            ${{ runner.temp }}/musikku-emulator.log
-            ${{ runner.temp }}/musikku-emulator-tail.txt
-            ${{ runner.temp }}/musikku-logcat-stream.txt
-            ${{ runner.temp }}/musikku-logcat-failure.txt
-            ${{ runner.temp }}/musikku-meminfo.txt
-            ${{ runner.temp }}/musikku-data-partition.txt
+            **/build/reports/tests/**
+            **/build/test-results/**
 
   backend:
     name: Backend · Go

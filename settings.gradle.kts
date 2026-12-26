@@ -1,8 +1,9 @@
 pluginManagement {
-    // AGP 8.13.2 bundles R8 8.13.19, which predates the fix for the R8
-    // outliner verification bug (b/551348855). Override only the shrinker:
-    // the stable R8 9.4.18 release contains that fix without moving the
-    // Android Gradle Plugin, Kotlin, Compose, or Gradle toolchain together.
+    // Follow upstream BitChord's R8 8.13.23 baseline for the large Compose
+    // NowPlayingScreen. MusikKu had moved to R8 9.4.18 in PR #281; because the
+    // current crash is an Enum.ordinal() NPE during player recomposition, test
+    // the upstream shrinker line before taking another newer R8 regression.
+    // AGP 8.13.2 bundles 8.13.19, so pin 8.13.23 explicitly.
     buildscript {
         repositories {
             google()
@@ -12,7 +13,7 @@ pluginManagement {
             }
         }
         dependencies {
-            classpath("com.android.tools:r8:9.4.18")
+            classpath("com.android.tools:r8:8.13.23")
         }
     }
 

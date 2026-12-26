@@ -38,7 +38,10 @@ jobs:
   now-playing-art:
     name: Now Playing ART verifier · API 36
     needs: detect-player-art-changes
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.detect-player-art-changes.outputs.player_art == 'true')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'pull_request' || github.event_name == 'push') &&
+      needs.detect-player-art-changes.outputs.player_art == 'true')
     # Linux hosted VMs lack nested virtualization; the software emulator
     # loses Android system services under the R8 build load. Use Intel macOS
     # so the API 36 emulator runs with native hardware acceleration.
@@ -93,9 +96,24 @@ jobs:
             set -euo pipefail
             chmod +x ./gradlew
 
-            # API 37 can report boot-complete before these package services respond.
-            timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
-            timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
+            # macOS runners do not ship GNU coreutils' "timeout". Use a
+            # portable POSIX wait so the ART test actually reaches Gradle.
+            wait_for_android_service() {
+              service_name="$1"
+              started_at="$(date +%s)"
+              while ! adb shell service check "$service_name" 2>&1 | grep -q found; do
+                now="$(date +%s)"
+                if [ "$((now - started_at))" -ge 300 ]; then
+                  echo "::error::Android service '$service_name' was not ready within 300 seconds."
+                  adb logcat -d -t 300 || true
+                  return 1
+                fi
+                sleep 2
+              done
+            }
+
+            wait_for_android_service package
+            wait_for_android_service activity
 
             ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" :app:connectedProdBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.music.bitchord.ui.player.NowPlayingR8VerificationTest
 

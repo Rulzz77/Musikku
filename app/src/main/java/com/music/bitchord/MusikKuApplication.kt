@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import android.app.Application
+import android.os.Trace
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -62,6 +63,21 @@ import kotlin.concurrent.thread
 
 class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
+    /**
+     * Named startup slices make cold-start profiling actionable without
+     * logging timestamps or changing initialization order. Perfetto and
+     * Android Studio System Trace show these sections on the thread that
+     * performs the work; tracing is cheap when no trace is being collected.
+     */
+    private inline fun <T> startupTrace(section: String, block: () -> T): T {
+        Trace.beginSection("MusikKu.$section")
+        return try {
+            block()
+        } finally {
+            Trace.endSection()
+        }
+    }
+
     /** Asked for on first use rather than at launch; see [PlaylistSync.init]. */
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
@@ -71,7 +87,7 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
     override fun onCreate() {
         super.onCreate()
         // Restore the explicit in-app locale before any Activity/Compose resources are created.
-        AppLanguagePreference.applySaved(this)
+        startupTrace("restore_locale") { AppLanguagePreference.applySaved(this) }
         // Restore a completed update APK (or resumable partial download) before
         // MainActivity observes AppUpdateChecker.available and opens the update card.
         CoroutineScope(Dispatchers.IO).launch {
@@ -84,12 +100,14 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         }
         // Read the last known feature flags immediately; refresh them from the
         // public config when the process enters the foreground.
-        RemoteConfig.initialize(this)
+        startupTrace("remote_config_init") { RemoteConfig.initialize(this) }
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
-        AndroidStreamHooks.installEarly()
-        PlayerPlatform.install(AndroidPlayerHost(this))
-        com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
+        startupTrace("install_player_platform") {
+            AndroidStreamHooks.installEarly()
+            PlayerPlatform.install(AndroidPlayerHost(this))
+            com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
+        }
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
         if (BuildConfig.DEBUG) {
@@ -120,10 +138,12 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
         // Restore confirmed Spotify -> YouTube Music matches before the first
         // import. Manual replacements therefore survive a process restart.
-        SpotifyImporter.installMatchCachePersistence(AndroidSpotifyImportMatchCachePersistence(this))
-        // Restore complete Spotify playlist/track metadata snapshots. The
-        // persisted account key is a one-way hash of SP_DC, never the cookie.
-        SpotifyLibrary.installSnapshotPersistence(AndroidSpotifyLibrarySnapshotPersistence(this))
+        startupTrace("restore_spotify_metadata") {
+            SpotifyImporter.installMatchCachePersistence(AndroidSpotifyImportMatchCachePersistence(this))
+            // Restore complete Spotify playlist/track metadata snapshots. The
+            // persisted account key is a one-way hash of SP_DC, never the cookie.
+            SpotifyLibrary.installSnapshotPersistence(AndroidSpotifyLibrarySnapshotPersistence(this))
+        }
         // The Spotify library and import live in the shared module; the tokens are the WebView's.
         SpotifyLibrary.auth = object : SpotifyLibrary.Auth {
             override suspend fun tokens(): SpotifyLibrary.Tokens? =
@@ -138,7 +158,7 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         LyricsTranslation.cacheDir = cacheDir
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
-        authStore = AuthStore(this)
+        startupTrace("load_auth_store") { authStore = AuthStore(this) }
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.
@@ -147,47 +167,51 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
-            SourceRegistry.init(this)
-            AndroidStreamHooks.initInnerTubeX(this)
+            startupTrace("source_registry_init") { SourceRegistry.init(this) }
+            startupTrace("innertubex_init") { AndroidStreamHooks.initInnerTubeX(this) }
             // Its own directory: canvas clips are looping video, not audio, and
             // belong in a cache AudioCache's own limit and eviction policy were
             // never sized for. See CanvasCache's doc for why this one exists at
             // all — it is the fix for canvas clips re-fetching the same few
             // seconds of video from the network on every loop.
-            CanvasCache.init(this)
+            startupTrace("canvas_cache_init") { CanvasCache.init(this) }
         }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
-        val restoredSession = authStore.activeSession
-        if (restoredSession != null && authStore.activeAccountId == null) {
-            authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
+        startupTrace("restore_account_session") {
+            val restoredSession = authStore.activeSession
+            if (restoredSession != null && authStore.activeAccountId == null) {
+                authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
+            }
+            authStore.cookie = restoredSession?.cookie
+            Innertube.cookie = restoredSession?.cookie
+            // Which account that cookie actually acts as. Read here rather than on
+            // demand so the answer is usually in hand before the first request needs
+            // it: a play registered under the wrong account is indistinguishable, to
+            // the listener, from one that was never registered at all. Fire and
+            // forget — every caller works without it, just less precisely.
+            if (restoredSession != null) {
+                // After the cookie, never before: setting the cookie clears any
+                // channel the last session was acting as, so restoring the choice
+                // first would restore it into the value about to be wiped.
+                restoredSession.profiles.firstOrNull { it.profileId == restoredSession.activeProfileId }
+                    ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
+                CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
+            }
         }
-        authStore.cookie = restoredSession?.cookie
-        Innertube.cookie = restoredSession?.cookie
-        // Which account that cookie actually acts as. Read here rather than on
-        // demand so the answer is usually in hand before the first request needs
-        // it: a play registered under the wrong account is indistinguishable, to
-        // the listener, from one that was never registered at all. Fire and
-        // forget — every caller works without it, just less precisely.
-        if (restoredSession != null) {
-            // After the cookie, never before: setting the cookie clears any
-            // channel the last session was acting as, so restoring the choice
-            // first would restore it into the value about to be wiped.
-            restoredSession.profiles.firstOrNull { it.profileId == restoredSession.activeProfileId }
-                ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
-            CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
-        }
-        AppSettings.init(this, authStore)
+        startupTrace("load_app_settings") { AppSettings.init(this, authStore) }
         // Open the durable scrobble queue before the first listen can be accepted.
         ScrobbleRetry.install(this)
         // Both device-owned playlist stores must open their preferences before
         // MainActivity or the playback service can write to them. Without this,
         // a playlist looked added during the current process but was never
         // persisted and disappeared on the next launch.
-        OfflinePlaylists.init(this, getString(R.string.auto_liked))
-        LocalPlaylistStore.init(this)
-        PlaylistFolders.init(this)
-        SmartPlaylists.init(this)
+        startupTrace("restore_playlists") {
+            OfflinePlaylists.init(this, getString(R.string.auto_liked))
+            LocalPlaylistStore.init(this)
+            PlaylistFolders.init(this)
+            SmartPlaylists.init(this)
+        }
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)
@@ -198,34 +222,38 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         // mid-session is something the rest of the party never sees. The socket
         // and the clock offset are not restored — both are re-established on
         // the next connect, which is the only way to be sure they are current.
-        ListenTogether.init(this)
-        SearchHistory.init(this)
-        LastPlayed.init(this)
-        BoundedContextPersistence.init(this)
-        com.music.bitchord.playback.PartyPersonalQueueStash.init(this)
+        startupTrace("restore_playback_state") {
+            ListenTogether.init(this)
+            SearchHistory.init(this)
+            LastPlayed.init(this)
+            BoundedContextPersistence.init(this)
+            com.music.bitchord.playback.PartyPersonalQueueStash.init(this)
+        }
         // Which tracks the listener has reverted to YouTube's own upload. Read
         // by [Song.toMediaItem], so it has to be open before the restart
         // snapshot below is turned back into queue items.
-        OriginalVersion.init(this)
-        // What's already saved to Downloads, so the song menu can say so
-        // without a media-store query per row.
-        Downloads.init(this)
-        // After both of the things a check reads: the setting and the record.
-        PlaylistSync.init(this)
-        // The device's own listening record. Opened here rather than in
-        // PlaybackService because the Replay page reads it from the UI side and
-        // both live in this process — one owner, one directory.
-        ListeningStats.init(this)
-        // After AppSettings, whose switch decides whether half of it runs.
-        ArtistFacts.init(this)
+        startupTrace("restore_library_state") {
+            OriginalVersion.init(this)
+            // What's already saved to Downloads, so the song menu can say so
+            // without a media-store query per row.
+            Downloads.init(this)
+            // After both of the things a check reads: the setting and the record.
+            PlaylistSync.init(this)
+            // The device's own listening record. Opened here rather than in
+            // PlaybackService because the Replay page reads it from the UI side and
+            // both live in this process — one owner, one directory.
+            ListeningStats.init(this)
+            // After AppSettings, whose switch decides whether half of it runs.
+            ArtistFacts.init(this)
+        }
         // One cache directory can only be opened once per process, and
         // PlaybackService shares this one — so it's opened here, not there.
-        AudioCache.init(this)
+        startupTrace("open_audio_cache") { AudioCache.init(this) }
         // The offscreen WebView that mints a Spotify access token from the
         // listener's own session cookie needs a Context, and nothing in the
         // suspend call chain that reaches it (a track's canvas lookup) has
         // one to hand — see SpotifyToken's doc for why.
-        SpotifyToken.init(this)
+        startupTrace("init_spotify_token") { SpotifyToken.init(this) }
         // A sideloaded update is just a new APK over the old one, so app data —
         // including whatever the old build left in the image cache — survives
         // it untouched. Wipe that on the first launch of a higher versionCode so
@@ -246,7 +274,7 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
         initLastfm()
         // The public "apps open right now" count; see Presence.
         com.music.bitchord.data.presence.AndroidPresence.install(this)
-        backgroundInit.join()
+        startupTrace("wait_for_background_init") { backgroundInit.join() }
     }
 
     /**

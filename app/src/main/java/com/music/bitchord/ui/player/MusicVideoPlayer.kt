@@ -511,7 +511,8 @@ object MusicVideoEngine {
             about = videoId,
         )
         val skip = refused[videoId].orEmpty().toSet()
-        var shouldTryNewPipe = false
+        var shouldTryNewPipeEarly = false
+        var newPipeAttempted = false
 
         suspend fun tryInnerTubeX(ageRestricted: Boolean): InnerTubeXResolver.VideoStream? {
             var completed = false
@@ -529,7 +530,7 @@ object MusicVideoEngine {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                shouldTryNewPipe = true
+                shouldTryNewPipeEarly = true
                 TrackLog.w(
                     TAG,
                     "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt failed: ${e.message}",
@@ -538,7 +539,7 @@ object MusicVideoEngine {
                 null
             }
             if (!completed) {
-                shouldTryNewPipe = true
+                shouldTryNewPipeEarly = true
                 TrackLog.w(
                     TAG,
                     "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt timed out after ${ITX_VIDEO_ATTEMPT_TIMEOUT_MS}ms",
@@ -548,9 +549,54 @@ object MusicVideoEngine {
             return result
         }
 
+        suspend fun tryNewPipe(): InnerTubeXResolver.VideoStream? {
+            if (newPipeAttempted) return null
+            newPipeAttempted = true
+            TrackLog.w(TAG, "video: trying NewPipe progressive fallback", about = videoId)
+            var completed = false
+            val newPipe = withTimeoutOrNull(NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { StreamResolver.resolveVideo(videoId, cap) }
+                    .also { completed = true }
+            }
+            if (newPipe == null) {
+                val reason = if (completed) "found no progressive video format" else "timed out"
+                TrackLog.w(
+                    TAG,
+                    "video: NewPipe fallback $reason (limit ${NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS}ms)",
+                    about = videoId,
+                )
+                return null
+            }
+            TrackLog.d(
+                TAG,
+                "video: using NewPipe fallback (${newPipe.height}p ${newPipe.codec}, " +
+                    "${if (newPipe.hasEmbeddedAudio) "muxed" else "video-only"})",
+                about = videoId,
+            )
+            return InnerTubeXResolver.VideoStream(
+                videoId = videoId,
+                url = newPipe.url,
+                width = newPipe.width,
+                height = newPipe.height,
+                mimeType = newPipe.mimeType,
+                headers = emptyMap(),
+                heights = newPipe.availableHeights,
+                profileId = NEWPIPE_VIDEO_PROFILE,
+            )
+        }
+
         if (videoId !in ageGated) {
             val plain = tryInnerTubeX(ageRestricted = false)
             if (plain != null) return plain
+
+            // A timed-out/failed plain request is a good signal to use the
+            // proven watch-page extractor now, rather than spending another
+            // ten seconds on an age-restricted client that often also stalls.
+            // A completed null stays cheap here: catalogue tracks may only have
+            // cover art, so keep the age-gate check before using the fallback.
+            if (shouldTryNewPipeEarly) {
+                tryNewPipe()?.let { return it }
+            }
             TrackLog.d(TAG, "video: plain InnerTubeX attempt returned no stream; retrying age-restricted", about = videoId)
         }
 
@@ -560,45 +606,11 @@ object MusicVideoEngine {
             return restricted
         }
 
-        if (!shouldTryNewPipe) {
-            TrackLog.d(TAG, "video: InnerTubeX completed without a video-only stream; skipping slow NewPipe fallback", about = videoId)
-            return null
-        }
+        // Even a clean null can mean YouTube no longer exposes a separate
+        // video-only URL. Make one final NewPipe attempt; it can use a muxed
+        // progressive MP4 because the silent player's audio track is disabled.
+        return tryNewPipe()
 
-        // InnerTubeX's video client walk can stall while its player JavaScript
-        // cipher tier is being solved, even when the separate audio request
-        // already succeeded. Reuse the NewPipe extractor already shipped for
-        // audio, but ask only for video-only formats and serialize its shared JS
-        // transform with the existing extraction gate. Run it only after a
-        // timeout or extraction failure; a completed no-video response remains
-        // the cheap normal answer for catalogue tracks that have only a still.
-        TrackLog.w(TAG, "video: InnerTubeX failed to resolve; trying NewPipe video-only fallback", about = videoId)
-        val newPipe = withTimeoutOrNull(NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) { StreamResolver.resolveVideoOnly(videoId, cap) }
-        }
-        if (newPipe == null) {
-            TrackLog.w(
-                TAG,
-                "video: NewPipe video-only fallback returned no stream within ${NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS}ms",
-                about = videoId,
-            )
-            return null
-        }
-        TrackLog.d(
-            TAG,
-            "video: using NewPipe fallback (${newPipe.height}p ${newPipe.codec})",
-            about = videoId,
-        )
-        return InnerTubeXResolver.VideoStream(
-            videoId = videoId,
-            url = newPipe.url,
-            width = newPipe.width,
-            height = newPipe.height,
-            mimeType = newPipe.mimeType,
-            headers = emptyMap(),
-            heights = newPipe.availableHeights,
-            profileId = NEWPIPE_VIDEO_PROFILE,
-        )
     }
 
     /**
@@ -920,15 +932,6 @@ object MusicVideoEngine {
     private const val FIRST_FRAME_TIMEOUT_MS = 20_000L
     private const val NEWPIPE_VIDEO_PROFILE = "NEWPIPE_VIDEO"
 
-    /**
-     * What the plain ask fails with when the age gate is why: InnerTubeX names
-     * the gate only when no client answered at all, and otherwise reports the
-     * clients that answered without a picture as no playable stream.
-     */
-    private val ESCALATED_REASONS = setOf(
-        StreamResolveException.Reason.AGE_RESTRICTED,
-        StreamResolveException.Reason.NO_PLAYABLE_STREAM,
-    )
 }
 
 /**

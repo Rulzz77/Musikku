@@ -1131,68 +1131,85 @@ object StreamResolver {
     private val extractionGate = Mutex()
 
     /**
-     * A direct, video-only NewPipe result for the silent picture player.
+     * A directly playable NewPipe source for the silent picture player.
      *
-     * This deliberately shares [extractionGate] with audio extraction: NewPipe's
-     * player-JavaScript transform uses process-wide state and becomes much slower
-     * when two stream lists are built concurrently.
+     * [hasEmbeddedAudio] is true for the legacy progressive MP4 fallback. The
+     * picture player disables its audio track, so this can safely recover videos
+     * for which YouTube no longer exposes a separate progressive video-only URL.
      */
-    data class VideoOnly(
+    data class VideoSource(
         val url: String,
         val width: Int,
         val height: Int,
         val mimeType: String,
         val codec: String,
+        val hasEmbeddedAudio: Boolean,
         val availableHeights: List<Int>,
     )
 
     /**
-     * Resolve only progressive video-only formats. Do not ask StreamInfo for the
-     * complete page: that also transforms audio and muxed video formats which
-     * the silent player will discard.
+     * Resolve a progressive video source. Prefer separate video-only formats,
+     * then accept a muxed progressive format because the silent ExoPlayer has
+     * audio-track selection disabled. NewPipe's audio extraction and this path
+     * share [extractionGate] to serialize its process-wide JavaScript transform.
      */
-    suspend fun resolveVideoOnly(videoId: String, maxHeight: Int): VideoOnly? =
+    suspend fun resolveVideo(videoId: String, maxHeight: Int): VideoSource? =
         extractionGate.withLock {
             withContext(Dispatchers.IO) {
                 init
                 val startedAt = MonotonicClock.nowMs()
-                TrackLog.d(TAG, "NewPipe video-only extraction started (cap=${maxHeight}p) for $videoId")
+                TrackLog.d(TAG, "NewPipe video extraction started (cap=${maxHeight}p) for $videoId")
                 val extractor = ServiceList.YouTube.getStreamExtractor(
                     "https://www.youtube.com/watch?v=$videoId",
                 )
                 extractor.fetchPage()
-                val candidates = extractor.videoOnlyStreams.filter { stream ->
-                    stream.content.startsWith("https://") &&
+
+                val candidates = buildList<Pair<org.schabi.newpipe.extractor.stream.VideoStream, Boolean>> {
+                    extractor.videoOnlyStreams.forEach { add(it to false) }
+                    extractor.videoStreams.forEach { add(it to true) }
+                }.filter { (stream, _) ->
+                    stream.isUrl &&
+                        stream.content.startsWith("https://") &&
                         stream.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
                         stream.height in 1..maxHeight &&
                         !isLiveUrl(stream.content)
                 }
-                val heights = candidates.map { it.height }.distinct().sortedDescending()
+
+                val videoOnlyCount = candidates.count { !it.second }
+                val muxedCount = candidates.count { it.second }
+                val heights = candidates.map { it.first.height }.distinct().sortedDescending()
                 val selected = candidates.maxWithOrNull(
-                    compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { it.height }
-                        .thenBy { it.format?.mimeType == "video/mp4" }
-                        .thenBy { it.codec.startsWith("avc1", ignoreCase = true) },
+                    compareBy<Pair<org.schabi.newpipe.extractor.stream.VideoStream, Boolean>> { it.first.height }
+                        .thenBy { !it.second }
+                        .thenBy { it.first.format?.mimeType == "video/mp4" }
+                        .thenBy { it.first.codec.startsWith("avc1", ignoreCase = true) },
                 )
                 if (selected == null) {
                     TrackLog.w(
                         TAG,
-                        "NewPipe found no progressive video-only format under ${maxHeight}p " +
-                            "(took ${MonotonicClock.nowMs() - startedAt}ms) for $videoId",
+                        "NewPipe found no progressive video format under ${maxHeight}p " +
+                            "(video-only=$videoOnlyCount, muxed=$muxedCount, " +
+                            "took ${MonotonicClock.nowMs() - startedAt}ms) for $videoId",
                     )
                     return@withContext null
                 }
-                val result = VideoOnly(
-                    url = selected.content,
-                    width = selected.width,
-                    height = selected.height,
-                    mimeType = selected.format?.mimeType.orEmpty(),
-                    codec = selected.codec,
+
+                val stream = selected.first
+                val result = VideoSource(
+                    url = stream.content,
+                    width = stream.width,
+                    height = stream.height,
+                    mimeType = stream.format?.mimeType.orEmpty(),
+                    codec = stream.codec,
+                    hasEmbeddedAudio = selected.second,
                     availableHeights = heights,
                 )
                 TrackLog.d(
                     TAG,
-                    "NewPipe picked video-only ${result.width}x${result.height} ${result.mimeType} " +
-                        "${result.codec} (took ${MonotonicClock.nowMs() - startedAt}ms) for $videoId",
+                    "NewPipe picked ${if (result.hasEmbeddedAudio) "muxed" else "video-only"} " +
+                        "${result.width}x${result.height} ${result.mimeType} ${result.codec} " +
+                        "(video-only=$videoOnlyCount, muxed=$muxedCount, " +
+                        "took ${MonotonicClock.nowMs() - startedAt}ms) for $videoId",
                 )
                 result
             }

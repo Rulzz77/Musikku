@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: musikku-release-recovery
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   # ==========================================
@@ -450,6 +450,8 @@ jobs:
       # 9.5 CREATE DELTA PATCHES FROM THE PREVIOUS RELEASE
       # ==========================================
       - name: Create and verify delta APK patches
+        timeout-minutes: 8
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

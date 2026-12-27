@@ -42,8 +42,6 @@ import com.music.bitchord.data.innertube.InnerTubeXResolver
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ChunkedDataSource
-import com.music.bitchord.playback.MusicOnlyPlayback
-import com.music.bitchord.playback.toSong
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -58,6 +56,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -105,18 +105,20 @@ object MusicVideoEngine {
 
     private var controller: Player? = null
     private var player: ExoPlayer? = null
-    private class Surface(val view: TextureView, val priority: Int)
+    private class Surface(val view: TextureView, val priority: Int, val videoId: String)
 
     private val surfaces = ArrayList<Surface>()
 
     /** The surface in front: the highest priority, the latest of equals. */
-    private fun top(): TextureView? = surfaces.lastOrNull { s -> surfaces.none { it.priority > s.priority } }?.view
+    private fun topSurface(): Surface? = surfaces.lastOrNull { s -> surfaces.none { it.priority > s.priority } }
+    private fun top(): TextureView? = topSurface()?.view
 
     /** The video loaded (or loading) into [player]. */
     private var loadedId: String? = null
     private var loadJob: Job? = null
     private var syncJob: Job? = null
     private var releaseJob: Job? = null
+    private var firstFrameWatchdog: Job? = null
     private var lastSeekAt = 0L
     private var seekStartedAt = 0L
 
@@ -169,6 +171,7 @@ object MusicVideoEngine {
                 refused.clear()
                 fallbackCaps.clear()
                 fallbackAttemptedUris.clear()
+                _failedVideoId.value = null
                 refresh()
             }
         }
@@ -181,6 +184,10 @@ object MusicVideoEngine {
 
     /** The video whose frames are on screen now, once its first one has landed. */
     val shownVideoId: StateFlow<String?> = _shownVideoId.asStateFlow()
+
+    private val _failedVideoId = MutableStateFlow<String?>(null)
+    /** The latest video whose picture could not be loaded; lets the UI stop an endless spinner. */
+    val failedVideoId: StateFlow<String?> = _failedVideoId.asStateFlow()
 
     private val _frameOn = MutableStateFlow<TextureView?>(null)
 
@@ -217,7 +224,7 @@ object MusicVideoEngine {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playing.value = isPlaying
-            sync()
+            if (isPlaying && loadedId == null) refresh() else sync()
         }
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = sync()
         override fun onPositionDiscontinuity(
@@ -233,6 +240,9 @@ object MusicVideoEngine {
 
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
+            firstFrameWatchdog?.cancel()
+            firstFrameWatchdog = null
+            _failedVideoId.value = null
             _frameOn.value = top()
             _shownVideoId.value = loadedId
 
@@ -289,6 +299,7 @@ object MusicVideoEngine {
             if (!retryLowerQuality(id, failedStream, "no supported video track selected", uri)) {
                 TrackLog.w(TAG, "video: no lower decodable quality remains", about = id)
                 noPicture += id
+                _failedVideoId.value = id
                 unload()
             }
         }
@@ -316,6 +327,7 @@ object MusicVideoEngine {
             }
             if (retryLowerQuality(id, failedStream, "playback error ${error.errorCodeName}", uri)) return
             noPicture += id
+            _failedVideoId.value = id
             unload()
         }
     }
@@ -335,10 +347,11 @@ object MusicVideoEngine {
      * a surface of higher [priority] holds it — the full player's outranks the
      * mini player's, whichever was mounted last. Main thread.
      */
-    internal fun claim(view: TextureView, priority: Int): () -> Unit {
+    internal fun claim(view: TextureView, priority: Int, videoId: String): () -> Unit {
         releaseJob?.cancel()
         surfaces.removeAll { it.view === view }
-        surfaces += Surface(view, priority)
+        surfaces += Surface(view, priority, videoId)
+        TrackLog.d(TAG, "video: surface claimed (priority=$priority)", about = videoId)
         val app = view.context.applicationContext
         if (prefs == null) {
             prefs = app.getSharedPreferences("music_video", Context.MODE_PRIVATE).also { stored ->
@@ -394,27 +407,26 @@ object MusicVideoEngine {
         }
     }
 
-    /** The track the picture should be of: the controller's, when it is a music video. */
-    private fun wanted(): Song? {
-        val song = controller?.currentMediaItem?.toSong() ?: return null
-        return song.takeIf {
-            it.isVideo && it.videoId !in noPicture && MusicOnlyPlayback.showsPicture(it.videoId)
-        }
-    }
-
     private fun refresh() {
-        val song = if (surfaces.isEmpty()) null else wanted()
-        if (song == null) {
-            // The picture is kept through the grace period after its last
-            // surface goes; a track change to one with none drops it now.
-            if (surfaces.isNotEmpty() || wanted()?.videoId != loadedId) unload()
+        // The visible Compose surface already passed the music-video preference
+        // gate and owns the exact video ID. Do not reconstruct that identity a
+        // second time from MediaController metadata: that projection can omit
+        // the video-origin flag while the correct video surface is on screen.
+        val videoId = topSurface()?.videoId
+        if (videoId == null) {
+            unload()
             return
         }
-        if (song.videoId == loadedId) {
+        if (videoId in noPicture) {
+            _failedVideoId.value = videoId
+            unload()
+            return
+        }
+        if (videoId == loadedId) {
             startSync()
             return
         }
-        load(song.videoId)
+        load(videoId)
     }
 
     /**
@@ -427,7 +439,9 @@ object MusicVideoEngine {
             if (height == null) remove(KEY_QUALITY) else putInt(KEY_QUALITY, height)
         }?.apply()
         _quality.value = _quality.value.copy(held = height)
-        val id = loadedId ?: return
+        val id = topSurface()?.videoId ?: loadedId ?: return
+        noPicture.remove(id)
+        _failedVideoId.value = null
         streams.remove(id)
         fallbackCaps.remove(id)
         fallbackAttemptedUris.clear()
@@ -489,6 +503,11 @@ object MusicVideoEngine {
      * way from the start next time.
      */
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
+        TrackLog.d(
+            TAG,
+            "video: resolving stream (cap=${cap}p, ageRestricted=${videoId in ageGated})",
+            about = videoId,
+        )
         val skip = refused[videoId].orEmpty().toSet()
         if (videoId !in ageGated) {
             val plain = try {
@@ -576,7 +595,9 @@ object MusicVideoEngine {
     private fun load(videoId: String) {
         unload()
         loadedId = videoId
+        _failedVideoId.value = null
         val cap = capFor(videoId)
+        TrackLog.d(TAG, "video: load started (cap=${cap}p)", about = videoId)
         loadedCap = cap
         loadStartedAtMs = SystemClock.elapsedRealtime()
         streamReadyAtMs = 0L
@@ -586,6 +607,7 @@ object MusicVideoEngine {
         loadJob = scope.launch {
             var streamSource = "resolver"
             val stream = try {
+                withTimeout(VIDEO_RESOLVE_TIMEOUT_MS) {
                 val cached = cachedStream(videoId, cap)
                 if (cached != null) {
                     streamSource = "cache"
@@ -622,11 +644,19 @@ object MusicVideoEngine {
                         resolve(videoId, cap)?.also { rememberStream(videoId, cap, it) }
                     }
                 }
+                }
+            } catch (e: TimeoutCancellationException) {
+                TrackLog.w(TAG, "video: stream resolution timed out after ${VIDEO_RESOLVE_TIMEOUT_MS}ms", about = videoId)
+                if (loadedId != videoId) return@launch
+                _failedVideoId.value = videoId
+                loadedId = null
+                return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StreamResolveException) {
                 TrackLog.w(TAG, "video: no picture (${e.reason}): ${e.message}", about = videoId)
                 if (loadedId != videoId) return@launch
+                _failedVideoId.value = videoId
                 loadedId = null
                 // Settled until something changes it: the age gate by a sign-in
                 // (which clears [noPicture]), the rest not at all. A network
@@ -637,7 +667,10 @@ object MusicVideoEngine {
                 // Not remembered as pictureless: the next surface or track
                 // change asks again.
                 TrackLog.w(TAG, "video: couldn't resolve the picture: ${e.message}", about = videoId)
-                if (loadedId == videoId) loadedId = null
+                if (loadedId == videoId) {
+                    _failedVideoId.value = videoId
+                    loadedId = null
+                }
                 return@launch
             }
             if (loadedId != videoId) return@launch
@@ -650,7 +683,9 @@ object MusicVideoEngine {
             // A catalogue track's "video" is its cover held still; nothing to show.
             if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
                 noPicture += videoId
+                _failedVideoId.value = videoId
                 loadedId = null
+                TrackLog.w(TAG, "video: resolver returned no playable picture", about = videoId)
                 return@launch
             }
             val exo = player ?: return@launch
@@ -666,6 +701,8 @@ object MusicVideoEngine {
             exo.setMediaSource(source, start + seekLeadMs)
             exo.playWhenReady = controller?.isPlaying == true
             exo.prepare()
+            TrackLog.d(TAG, "video: prepare started (${stream.height}p, ${stream.mimeType})", about = videoId)
+            startFirstFrameWatchdog(videoId)
             lastSeekAt = System.currentTimeMillis()
             seekStartedAt = lastSeekAt
             startSync()
@@ -689,6 +726,8 @@ object MusicVideoEngine {
     }
 
     private fun unload() {
+        firstFrameWatchdog?.cancel()
+        firstFrameWatchdog = null
         loadJob?.cancel()
         loadJob = null
         syncJob?.cancel()
@@ -708,6 +747,31 @@ object MusicVideoEngine {
             it.clearMediaItems()
         }
         while (streams.size > 8) streams.remove(streams.keys.first())
+    }
+
+    private fun startFirstFrameWatchdog(videoId: String) {
+        firstFrameWatchdog?.cancel()
+        firstFrameWatchdog = scope.launch {
+            delay(FIRST_FRAME_TIMEOUT_MS)
+            if (loadedId != videoId || _shownVideoId.value == videoId) return@launch
+            val exo = player ?: return@launch
+            val state = exo.playbackState
+            if (state != Player.STATE_BUFFERING && state != Player.STATE_READY && state != Player.STATE_IDLE) return@launch
+
+            val uri = exo.currentMediaItem?.localConfiguration?.uri?.toString()
+            val failedStream = streams.remove(videoId)?.first
+            TrackLog.w(
+                TAG,
+                "video: first frame timed out after ${FIRST_FRAME_TIMEOUT_MS}ms (state=$state, cap=${loadedCap}p)",
+                about = videoId,
+            )
+            if (retryLowerQuality(videoId, failedStream, "first frame timeout", uri)) return@launch
+
+            noPicture += videoId
+            _failedVideoId.value = videoId
+            TrackLog.w(TAG, "video: no lower quality remains after first-frame timeout", about = videoId)
+            unload()
+        }
     }
 
     private fun startSync() {
@@ -773,6 +837,8 @@ object MusicVideoEngine {
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
     private const val MAX_REFUSED_CLIENTS = 3
     private const val MAX_FALLBACK_ATTEMPTS = 16
+    private const val VIDEO_RESOLVE_TIMEOUT_MS = 45_000L
+    private const val FIRST_FRAME_TIMEOUT_MS = 20_000L
 
     /**
      * What the plain ask fails with when the age gate is why: InnerTubeX names
@@ -821,9 +887,9 @@ private fun AndroidMusicVideoContent(
 ) {
     val foreground = rememberIsForeground()
     var view by remember { mutableStateOf<TextureView?>(null) }
-    DisposableEffect(view, foreground, priority) {
+    DisposableEffect(view, foreground, priority, videoId) {
         val target = view
-        val release = if (target != null && foreground) MusicVideoEngine.claim(target, priority) else null
+        val release = if (target != null && foreground) MusicVideoEngine.claim(target, priority, videoId) else null
         onDispose { release?.invoke() }
     }
 

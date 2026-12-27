@@ -73,6 +73,11 @@ jobs:
             printf 'ADDON_AUTH_SERVER=%s\n' "$ADDON_AUTH_SERVER"
           } > local.properties
 
+      - name: Start Android Debug Bridge
+        run: |
+          adb start-server
+          adb version
+
       - name: Run focused ART verifier test on Android 16
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -81,14 +86,14 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_5
-          cores: 4
-          ram-size: 4096M
+          cores: 2
+          ram-size: 3072M
           force-avd-creation: true
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: >-
             -no-window
-            -gpu swiftshader_indirect
+            -gpu host
             -no-audio
             -no-boot-anim
             -camera-back none

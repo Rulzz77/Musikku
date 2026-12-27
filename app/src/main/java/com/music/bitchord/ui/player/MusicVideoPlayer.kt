@@ -39,6 +39,7 @@ import com.metrolist.innertubex.extraction.StreamResolveException
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnerTubeXResolver
+import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ChunkedDataSource
@@ -58,6 +59,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -316,7 +318,7 @@ object MusicVideoEngine {
             // googlevideo turned this client's URL away: the next client in
             // InnerTubeX's catalog gets a turn, as the audio's probe does.
             val profile = loadedProfile
-            if (profile != null && isRefusal(error)) {
+            if (profile != null && profile != NEWPIPE_VIDEO_PROFILE && isRefusal(error)) {
                 val skip = refused.getOrPut(id) { HashSet() }
                 if (skip.add(profile) && skip.size <= MAX_REFUSED_CLIENTS) {
                     TrackLog.w(TAG, "video: $profile refused; asking the next client", about = id)
@@ -509,19 +511,94 @@ object MusicVideoEngine {
             about = videoId,
         )
         val skip = refused[videoId].orEmpty().toSet()
-        if (videoId !in ageGated) {
-            val plain = try {
-                withContext(Dispatchers.IO) { InnerTubeXResolver.extractVideo(videoId, cap, skip) }
-            } catch (e: StreamResolveException) {
-                if (e.reason !in ESCALATED_REASONS) throw e
+        var shouldTryNewPipe = false
+
+        suspend fun tryInnerTubeX(ageRestricted: Boolean): InnerTubeXResolver.VideoStream? {
+            var completed = false
+            val result = try {
+                withTimeoutOrNull(ITX_VIDEO_ATTEMPT_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) {
+                        InnerTubeXResolver.extractVideo(
+                            videoId,
+                            cap,
+                            skip,
+                            ageRestricted = ageRestricted,
+                        )
+                    }.also { completed = true }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                shouldTryNewPipe = true
+                TrackLog.w(
+                    TAG,
+                    "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt failed: ${e.message}",
+                    about = videoId,
+                )
                 null
             }
-            if (plain != null) return plain
-            TrackLog.d(TAG, "video: nothing asked plainly; asking as age-restricted", about = videoId)
+            if (!completed) {
+                shouldTryNewPipe = true
+                TrackLog.w(
+                    TAG,
+                    "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt timed out after ${ITX_VIDEO_ATTEMPT_TIMEOUT_MS}ms",
+                    about = videoId,
+                )
+            }
+            return result
         }
-        return withContext(Dispatchers.IO) {
-            InnerTubeXResolver.extractVideo(videoId, cap, skip, ageRestricted = true)
-        }?.also { ageGated += videoId }
+
+        if (videoId !in ageGated) {
+            val plain = tryInnerTubeX(ageRestricted = false)
+            if (plain != null) return plain
+            TrackLog.d(TAG, "video: plain InnerTubeX attempt returned no stream; retrying age-restricted", about = videoId)
+        }
+
+        val restricted = tryInnerTubeX(ageRestricted = true)
+        if (restricted != null) {
+            ageGated += videoId
+            return restricted
+        }
+
+        if (!shouldTryNewPipe) {
+            TrackLog.d(TAG, "video: InnerTubeX completed without a video-only stream; skipping slow NewPipe fallback", about = videoId)
+            return null
+        }
+
+        // InnerTubeX's video client walk can stall while its player JavaScript
+        // cipher tier is being solved, even when the separate audio request
+        // already succeeded. Reuse the NewPipe extractor already shipped for
+        // audio, but ask only for video-only formats and serialize its shared JS
+        // transform with the existing extraction gate. Run it only after a
+        // timeout or extraction failure; a completed no-video response remains
+        // the cheap normal answer for catalogue tracks that have only a still.
+        TrackLog.w(TAG, "video: InnerTubeX failed to resolve; trying NewPipe video-only fallback", about = videoId)
+        val newPipe = withTimeoutOrNull(NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) { StreamResolver.resolveVideoOnly(videoId, cap) }
+        }
+        if (newPipe == null) {
+            TrackLog.w(
+                TAG,
+                "video: NewPipe video-only fallback returned no stream within ${NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS}ms",
+                about = videoId,
+            )
+            return null
+        }
+        TrackLog.d(
+            TAG,
+            "video: using NewPipe fallback (${newPipe.height}p ${newPipe.codec})",
+            about = videoId,
+        )
+        return InnerTubeXResolver.VideoStream(
+            videoId = videoId,
+            url = newPipe.url,
+            width = newPipe.width,
+            height = newPipe.height,
+            mimeType = newPipe.mimeType,
+            headers = emptyMap(),
+            heights = newPipe.availableHeights,
+            profileId = NEWPIPE_VIDEO_PROFILE,
+        )
     }
 
     /**
@@ -837,8 +914,11 @@ object MusicVideoEngine {
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
     private const val MAX_REFUSED_CLIENTS = 3
     private const val MAX_FALLBACK_ATTEMPTS = 16
+    private const val ITX_VIDEO_ATTEMPT_TIMEOUT_MS = 10_000L
+    private const val NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS = 22_000L
     private const val VIDEO_RESOLVE_TIMEOUT_MS = 45_000L
     private const val FIRST_FRAME_TIMEOUT_MS = 20_000L
+    private const val NEWPIPE_VIDEO_PROFILE = "NEWPIPE_VIDEO"
 
     /**
      * What the plain ask fails with when the age gate is why: InnerTubeX names

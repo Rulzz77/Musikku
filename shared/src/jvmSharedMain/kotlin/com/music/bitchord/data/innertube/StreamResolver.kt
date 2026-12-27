@@ -1130,6 +1130,74 @@ object StreamResolver {
      */
     private val extractionGate = Mutex()
 
+    /**
+     * A direct, video-only NewPipe result for the silent picture player.
+     *
+     * This deliberately shares [extractionGate] with audio extraction: NewPipe's
+     * player-JavaScript transform uses process-wide state and becomes much slower
+     * when two stream lists are built concurrently.
+     */
+    data class VideoOnly(
+        val url: String,
+        val width: Int,
+        val height: Int,
+        val mimeType: String,
+        val codec: String,
+        val availableHeights: List<Int>,
+    )
+
+    /**
+     * Resolve only progressive video-only formats. Do not ask StreamInfo for the
+     * complete page: that also transforms audio and muxed video formats which
+     * the silent player will discard.
+     */
+    suspend fun resolveVideoOnly(videoId: String, maxHeight: Int): VideoOnly? =
+        extractionGate.withLock {
+            withContext(Dispatchers.IO) {
+                init
+                val startedAt = MonotonicClock.nowMs()
+                TrackLog.d(TAG, "NewPipe video-only extraction started (cap=${maxHeight}p) for $videoId")
+                val extractor = ServiceList.YouTube.getStreamExtractor(
+                    "https://www.youtube.com/watch?v=$videoId",
+                )
+                extractor.fetchPage()
+                val candidates = extractor.videoOnlyStreams.filter { stream ->
+                    stream.content.startsWith("https://") &&
+                        stream.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
+                        stream.height in 1..maxHeight &&
+                        !isLiveUrl(stream.content)
+                }
+                val heights = candidates.map { it.height }.distinct().sortedDescending()
+                val selected = candidates.maxWithOrNull(
+                    compareBy<org.schabi.newpipe.extractor.stream.VideoStream> { it.height }
+                        .thenBy { it.format?.mimeType == "video/mp4" }
+                        .thenBy { it.codec.startsWith("avc1", ignoreCase = true) },
+                )
+                if (selected == null) {
+                    TrackLog.w(
+                        TAG,
+                        "NewPipe found no progressive video-only format under ${maxHeight}p " +
+                            "(took ${MonotonicClock.nowMs() - startedAt}ms) for $videoId",
+                    )
+                    return@withContext null
+                }
+                val result = VideoOnly(
+                    url = selected.content,
+                    width = selected.width,
+                    height = selected.height,
+                    mimeType = selected.format?.mimeType.orEmpty(),
+                    codec = selected.codec,
+                    availableHeights = heights,
+                )
+                TrackLog.d(
+                    TAG,
+                    "NewPipe picked video-only ${result.width}x${result.height} ${result.mimeType} " +
+                        "${result.codec} (took ${MonotonicClock.nowMs() - startedAt}ms) for $videoId",
+                )
+                result
+            }
+        }
+
     private suspend fun extractStream(
         videoId: String,
         select: (List<Pair<Int, AudioStream>>) -> AudioStream?,

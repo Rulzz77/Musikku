@@ -100,8 +100,6 @@ private val HOME_TITLE_LIFT = 14.dp
 private const val RECENTS_TITLE = "Recents"
 private val HOME_RECENT_CARD_WIDTH = 168.dp
 private const val HOME_QUICK_ACCESS_LIMIT = 4
-private val HOME_ACCENT = Color(0xFFB8E86A)
-private val HOME_ACCENT_TEXT = Color(0xFF1D2915)
 
 private fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
     song ?: return { false }
@@ -356,8 +354,8 @@ private fun HomeMoodChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val background = if (selected) HOME_ACCENT else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f)
-    val foreground = if (selected) HOME_ACCENT_TEXT else MaterialTheme.colorScheme.onSurface
+    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f)
+    val foreground = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
             .clip(CircleShape)
@@ -439,11 +437,11 @@ private fun HomeQuickAccessCard(
 ) {
     Row(
         modifier = modifier
-            .height(64.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(66.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isCurrent) HOME_ACCENT.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f),
             )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
@@ -843,7 +841,7 @@ private fun HomeTitle(
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(Color(0xFF202B24)),
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             val logoModifier = Modifier
@@ -859,7 +857,7 @@ private fun HomeTitle(
                 Icon(
                     painter = painterResource(Res.drawable.ic_logo),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = logoModifier,
                 )
             }

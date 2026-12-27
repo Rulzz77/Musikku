@@ -5,6 +5,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -215,19 +216,18 @@ fun LibraryScreen(
                 }
             }
 
-            // Put collection filters directly below the page title so the user
-            // can choose what to browse before scrolling through shortcuts.
-            item(key = "library-filters") {
-                LibraryFilterChips(
-                    selected = selectedFilter,
-                    onSelected = { selectedFilterName = it.name },
-                )
-            }
-
+            // Search comes first; the filters then narrow the same collection list.
             item(key = "library-search") {
                 LibrarySearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                )
+            }
+
+            item(key = "library-filters") {
+                LibraryFilterChips(
+                    selected = selectedFilter,
+                    onSelected = { selectedFilterName = it.name },
                 )
             }
 
@@ -425,9 +425,14 @@ private fun LibrarySearchField(
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER)
             .padding(bottom = 12.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.54f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

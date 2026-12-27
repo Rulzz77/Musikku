@@ -1004,6 +1004,13 @@ class PlaybackService : MediaLibraryService() {
             // speaker — an internal path, since the session player's door
             // already sends a listener's play to the receiver. The phone goes
             // quiet again and the receiver is asked instead.
+            // A play request is the earliest common signal for local playback
+            // paths, including restored queues and notification/media-session controls.
+            // Start resolving the picture alongside audio buffering rather than
+            // waiting for Now Playing to mount its TextureView.
+            if (playWhenReady && !speakers.active) {
+                active?.currentMediaItem?.toSong()?.let(MusicVideoEngine::prefetch)
+            }
             if (playWhenReady) player?.let(speakers::onLocalStartedPlaying)
             if (playWhenReady && active?.playbackState == Player.STATE_BUFFERING) {
                 active?.let(::startBufferingWatchdog)
@@ -1066,6 +1073,18 @@ class PlaybackService : MediaLibraryService() {
             // A queue inverse loads the receiver explicitly with the saved clock/play state.
             // Do not let the ordinary transition path race it with a zero-position load.
             if (!isQueueUndoRestoring(exoPlayer)) speakers.onLocalTransition(mediaItem, reason)
+
+            // While this track plays, resolve the next queued picture in the
+            // background. That gives an ordinary queue advance the same head
+            // start as the first song selected through playSongs().
+            if (!speakers.active) {
+                val nextIndex = exoPlayer.nextMediaItemIndex
+                if (nextIndex in 0 until exoPlayer.mediaItemCount &&
+                    nextIndex != exoPlayer.currentMediaItemIndex
+                ) {
+                    MusicVideoEngine.prefetch(exoPlayer.getMediaItemAt(nextIndex).toSong())
+                }
+            }
 
             // No crossfade case to allow for here any more. A blended advance
             // never reaches this callback — the incoming track starts as the

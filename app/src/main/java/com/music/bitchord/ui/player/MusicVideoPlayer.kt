@@ -623,6 +623,12 @@ object MusicVideoEngine {
         scope.launch {
             val videoId = song.videoId
             if (videoId in noPicture) return@launch
+            // A visible surface may have won the race and already started its
+            // own resolver. Do not launch a second extraction for the same ID.
+            if (loadedId == videoId && loadJob?.isActive == true) {
+                TrackLog.d(TAG, "video: prefetch skipped (visible load already active)", about = videoId)
+                return@launch
+            }
 
             val cap = capFor(videoId)
             if (cachedStream(videoId, cap) != null) {

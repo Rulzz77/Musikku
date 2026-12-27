@@ -1323,6 +1323,7 @@ fun NowPlayingScreen(
     val squareVideo = videoMode && VideoThumbnails.square
     // Whether the picture has a frame on screen; the still frame shows until then.
     var videoRendered by remember(song.videoId) { mutableStateOf(false) }
+    val videoFailedId by PlayerPlatform.host.musicVideoFailedId.collectAsStateWithLifecycle()
     // The picture's shape, read only at layout (see the sleeve's card rect), so
     // a new aspect re-lays the sleeve out without recomposing the player.
     val videoAspectState = PlayerPlatform.host.musicVideoAspect.collectAsStateWithLifecycle()
@@ -5107,7 +5108,7 @@ fun NowPlayingScreen(
                                 ) {
                                     // Black with a spinner under the picture until
                                     // its first frame lands.
-                                    if (!videoRendered) {
+                                    if (!videoRendered && videoFailedId != song.videoId) {
                                         VideoLoadingBackdrop(
                                             Modifier
                                                 .fillMaxSize()

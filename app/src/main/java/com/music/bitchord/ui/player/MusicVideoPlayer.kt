@@ -224,7 +224,7 @@ object MusicVideoEngine {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playing.value = isPlaying
-            if (loadedId == null) refresh() else sync()
+            if (isPlaying && loadedId == null) refresh() else sync()
         }
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = sync()
         override fun onPositionDiscontinuity(

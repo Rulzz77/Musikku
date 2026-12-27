@@ -1,4 +1,4 @@
-// Top-level build file where you can add configuration options to all sub-projects/modules.
+// Top-level build file to configure all sub-projects/modules.
 /*
  * Pin R8 independently of AGP: AGP 8.13.2 bundles R8 8.13.19, while the
  * explicit R8 9.6.3 override in settings.gradle.kts includes the later
@@ -10,8 +10,8 @@
  * Phone app version. The in-app updater reads the version name as a number;
  * the "v" belongs to the release tag, not this value.
  */
-extra["musikkuVersionCode"] = 205
-extra["musikkuVersionName"] = "1.4.3"
+extra["musikkuVersionCode"] = 206
+extra["musikkuVersionName"] = "1.4.4"
 extra["musikkuBetaSuffix"] = ""
 
 /*

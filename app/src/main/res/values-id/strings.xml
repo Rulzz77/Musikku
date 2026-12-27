@@ -1765,4 +1765,17 @@
     <string name="playlist_import_source">Sumber: %1$s</string>
     <string name="playlist_import_matched_summary">%1$d dari %2$d lagu cocok</string>
     <string name="playlist_import_multiple_done">%1$d playlist berhasil diimpor</string>
+
+    <string name="music_recognition_title">Kenali lagu</string>
+    <string name="music_recognition_description">Arahkan HP ke sumber musik dan biarkan MusikKu mendengarkan beberapa detik.</string>
+    <string name="music_recognition_start">Kenali lagu</string>
+    <string name="music_recognition_listening">Mendengarkan… dekatkan HP ke sumber musik</string>
+    <string name="music_recognition_matching">Mencocokkan audio…</string>
+    <string name="music_recognition_no_match">Lagu tidak ditemukan. Coba bagian lagu yang lebih jelas atau lebih keras.</string>
+    <string name="music_recognition_permission_denied">Izin mikrofon diperlukan untuk mengenali lagu.</string>
+    <string name="music_recognition_open_shazam">Buka di Shazam</string>
+    <string name="music_recognition_privacy">MusikKu merekam hingga 8 detik untuk membuat sidik audio. Rekaman tetap di perangkat; hanya sidik audionya yang dikirim ke Shazam untuk dicocokkan.</string>
+    <string name="music_recognition_try_again">Coba lagi</string>
+    <string name="music_recognition_error">Lagu tidak bisa dikenali. Periksa koneksi lalu coba lagi.</string>
+    <string name="music_recognition_rate_limited">Terlalu banyak permintaan. Coba lagi sebentar.</string>
 </resources>

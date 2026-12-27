@@ -1623,4 +1623,17 @@
     <string name="playlist_import_source">Source: %1$s</string>
     <string name="playlist_import_matched_summary">%1$d of %2$d tracks matched</string>
     <string name="playlist_import_multiple_done">Imported %1$d playlists</string>
+
+    <string name="music_recognition_title">Identify a song</string>
+    <string name="music_recognition_description">Point your phone at the music and let MusikKu listen for a few seconds.</string>
+    <string name="music_recognition_start">Identify song</string>
+    <string name="music_recognition_listening">Listening… keep the phone near the music</string>
+    <string name="music_recognition_matching">Matching the audio…</string>
+    <string name="music_recognition_no_match">No match found. Try a clearer or louder part of the song.</string>
+    <string name="music_recognition_permission_denied">Microphone permission is needed to identify a song.</string>
+    <string name="music_recognition_open_shazam">Open in Shazam</string>
+    <string name="music_recognition_privacy">MusikKu records up to 8 seconds to create an audio fingerprint. The recording stays on your device; only the fingerprint is sent to Shazam for matching.</string>
+    <string name="music_recognition_try_again">Try again</string>
+    <string name="music_recognition_error">Couldn’t identify the song. Check your connection and try again.</string>
+    <string name="music_recognition_rate_limited">Too many requests. Try again in a moment.</string>
 </resources>

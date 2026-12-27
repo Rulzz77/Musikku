@@ -344,6 +344,7 @@ import com.music.bitchord.data.PlaylistFolders
 import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
+import com.music.bitchord.recognition.MusicRecognitionActivity
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
@@ -3682,6 +3683,9 @@ private fun BitChordApp(
                                 title = stringResource(R.string.listen_now),
                                 festiveLogo = diwaliFestive,
                                 onFestiveLogoClick = { showDiwali = true },
+                                onRecognizeSong = {
+                                    context.startActivity(Intent(context, MusicRecognitionActivity::class.java))
+                                },
                                 onItemClick = { item, shelfTitle ->
                                     val song = shelfSong(item)
                                     // Hoisted because ShelfItem lives in :shared, and

@@ -6,6 +6,8 @@
     <!-- Tells Wi-Fi from mobile data, so the matching quality ceiling applies. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Requested only after the listener taps Identify Song; never used in the background. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
@@ -141,6 +143,11 @@
           uiMode is deliberately *not* in the list: a day/night change should
           still recreate the Activity so the theme is rebuilt from resources.
         -->
+        <activity
+            android:name=".recognition.MusicRecognitionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MusikKu" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Storage
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
@@ -132,6 +133,8 @@ fun HomeScreen(
     festiveLogo: Boolean = false,
     /** Tapping the festive wordmark, e.g. to bring its greeting back. */
     onFestiveLogoClick: (() -> Unit)? = null,
+    /** Opens the one-shot microphone song recognizer on Android. */
+    onRecognizeSong: (() -> Unit)? = null,
     /**
      * Holding a card rather than tapping it. Every card on the feed answers,
      * whichever kind it is: the caller reads the item the same way it does for
@@ -205,7 +208,13 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(festiveLogo = festiveLogo, onFestiveLogoClick = onFestiveLogoClick) }
+                item {
+                    HomeTitle(
+                        festiveLogo = festiveLogo,
+                        onFestiveLogoClick = onFestiveLogoClick,
+                        onRecognizeSong = onRecognizeSong,
+                    )
+                }
             }
             if (title != null && onMoodClick != null) {
                 item(key = "home-mood-shortcuts") {
@@ -796,6 +805,7 @@ private fun HomeTitle(
     modifier: Modifier = Modifier,
     festiveLogo: Boolean = false,
     onFestiveLogoClick: (() -> Unit)? = null,
+    onRecognizeSong: (() -> Unit)? = null,
 ) {
     // Refresh once a minute so an app left open across a time boundary greets
     // the listener correctly, without tying the Home screen to a ticker per card.
@@ -838,6 +848,24 @@ private fun HomeTitle(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (onRecognizeSong != null) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color(0xFF202B24))
+                    .clickable(onClick = onRecognizeSong),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = stringResource(Res.string.recognize_song),
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
         }
         Box(
             modifier = Modifier

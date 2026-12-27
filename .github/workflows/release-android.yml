@@ -468,7 +468,7 @@ jobs:
 
             if timeout 180s sudo apt-get update -qq && timeout 90s sudo apt-get install -y bsdiff; then
               mkdir -p previous-release
-              if gh release download "$PREVIOUS_TAG" \
+              if timeout 90s gh release download "$PREVIOUS_TAG" \
                 --repo "$GITHUB_REPOSITORY" \
                 --pattern 'MusikKu-*.apk' \
                 --dir previous-release; then

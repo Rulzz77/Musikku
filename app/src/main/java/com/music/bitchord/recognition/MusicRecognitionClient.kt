@@ -166,7 +166,12 @@ internal object MusicRecognitionClient {
             .put("samplems", sampleDurationMs)
             .put("timestamp", timestamp)
             .put("uri", signature)
+        val placeholderLocation = JSONObject()
+            .put("altitude", 300.0)
+            .put("latitude", 45.0)
+            .put("longitude", 2.0)
         val payload = JSONObject()
+            .put("geolocation", placeholderLocation)
             .put("signature", signatureInfo)
             .put("timestamp", timestamp)
             .put("timezone", TimeZone.getDefault().id)
@@ -185,6 +190,7 @@ internal object MusicRecognitionClient {
             connection.doOutput = true
             connection.setRequestProperty("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 14)")
             connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Language", "en_ID")
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             connection.outputStream.use { stream ->
                 stream.write(payload.toByteArray(Charsets.UTF_8))

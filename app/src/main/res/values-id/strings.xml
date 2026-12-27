@@ -1774,7 +1774,7 @@
     <string name="music_recognition_no_match">Lagu tidak ditemukan. Coba bagian lagu yang lebih jelas atau lebih keras.</string>
     <string name="music_recognition_permission_denied">Izin mikrofon diperlukan untuk mengenali lagu.</string>
     <string name="music_recognition_open_shazam">Buka di Shazam</string>
-    <string name="music_recognition_privacy">MusikKu merekam hingga 8 detik untuk membuat sidik audio. Rekaman tetap di perangkat; hanya sidik audionya yang dikirim ke Shazam untuk dicocokkan.</string>
+    <string name="music_recognition_privacy">MusikKu merekam hingga 8 detik untuk membuat sidik audio. Rekaman tetap di perangkat; Shazam menerima sidik audio dan lokasi placeholder tetap, bukan lokasi GPS HP Anda.</string>
     <string name="music_recognition_try_again">Coba lagi</string>
     <string name="music_recognition_error">Lagu tidak bisa dikenali. Periksa koneksi lalu coba lagi.</string>
     <string name="music_recognition_rate_limited">Terlalu banyak permintaan. Coba lagi sebentar.</string>

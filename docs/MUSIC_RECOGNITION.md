@@ -4,7 +4,7 @@ MusikKu's one-shot song recognizer is opened from the microphone action in the H
 
 - Recording starts only after the listener taps Identify Song and grants Android's microphone permission.
 - The app captures up to eight seconds from the microphone, creates a Shazam-compatible audio fingerprint on-device, and discards the raw PCM buffer after the lookup.
-- Only the fingerprint, recording duration, timestamp and timezone are sent to Shazam for matching. MusikKu does not request GPS location or run microphone capture in the background.
+- Only the fingerprint and minimal request metadata are sent to Shazam. The request includes a fixed placeholder location required by the reverse-engineered endpoint; it is not read from the device and does not represent the listener's position. MusikKu does not request GPS permission or run microphone capture in the background.
 - The result shows the matched title, artist, album when available, artwork, and a Shazam link.
 - Shazam's mobile discovery endpoint is reverse-engineered and is not a documented public developer API. It may change, throttle requests, or stop responding without notice; recognition therefore remains an optional best-effort feature.
 - The signature implementation is adapted from Metrolist's GPL-3.0 ShazamSignatureGenerator. The original project is credited in the source file.

@@ -1632,7 +1632,7 @@
     <string name="music_recognition_no_match">No match found. Try a clearer or louder part of the song.</string>
     <string name="music_recognition_permission_denied">Microphone permission is needed to identify a song.</string>
     <string name="music_recognition_open_shazam">Open in Shazam</string>
-    <string name="music_recognition_privacy">MusikKu records up to 8 seconds to create an audio fingerprint. The recording stays on your device; only the fingerprint is sent to Shazam for matching.</string>
+    <string name="music_recognition_privacy">MusikKu records up to 8 seconds to create an audio fingerprint. The recording stays on your device; Shazam receives the fingerprint and a fixed placeholder location, never your phone's GPS location.</string>
     <string name="music_recognition_try_again">Try again</string>
     <string name="music_recognition_error">Couldn’t identify the song. Check your connection and try again.</string>
     <string name="music_recognition_rate_limited">Too many requests. Try again in a moment.</string>

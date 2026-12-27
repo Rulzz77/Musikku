@@ -558,7 +558,7 @@ fun SettingsScreen(
                 onQueryChange = { searchQuery = it },
                 onSubmit = {},
                 placeholder = stringResource(R.string.settings_search_hint),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
             )
 
             SearchableSettingsGroup(search, header = stringResource(R.string.quick_access)) {
@@ -3330,21 +3330,21 @@ internal fun SegmentedControl(
 private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
     SettingsGroup {
         SettingsCategory.entries.forEachIndexed { index, category ->
-            if (index > 0) RowDivider(startInset = ROW_INSET + 36.dp + ICON_GAP)
+            if (index > 0) RowDivider(startInset = ROW_INSET + 40.dp + ICON_GAP)
             SettingsRow(
                 iconContent = {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(MusikKuShapes.iconTile)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = category.icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 },

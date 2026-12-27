@@ -511,6 +511,8 @@ object MusicVideoEngine {
             about = videoId,
         )
         val skip = refused[videoId].orEmpty().toSet()
+        var shouldTryNewPipeEarly = false
+        var newPipeAttempted = false
 
         suspend fun tryInnerTubeX(ageRestricted: Boolean): InnerTubeXResolver.VideoStream? {
             var completed = false
@@ -528,6 +530,7 @@ object MusicVideoEngine {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                shouldTryNewPipeEarly = true
                 TrackLog.w(
                     TAG,
                     "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt failed: ${e.message}",
@@ -536,6 +539,7 @@ object MusicVideoEngine {
                 null
             }
             if (!completed) {
+                shouldTryNewPipeEarly = true
                 TrackLog.w(
                     TAG,
                     "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt timed out after ${ITX_VIDEO_ATTEMPT_TIMEOUT_MS}ms",
@@ -545,9 +549,54 @@ object MusicVideoEngine {
             return result
         }
 
+        suspend fun tryNewPipe(): InnerTubeXResolver.VideoStream? {
+            if (newPipeAttempted) return null
+            newPipeAttempted = true
+            TrackLog.w(TAG, "video: trying NewPipe progressive fallback", about = videoId)
+            var completed = false
+            val newPipe = withTimeoutOrNull(NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { StreamResolver.resolveVideo(videoId, cap) }
+                    .also { completed = true }
+            }
+            if (newPipe == null) {
+                val reason = if (completed) "found no progressive video format" else "timed out"
+                TrackLog.w(
+                    TAG,
+                    "video: NewPipe fallback $reason (limit ${NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS}ms)",
+                    about = videoId,
+                )
+                return null
+            }
+            TrackLog.d(
+                TAG,
+                "video: using NewPipe fallback (${newPipe.height}p ${newPipe.codec}, " +
+                    "${if (newPipe.hasEmbeddedAudio) "muxed" else "video-only"})",
+                about = videoId,
+            )
+            return InnerTubeXResolver.VideoStream(
+                videoId = videoId,
+                url = newPipe.url,
+                width = newPipe.width,
+                height = newPipe.height,
+                mimeType = newPipe.mimeType,
+                headers = emptyMap(),
+                heights = newPipe.availableHeights,
+                profileId = NEWPIPE_VIDEO_PROFILE,
+            )
+        }
+
         if (videoId !in ageGated) {
             val plain = tryInnerTubeX(ageRestricted = false)
             if (plain != null) return plain
+
+            // A timed-out/failed plain request is a good signal to use the
+            // proven watch-page extractor now, rather than spending another
+            // ten seconds on an age-restricted client that often also stalls.
+            // A completed null stays cheap here: catalogue tracks may only have
+            // cover art, so keep the age-gate check before using the fallback.
+            if (shouldTryNewPipeEarly) {
+                tryNewPipe()?.let { return it }
+            }
             TrackLog.d(TAG, "video: plain InnerTubeX attempt returned no stream; retrying age-restricted", about = videoId)
         }
 
@@ -557,42 +606,11 @@ object MusicVideoEngine {
             return restricted
         }
 
-        // A clean null can still mean the client has no separate video-only
-        // URL (for example after YouTube's adaptive/SABR response changes).
-        // This path only runs for a video-origin track, and NewPipe can also
-        // provide a muxed progressive MP4 whose audio track is disabled by the
-        // silent player. Always try it before declaring the picture unavailable.
-        TrackLog.w(TAG, "video: InnerTubeX returned no picture; trying NewPipe progressive fallback", about = videoId)
-        var newPipeCompleted = false
-        val newPipe = withTimeoutOrNull(NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) { StreamResolver.resolveVideo(videoId, cap) }
-                .also { newPipeCompleted = true }
-        }
-        if (newPipe == null) {
-            val reason = if (newPipeCompleted) "found no progressive video format" else "timed out"
-            TrackLog.w(
-                TAG,
-                "video: NewPipe fallback $reason (limit ${NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS}ms)",
-                about = videoId,
-            )
-            return null
-        }
-        TrackLog.d(
-            TAG,
-            "video: using NewPipe fallback (${newPipe.height}p ${newPipe.codec}, " +
-                "${if (newPipe.hasEmbeddedAudio) "muxed" else "video-only"})",
-            about = videoId,
-        )
-        return InnerTubeXResolver.VideoStream(
-            videoId = videoId,
-            url = newPipe.url,
-            width = newPipe.width,
-            height = newPipe.height,
-            mimeType = newPipe.mimeType,
-            headers = emptyMap(),
-            heights = newPipe.availableHeights,
-            profileId = NEWPIPE_VIDEO_PROFILE,
-        )
+        // Even a clean null can mean YouTube no longer exposes a separate
+        // video-only URL. Make one final NewPipe attempt; it can use a muxed
+        // progressive MP4 because the silent player's audio track is disabled.
+        return tryNewPipe()
+
     }
 
     /**

@@ -27,10 +27,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.metrolist.innertubex.extraction.StreamResolveException
@@ -165,6 +167,8 @@ object MusicVideoEngine {
                 prefetchedStreams.values.forEach { it.task.cancel() }
                 prefetchedStreams.clear()
                 refused.clear()
+                fallbackCaps.clear()
+                fallbackAttemptedUris.clear()
                 refresh()
             }
         }
@@ -193,8 +197,11 @@ object MusicVideoEngine {
     /** What the loaded stream was asked for, so a failed high one can step down once. */
     private var loadedCap = 0
 
-    /** Videos whose held height wouldn't decode here, played at [AUTO_HEIGHT] instead. */
-    private val stepDown = HashSet<String>()
+    /** Lower per-video cap retained after a decoder or track-selection fallback. */
+    private val fallbackCaps = LinkedHashMap<String, Int>()
+
+    /** A stream URL gets one quality retry, even if Media3 reports the same failure twice. */
+    private val fallbackAttemptedUris = LinkedHashSet<String>()
 
     private val _playing = MutableStateFlow(false)
 
@@ -273,10 +280,28 @@ object MusicVideoEngine {
             }
         }
 
+        override fun onTracksChanged(tracks: Tracks) {
+            val id = loadedId ?: return
+            if (tracks.isEmpty || tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || prepareStartedAtMs == 0L) return
+            val uri = player?.currentMediaItem?.localConfiguration?.uri?.toString() ?: return
+            TrackLog.w(TAG, "video: no supported video track selected at ${loadedCap}p", about = id)
+            val failedStream = streams.remove(id)?.first
+            if (!retryLowerQuality(id, failedStream, "no supported video track selected", uri)) {
+                TrackLog.w(TAG, "video: no lower decodable quality remains", about = id)
+                noPicture += id
+                unload()
+            }
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             val id = loadedId ?: return
-            TrackLog.w(TAG, "video: playback failed at ${loadedCap}p (${error.errorCodeName})", about = id)
-            streams.remove(id)
+            val uri = player?.currentMediaItem?.localConfiguration?.uri?.toString()
+            val failedStream = streams.remove(id)?.first
+            TrackLog.w(
+                TAG,
+                "video: playback failed at ${loadedCap}p (${error.errorCodeName}, cause=${error.cause?.javaClass?.simpleName ?: "unknown"})",
+                about = id,
+            )
             // googlevideo turned this client's URL away: the next client in
             // InnerTubeX's catalog gets a turn, as the audio's probe does.
             val profile = loadedProfile
@@ -289,12 +314,7 @@ object MusicVideoEngine {
                     return
                 }
             }
-            // Above 1080p YouTube serves VP9 and AV1, which not every phone
-            // decodes: one more try on the H.264 ladder before giving up.
-            if (loadedCap > AUTO_HEIGHT && stepDown.add(id)) {
-                load(id)
-                return
-            }
+            if (retryLowerQuality(id, failedStream, "playback error ${error.errorCodeName}", uri)) return
             noPicture += id
             unload()
         }
@@ -352,7 +372,10 @@ object MusicVideoEngine {
         }
     }
 
-    private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
+    private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(
+        context,
+        DefaultRenderersFactory(context).setEnableDecoderFallback(true),
+    )
         .build()
         .apply {
             volume = 0f
@@ -406,7 +429,8 @@ object MusicVideoEngine {
         _quality.value = _quality.value.copy(held = height)
         val id = loadedId ?: return
         streams.remove(id)
-        stepDown.remove(id)
+        fallbackCaps.remove(id)
+        fallbackAttemptedUris.clear()
         load(id)
     }
 
@@ -414,8 +438,42 @@ object MusicVideoEngine {
     private fun capFor(videoId: String): Int {
         val metered = AppSettings.meteredConnection.value == true
         val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
-        val held = _quality.value.held ?: return auto
-        return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else held
+        val requested = _quality.value.held ?: auto
+        return minOf(requested, fallbackCaps[videoId] ?: requested)
+    }
+
+    /**
+     * Retries a failed video stream at the next lower ceiling. The audio player
+     * remains untouched; only the silent picture player is resolved again.
+     */
+    private fun retryLowerQuality(
+        videoId: String,
+        failedStream: InnerTubeXResolver.VideoStream?,
+        reason: String,
+        failedUri: String?,
+    ): Boolean {
+        val attemptKey = failedUri ?: "$videoId@$loadedCap"
+        if (attemptKey in fallbackAttemptedUris) return false
+
+        val currentHeight = failedStream?.height?.takeIf { it > 0 } ?: loadedCap
+        val nextHeight = nextMusicVideoFallbackHeight(currentHeight) ?: return false
+
+        fallbackAttemptedUris += attemptKey
+        while (fallbackAttemptedUris.size > MAX_FALLBACK_ATTEMPTS) {
+            fallbackAttemptedUris.remove(fallbackAttemptedUris.first())
+        }
+        val nextCap = minOf(fallbackCaps[videoId] ?: nextHeight, nextHeight)
+        fallbackCaps[videoId] = nextCap
+        while (fallbackCaps.size > MAX_PREFETCHED_STREAMS) {
+            fallbackCaps.remove(fallbackCaps.keys.first())
+        }
+        TrackLog.w(
+            TAG,
+            "video: retrying at ${nextCap}p after $reason (previous ${currentHeight}p)",
+            about = videoId,
+        )
+        load(videoId)
+        return true
     }
 
     /** A refusal from googlevideo itself, as opposed to a decoder or network failure. */
@@ -714,6 +772,7 @@ object MusicVideoEngine {
 
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
     private const val MAX_REFUSED_CLIENTS = 3
+    private const val MAX_FALLBACK_ATTEMPTS = 16
 
     /**
      * What the plain ask fails with when the age gate is why: InnerTubeX names

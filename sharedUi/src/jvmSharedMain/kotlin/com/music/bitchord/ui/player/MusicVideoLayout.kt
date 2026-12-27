@@ -88,6 +88,7 @@ internal fun FullscreenVideoPlayer(
     modifier: Modifier = Modifier,
 ) {
     HideSystemBars(true)
+    val failedVideoId by PlayerPlatform.host.musicVideoFailedId.collectAsStateWithLifecycle()
     var controlsShown by remember { mutableStateOf(true) }
     // Bumped by every touch on the controls, so the idle timer starts over.
     var touches by remember { mutableIntStateOf(0) }
@@ -108,7 +109,7 @@ internal fun FullscreenVideoPlayer(
             ) { controlsShown = !controlsShown },
     ) {
         // Black with a spinner until the picture's first frame lands.
-        if (!rendered) VideoLoadingBackdrop(Modifier.fillMaxSize())
+        if (!rendered && failedVideoId != song.videoId) VideoLoadingBackdrop(Modifier.fillMaxSize())
         MusicVideoSurface(
             videoId = song.videoId,
             fit = true,

@@ -503,6 +503,11 @@ object MusicVideoEngine {
      * way from the start next time.
      */
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
+        TrackLog.d(
+            TAG,
+            "video: resolving stream (cap=${cap}p, ageRestricted=${videoId in ageGated})",
+            about = videoId,
+        )
         val skip = refused[videoId].orEmpty().toSet()
         if (videoId !in ageGated) {
             val plain = try {
@@ -751,7 +756,7 @@ object MusicVideoEngine {
             if (loadedId != videoId || _shownVideoId.value == videoId) return@launch
             val exo = player ?: return@launch
             val state = exo.playbackState
-            if (state != Player.STATE_BUFFERING && state != Player.STATE_READY) return@launch
+            if (state != Player.STATE_BUFFERING && state != Player.STATE_READY && state != Player.STATE_IDLE) return@launch
 
             val uri = exo.currentMediaItem?.localConfiguration?.uri?.toString()
             val failedStream = streams.remove(videoId)?.first

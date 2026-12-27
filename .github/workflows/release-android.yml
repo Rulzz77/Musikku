@@ -580,6 +580,39 @@ jobs:
           echo "GitHub Release $TAG published successfully."
 
       # ==========================================
+      # 11.5 SISAKAN DUA RILIS STABIL TERBARU
+      # ==========================================
+      - name: Sisakan dua rilis stabil terbaru
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Mempertahankan dua rilis stabil terbaru; tag Git tetap disimpan."
+          while IFS=      # ==========================================
+      - name: Remove temporary signing files
+        if: always()
+        run: |
+          rm -f musikku-release.jks
+          rm -f "$HOME/.android/debug.keystore"
+          rm -f keystore.properties
+          rm -f local.properties
+\\t' read -r release_id release_tag; do
+            [[ -n "$release_id" ]] || continue
+            echo "Menghapus aset rilis lama: $release_tag (ID $release_id)"
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${release_id}"
+          done < <(
+            gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \\
+              --jq '[.[] | select(.draft == false and .prerelease == false)] | sort_by(.published_at // .created_at) | reverse | .[2:][] | [.id, .tag_name] | @tsv'
+          )
+
+          echo "Rilis stabil yang tersisa:"
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \\
+            --jq '[.[] | select(.draft == false and .prerelease == false)] | sort_by(.published_at // .created_at) | reverse | .[:2][] | .tag_name' \\
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # ==========================================
       # 12. CLEANUP
       # ==========================================
       - name: Remove temporary signing files

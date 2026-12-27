@@ -330,13 +330,13 @@ private fun fallbackMoodColor(title: String): Color = when ((title.hashCode() an
 }
 
 /** Gap between mood cards, in both directions. */
-private val MOOD_SPACING = 12.dp
+private val MOOD_SPACING = 14.dp
 
-/** Width over height; a two-column phone row lands at about 100dp tall. */
-const val MOOD_CARD_ASPECT = 1.72f
+/** Width over height; slightly taller cards give category artwork and titles more room. */
+const val MOOD_CARD_ASPECT = 1.62f
 
 /** How much of the card the solid stripe covers before the artwork starts. */
-private const val MOOD_STRIPE_FRACTION = .28f
+private const val MOOD_STRIPE_FRACTION = .25f
 
 /**
  * The narrowest a mood card is let get before the row drops a column.

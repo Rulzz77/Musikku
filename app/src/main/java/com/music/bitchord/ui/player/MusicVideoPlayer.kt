@@ -511,6 +511,7 @@ object MusicVideoEngine {
             about = videoId,
         )
         val skip = refused[videoId].orEmpty().toSet()
+        var shouldTryNewPipe = false
 
         suspend fun tryInnerTubeX(ageRestricted: Boolean): InnerTubeXResolver.VideoStream? {
             var completed = false
@@ -528,6 +529,7 @@ object MusicVideoEngine {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                shouldTryNewPipe = true
                 TrackLog.w(
                     TAG,
                     "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt failed: ${e.message}",
@@ -536,6 +538,7 @@ object MusicVideoEngine {
                 null
             }
             if (!completed) {
+                shouldTryNewPipe = true
                 TrackLog.w(
                     TAG,
                     "video: InnerTubeX ${if (ageRestricted) "age-restricted" else "plain"} attempt timed out after ${ITX_VIDEO_ATTEMPT_TIMEOUT_MS}ms",
@@ -557,12 +560,19 @@ object MusicVideoEngine {
             return restricted
         }
 
+        if (!shouldTryNewPipe) {
+            TrackLog.d(TAG, "video: InnerTubeX completed without a video-only stream; skipping slow NewPipe fallback", about = videoId)
+            return null
+        }
+
         // InnerTubeX's video client walk can stall while its player JavaScript
         // cipher tier is being solved, even when the separate audio request
         // already succeeded. Reuse the NewPipe extractor already shipped for
         // audio, but ask only for video-only formats and serialize its shared JS
-        // transform with the existing extraction gate.
-        TrackLog.w(TAG, "video: InnerTubeX produced no video stream; trying NewPipe video-only fallback", about = videoId)
+        // transform with the existing extraction gate. Run it only after a
+        // timeout or extraction failure; a completed no-video response remains
+        // the cheap normal answer for catalogue tracks that have only a still.
+        TrackLog.w(TAG, "video: InnerTubeX failed to resolve; trying NewPipe video-only fallback", about = videoId)
         val newPipe = withTimeoutOrNull(NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS) {
             withContext(Dispatchers.IO) { StreamResolver.resolveVideoOnly(videoId, cap) }
         }

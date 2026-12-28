@@ -6,6 +6,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import com.music.bitchord.ui.player.shouldPrewarmVideoPlayer
 import org.junit.Test
 
 class VideoPrefetchFallbackTest {
@@ -56,4 +58,20 @@ class VideoPrefetchFallbackTest {
 
         assertFalse(fallbackCalled)
     }
+    @Test
+    fun `prewarm only runs for foreground video without visible surface`() {
+        assertTrue(
+            shouldPrewarmVideoPlayer(
+                isVideo = true,
+                preferMusicOnly = false,
+                appForeground = true,
+                hasVisibleSurface = false,
+            ),
+        )
+        assertFalse(shouldPrewarmVideoPlayer(false, false, true, false))
+        assertFalse(shouldPrewarmVideoPlayer(true, true, true, false))
+        assertFalse(shouldPrewarmVideoPlayer(true, false, false, false))
+        assertFalse(shouldPrewarmVideoPlayer(true, false, true, true))
+    }
+
 }

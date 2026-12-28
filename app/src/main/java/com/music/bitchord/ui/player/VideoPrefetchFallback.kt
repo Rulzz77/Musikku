@@ -1,6 +1,8 @@
 package com.music.bitchord.ui.player
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 /**
  * A speculative lookup must never make the visible playback path less reliable.
@@ -10,8 +12,13 @@ import kotlinx.coroutines.CancellationException
 internal suspend fun <T> awaitPrefetchOrResolve(
     awaitPrefetch: suspend () -> T,
     resolveAgain: suspend () -> T,
+    prefetchWaitTimeoutMs: Long = 1_500L,
 ): T = try {
-    awaitPrefetch()
+    withTimeout(prefetchWaitTimeoutMs) { awaitPrefetch() }
+} catch (_: TimeoutCancellationException) {
+    // Once the surface is visible, a stale speculative lookup must not keep
+    // the spinner up. The caller cancels that task before running normal resolve.
+    resolveAgain()
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (_: Exception) {

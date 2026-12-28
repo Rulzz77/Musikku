@@ -47,6 +47,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ChunkedDataSource
 import com.music.bitchord.ui.rememberIsForeground
+import com.music.bitchord.ui.performance.DevicePerformanceProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -681,11 +682,15 @@ object MusicVideoEngine {
     ) {
         val foreground = ProcessLifecycleOwner.get().lifecycle.currentState
             .isAtLeast(Lifecycle.State.STARTED)
+        // Match the Activity's low-memory visual policy: it deliberately
+        // disables decorative video, so don't fetch or prepare it off-screen.
+        val deviceAllowsVideo = !DevicePerformanceProfile.detect(context.applicationContext).disableDecorativeVideo
         if (!shouldPrewarmVideoPlayer(
                 isVideo = true,
                 preferMusicOnly = AppSettings.preferMusicOnly.value,
                 appForeground = foreground,
                 hasVisibleSurface = surfaces.isNotEmpty(),
+                deviceAllowsVideo = deviceAllowsVideo,
             )
         ) return
 

@@ -17,13 +17,20 @@ internal fun <T> catalogVideoQualities(
     maxHeight: Int,
     heightOf: (T) -> Int,
 ): VideoQualityCatalog<T> {
-    val heights = candidates.asSequence()
-        .map(heightOf)
+    // Read each stream's height once, then share that snapshot between the
+    // picker catalogue and the capped Auto/manual resolution candidates.
+    val measured = candidates.map { it to heightOf(it) }
+    val heights = measured.asSequence()
+        .map { it.second }
         .filter { it > 0 }
         .distinct()
         .sortedDescending()
         .toList()
-    val withinCap = candidates.filter { heightOf(it) in 1..maxHeight }
+    val withinCap = measured.asSequence()
+        .filter { (_, height) -> height in 1..maxHeight }
+        .sortedByDescending { it.second }
+        .map { it.first }
+        .toList()
     return VideoQualityCatalog(
         candidatesWithinCap = withinCap,
         availableHeights = heights,

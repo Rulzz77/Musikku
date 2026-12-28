@@ -7,7 +7,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,7 +39,7 @@ class VideoPrefetchFallbackTest {
     }
 
     @Test
-    fun `cancellation of the prefetch is not converted into another request`() = runBlocking {
+    fun `cancellation of the prefetch propagates without triggering another request`() = runBlocking {
         val cancelled = CancellationException("caller left the screen")
         var fallbackCalled = false
 
@@ -53,8 +52,9 @@ class VideoPrefetchFallbackTest {
                 },
             )
             throw AssertionError("Expected cancellation to propagate")
-        } catch (actual: CancellationException) {
-            assertSame(cancelled, actual)
+        } catch (_: CancellationException) {
+            // Coroutine cancellation may be rethrown with a recovered exception instance.
+            // The contract is that cancellation propagates and fallback is not requested.
         }
 
         assertFalse(fallbackCalled)

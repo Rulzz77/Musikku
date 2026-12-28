@@ -53,6 +53,17 @@ class VideoResolverMemoryTest {
     }
 
     @Test
+    fun explicitQualityRetryClearsRememberedPictureMiss() {
+        val memory = VideoResolverMemory()
+        memory.rememberNoPicture("video-a")
+        assertTrue(memory.hasNoPicture("video-a"))
+
+        memory.forgetNoPicture("video-a")
+
+        assertFalse(memory.hasNoPicture("video-a"))
+    }
+
+    @Test
     fun sessionChangeClearsAllSessionDependentDecisions() {
         val memory = VideoResolverMemory()
         memory.rememberNoPicture("video-a")

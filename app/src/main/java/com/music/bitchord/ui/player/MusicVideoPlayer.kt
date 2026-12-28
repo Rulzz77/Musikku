@@ -338,7 +338,7 @@ object MusicVideoEngine {
                 }
             }
             if (retryLowerQuality(id, failedStream, "playback error ${error.errorCodeName}", uri)) return
-            noPicture += id
+            resolverMemory.rememberNoPicture(id)
             _failedVideoId.value = id
             unload()
         }
@@ -452,7 +452,7 @@ object MusicVideoEngine {
         }?.apply()
         _quality.value = _quality.value.copy(held = height)
         val id = topSurface()?.videoId ?: loadedId ?: return
-        noPicture.remove(id)
+        resolverMemory.forgetNoPicture(id)
         _failedVideoId.value = null
         streams.remove(id)
         fallbackCaps.remove(id)

@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import com.music.bitchord.ui.player.awaitPrefetchOrResolve
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +73,25 @@ class VideoPrefetchFallbackTest {
         assertFalse(shouldPrewarmVideoPlayer(true, true, true, false))
         assertFalse(shouldPrewarmVideoPlayer(true, false, false, false))
         assertFalse(shouldPrewarmVideoPlayer(true, false, true, true))
+    }
+
+    @Test
+    fun `slow prefetch does not hold the visible player indefinitely`() = runBlocking {
+        var fallbackCalled = false
+        val result = awaitPrefetchOrResolve(
+            awaitPrefetch = {
+                delay(100)
+                "late-stream"
+            },
+            resolveAgain = {
+                fallbackCalled = true
+                "visible-player-stream"
+            },
+            prefetchWaitTimeoutMs = 10,
+        )
+
+        assertEquals("visible-player-stream", result)
+        assertTrue(fallbackCalled)
     }
 
 }

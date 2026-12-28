@@ -1164,20 +1164,24 @@ object StreamResolver {
                 )
                 extractor.fetchPage()
 
-                val candidates = buildList<Pair<org.schabi.newpipe.extractor.stream.VideoStream, Boolean>> {
+                val offeredCandidates = buildList<Pair<org.schabi.newpipe.extractor.stream.VideoStream, Boolean>> {
                     extractor.videoOnlyStreams.forEach { add(it to false) }
                     extractor.videoStreams.forEach { add(it to true) }
                 }.filter { (stream, _) ->
                     stream.isUrl &&
                         stream.content.startsWith("https://") &&
                         stream.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
-                        stream.height in 1..maxHeight &&
+                        stream.height > 0 &&
                         !isLiveUrl(stream.content)
                 }
 
+                // Keep the full per-video quality ladder for the picker. The
+                // selected stream still respects the active Auto/manual ceiling.
+                val qualityCatalog = catalogVideoQualities(offeredCandidates, maxHeight) { it.first.height }
+                val candidates = qualityCatalog.candidatesWithinCap
                 val videoOnlyCount = candidates.count { !it.second }
                 val muxedCount = candidates.count { it.second }
-                val heights = candidates.map { it.first.height }.distinct().sortedDescending()
+                val heights = qualityCatalog.availableHeights
                 val selected = candidates.maxWithOrNull(
                     compareBy<Pair<org.schabi.newpipe.extractor.stream.VideoStream, Boolean>> { it.first.height }
                         .thenBy { !it.second }

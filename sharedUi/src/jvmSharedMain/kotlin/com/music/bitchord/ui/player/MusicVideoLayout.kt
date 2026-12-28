@@ -255,7 +255,9 @@ private fun MusicVideoQualityUi.selected(): Int? =
 @Composable
 private fun VideoQualityBox(onClick: () -> Unit) {
     val quality by PlayerPlatform.host.musicVideoQuality.collectAsStateWithLifecycle()
-    if (quality.heights.size < 2) return
+    // Keep the selector available even when this video exposes one
+    // progressive resolution: Auto and that source quality are still choices.
+    if (quality.heights.isEmpty()) return
     val label = quality.selected()?.let(::videoQualityLabel) ?: stringResource(Res.string.video_quality_auto)
     Box(
         modifier = Modifier

@@ -73,6 +73,7 @@ class VideoPrefetchFallbackTest {
         assertFalse(shouldPrewarmVideoPlayer(true, true, true, false))
         assertFalse(shouldPrewarmVideoPlayer(true, false, false, false))
         assertFalse(shouldPrewarmVideoPlayer(true, false, true, true))
+        assertFalse(shouldPrewarmVideoPlayer(true, false, true, false, deviceAllowsVideo = false))
     }
 
     @Test

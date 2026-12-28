@@ -430,7 +430,11 @@ object MusicVideoEngine {
         // the video-origin flag while the correct video surface is on screen.
         val videoId = topSurface()?.videoId
         if (videoId == null) {
-            unload()
+            // Keep a short-lived, foreground prewarm alive until the screen
+            // mounts its TextureView. Audio Only always tears it down.
+            if (AppSettings.preferMusicOnly.value || prewarmReleaseJob?.isActive != true) {
+                unload()
+            }
             return
         }
         if (videoId in noPicture) {

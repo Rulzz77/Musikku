@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import com.music.bitchord.ui.player.awaitPrefetchOrResolve
+import com.music.bitchord.ui.player.shouldPrewarmVideoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -8,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import com.music.bitchord.ui.player.shouldPrewarmVideoPlayer
 import org.junit.Test
 
 class VideoPrefetchFallbackTest {
@@ -93,6 +93,27 @@ class VideoPrefetchFallbackTest {
 
         assertEquals("visible-player-stream", result)
         assertTrue(fallbackCalled)
+    }
+
+    @Test
+    fun `parent timeout cancellation does not trigger another resolve`() = runBlocking {
+        var fallbackCalled = false
+        try {
+            kotlinx.coroutines.withTimeout(10) {
+                awaitPrefetchOrResolve(
+                    awaitPrefetch = { delay(100); "late-stream" },
+                    resolveAgain = {
+                        fallbackCalled = true
+                        "fresh-stream"
+                    },
+                    prefetchWaitTimeoutMs = 1_000,
+                )
+            }
+            throw AssertionError("Expected parent timeout to cancel prefetch")
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            // Expected: caller cancellation is not the speculative timeout.
+        }
+        assertFalse(fallbackCalled)
     }
 
 }

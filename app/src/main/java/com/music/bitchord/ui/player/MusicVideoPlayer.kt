@@ -695,6 +695,8 @@ object MusicVideoEngine {
             return
         }
 
+        releaseJob?.cancel()
+        releaseJob = null
         prewarmReleaseJob?.cancel()
         prewarmReleaseJob = null
         unload()
@@ -809,10 +811,10 @@ object MusicVideoEngine {
                     // shared extractionGate. The normal visible resolver retains
                     // every fallback when this fast attempt misses.
                     val stream = resolveForPrefetch(videoId, cap)
-                    if (stream == null) {
+                    if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
                         val took = SystemClock.elapsedRealtime() - startedAt
-                        TrackLog.d(TAG, "video: quick prefetch found no stream in ${took}ms", about = videoId)
-                        Result.failure(IllegalStateException("Quick video prefetch found no stream"))
+                        TrackLog.d(TAG, "video: quick prefetch found no usable stream in ${took}ms", about = videoId)
+                        Result.failure(IllegalStateException("Quick video prefetch found no usable stream"))
                     } else {
                         rememberStream(videoId, cap, stream)
                         if (preparePlayer && context != null) {
@@ -974,6 +976,8 @@ object MusicVideoEngine {
     }
 
     private fun unload() {
+        releaseJob?.cancel()
+        releaseJob = null
         prewarmReleaseJob?.cancel()
         prewarmReleaseJob = null
         firstFrameWatchdog?.cancel()
@@ -1036,6 +1040,8 @@ object MusicVideoEngine {
 
     /** Holds the picture to the audio: same play state, same rate, the same moment. */
     private fun sync() {
+        // The prepared picture stays paused until a real visible surface claims it.
+        if (surfaces.isEmpty()) return
         val audio = controller ?: return
         val exo = player ?: return
         if (loadedId == null || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) return

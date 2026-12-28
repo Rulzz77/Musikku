@@ -159,7 +159,7 @@ object MusicVideoEngine {
         maxRefusedClientsPerVideo = MAX_REFUSED_CLIENTS,
     )
 
-    /** The client that minted the loaded picture, for [refused]. */
+    /** The client that minted the loaded picture, for the resolver's refusal memory. */
     private var loadedProfile: String? = null
 
     init {
@@ -517,7 +517,7 @@ object MusicVideoEngine {
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
         TrackLog.d(
             TAG,
-            "video: resolving stream (cap=${cap}p, ageRestricted=${videoId in ageGated})",
+            "video: resolving stream (cap=${cap}p, ageRestricted=${resolverMemory.isAgeGated(videoId)})",
             about = videoId,
         )
         val skip = resolverMemory.refusedProfiles(videoId)
@@ -910,7 +910,7 @@ object MusicVideoEngine {
                 _failedVideoId.value = videoId
                 loadedId = null
                 // Settled until something changes it: the age gate by a sign-in
-                // (which clears [noPicture]), the rest not at all. A network
+                // (which clears the resolver's no-picture memory), the rest not at all. A network
                 // failure is asked again on the next surface or track change.
                 if (e.reason != StreamResolveException.Reason.NETWORK) resolverMemory.rememberNoPicture(videoId)
                 return@launch

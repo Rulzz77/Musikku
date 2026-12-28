@@ -733,6 +733,10 @@ object MusicVideoEngine {
         videoPlayer.playWhenReady = false
         videoPlayer.setMediaSource(source, startPosition)
         videoPlayer.prepare()
+        // The visible surface may arrive after audio has advanced. Allow the
+        // first sync tick to seek to the live audio position immediately.
+        lastSeekAt = 0L
+        seekStartedAt = 0L
         TrackLog.d(
             TAG,
             "video: player prewarm started (${stream.height}p, 12s buffer cap)",
@@ -958,7 +962,9 @@ object MusicVideoEngine {
             val start = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
             prepareStartedAtMs = SystemClock.elapsedRealtime()
             exo.setMediaSource(source, start + seekLeadMs)
-            exo.playWhenReady = controller?.isPlaying == true
+            // A fallback can run while the stream is still being warmed
+            // before a TextureView exists. Never let that hidden retry play.
+            exo.playWhenReady = surfaces.isNotEmpty() && controller?.isPlaying == true
             exo.prepare()
             TrackLog.d(TAG, "video: prepare started (${stream.height}p, ${stream.mimeType})", about = videoId)
             startFirstFrameWatchdog(videoId)

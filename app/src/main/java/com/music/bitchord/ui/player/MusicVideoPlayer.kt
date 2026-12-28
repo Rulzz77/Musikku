@@ -880,6 +880,10 @@ object MusicVideoEngine {
                             awaitPrefetchOrResolve(
                                 awaitPrefetch = { usablePending.task.await().getOrThrow() },
                                 resolveAgain = {
+                                    // A slow speculative lookup has had its
+                                    // short window; cancel it before the full
+                                    // visible-path resolver takes over.
+                                    usablePending.task.cancel()
                                     streamSource = "resolver-after-prefetch-failure"
                                     resolve(videoId, cap)?.also { rememberStream(videoId, cap, it) }
                                 },

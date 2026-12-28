@@ -34,4 +34,5 @@ internal fun shouldPrewarmVideoPlayer(
     preferMusicOnly: Boolean,
     appForeground: Boolean,
     hasVisibleSurface: Boolean,
-): Boolean = isVideo && !preferMusicOnly && appForeground && !hasVisibleSurface
+    deviceAllowsVideo: Boolean = true,
+): Boolean = isVideo && !preferMusicOnly && appForeground && !hasVisibleSurface && deviceAllowsVideo

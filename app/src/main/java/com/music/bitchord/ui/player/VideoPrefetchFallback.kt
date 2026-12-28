@@ -1,9 +1,10 @@
 package com.music.bitchord.ui.player
 
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.onAwait
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.supervisorScope
 
 /**
  * A speculative lookup must never make the visible playback path less reliable.
@@ -16,7 +17,9 @@ internal suspend fun <T> awaitPrefetchOrResolve(
     awaitPrefetch: suspend () -> T,
     resolveAgain: suspend () -> T,
     prefetchWaitTimeoutMs: Long = 1_500L,
-): T = coroutineScope {
+): T = supervisorScope {
+    // Supervision keeps a failed speculative child from cancelling the visible
+    // playback path before its failure can be handled as a normal fallback.
     val prefetch = async { awaitPrefetch() }
     val prefetched = try {
         select<PrefetchValue<T>?> {
@@ -24,7 +27,6 @@ internal suspend fun <T> awaitPrefetchOrResolve(
             onTimeout(prefetchWaitTimeoutMs) { null }
         }
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        // Do not turn cancellation from the caller or the prefetch into a retry.
         prefetch.cancel()
         throw cancelled
     } catch (_: Exception) {

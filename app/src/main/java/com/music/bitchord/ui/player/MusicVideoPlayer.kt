@@ -185,7 +185,17 @@ object MusicVideoEngine {
             }
         }
         scope.launch {
-            AppSettings.preferMusicOnly.drop(1).collect { refresh() }
+            AppSettings.preferMusicOnly.drop(1).collect { preferMusicOnly ->
+                if (preferMusicOnly) {
+                    // Audio Only means no speculative picture work either:
+                    // cancel pending video lookups and release the silent player.
+                    prefetchedStreams.values.forEach { it.task.cancel() }
+                    prefetchedStreams.clear()
+                    unload()
+                } else {
+                    refresh()
+                }
+            }
         }
     }
 
@@ -682,8 +692,8 @@ object MusicVideoEngine {
     ) {
         val foreground = ProcessLifecycleOwner.get().lifecycle.currentState
             .isAtLeast(Lifecycle.State.STARTED)
-        // Match the Activity's low-memory visual policy: it deliberately
-        // disables decorative video, so don't fetch or prepare it off-screen.
+        // Match the Activity's low-memory visual policy: when video is
+        // disabled for this device, don't allocate or prepare a decoder off-screen.
         val deviceAllowsVideo = !DevicePerformanceProfile.detect(context.applicationContext).disableDecorativeVideo
         if (!shouldPrewarmVideoPlayer(
                 isVideo = true,

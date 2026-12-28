@@ -34,8 +34,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.metrolist.innertubex.extraction.StreamResolveException
@@ -157,15 +155,12 @@ object MusicVideoEngine {
      * Tracks with no picture to show, so a track change back to one doesn't ask
      * again — until the session changes, which can open an age gate.
      */
-    private val noPicture = HashSet<String>()
+    private val resolverMemory = VideoResolverMemory(
+        maxRememberedVideos = MAX_REMEMBERED_VIDEOS,
+        maxRefusedClientsPerVideo = MAX_REFUSED_CLIENTS,
+    )
 
-    /** Videos the age gate stopped, asked as age-restricted from the start. */
-    private val ageGated = HashSet<String>()
-
-    /** Clients whose picture googlevideo refused mid-playback, by video. */
-    private val refused = HashMap<String, MutableSet<String>>()
-
-    /** The client that minted the loaded picture, for [refused]. */
+    /** The client that minted the loaded picture, for the resolver's refusal memory. */
     private var loadedProfile: String? = null
 
     init {
@@ -173,11 +168,10 @@ object MusicVideoEngine {
         // and every URL minted for the old session is owed a fresh ask.
         scope.launch {
             InnerTubeXResolver.sessionGeneration.drop(1).collect {
-                noPicture.clear()
+                resolverMemory.clearForSessionChange()
                 streams.clear()
                 prefetchedStreams.values.forEach { it.task.cancel() }
                 prefetchedStreams.clear()
-                refused.clear()
                 fallbackCaps.clear()
                 fallbackAttemptedUris.clear()
                 _failedVideoId.value = null
@@ -318,7 +312,7 @@ object MusicVideoEngine {
             val failedStream = streams.remove(id)?.first
             if (!retryLowerQuality(id, failedStream, "no supported video track selected", uri)) {
                 TrackLog.w(TAG, "video: no lower decodable quality remains", about = id)
-                noPicture += id
+                resolverMemory.rememberNoPicture(id)
                 _failedVideoId.value = id
                 unload()
             }
@@ -337,8 +331,7 @@ object MusicVideoEngine {
             // InnerTubeX's catalog gets a turn, as the audio's probe does.
             val profile = loadedProfile
             if (profile != null && profile != NEWPIPE_VIDEO_PROFILE && isRefusal(error)) {
-                val skip = refused.getOrPut(id) { HashSet() }
-                if (skip.add(profile) && skip.size <= MAX_REFUSED_CLIENTS) {
+                if (resolverMemory.rememberRefusedClient(id, profile)) {
                     TrackLog.w(TAG, "video: $profile refused; asking the next client", about = id)
                     InnerTubeXResolver.onVideoRefused()
                     load(id)
@@ -346,7 +339,7 @@ object MusicVideoEngine {
                 }
             }
             if (retryLowerQuality(id, failedStream, "playback error ${error.errorCodeName}", uri)) return
-            noPicture += id
+            resolverMemory.rememberNoPicture(id)
             _failedVideoId.value = id
             unload()
         }
@@ -407,24 +400,10 @@ object MusicVideoEngine {
         }
     }
 
-    private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(
-        context,
-        DefaultRenderersFactory(context).setEnableDecoderFallback(true),
-    )
-        .setLoadControl(
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(2_000, 12_000, 300, 750)
-                .build(),
-        )
-        .build()
-        .apply {
-            volume = 0f
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                .build()
+    private fun ensurePlayer(context: Context): ExoPlayer = player
+        ?: MusicVideoPlayerFactory.create(context).apply {
             addListener(playerListener)
-        }
-        .also { player = it }
+        }.also { player = it }
 
     /** A paused decoder handed a new surface draws nothing until asked to. */
     private fun repaint() {
@@ -448,7 +427,7 @@ object MusicVideoEngine {
             }
             return
         }
-        if (videoId in noPicture) {
+        if (resolverMemory.hasNoPicture(videoId)) {
             _failedVideoId.value = videoId
             unload()
             return
@@ -474,7 +453,7 @@ object MusicVideoEngine {
         }?.apply()
         _quality.value = _quality.value.copy(held = height)
         val id = topSurface()?.videoId ?: loadedId ?: return
-        noPicture.remove(id)
+        resolverMemory.forgetNoPicture(id)
         _failedVideoId.value = null
         streams.remove(id)
         fallbackCaps.remove(id)
@@ -539,10 +518,10 @@ object MusicVideoEngine {
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
         TrackLog.d(
             TAG,
-            "video: resolving stream (cap=${cap}p, ageRestricted=${videoId in ageGated})",
+            "video: resolving stream (cap=${cap}p, ageRestricted=${resolverMemory.isAgeGated(videoId)})",
             about = videoId,
         )
-        val skip = refused[videoId].orEmpty().toSet()
+        val skip = resolverMemory.refusedProfiles(videoId)
         var shouldTryNewPipeEarly = false
         var newPipeAttempted = false
 
@@ -617,7 +596,7 @@ object MusicVideoEngine {
             )
         }
 
-        if (videoId !in ageGated) {
+        if (!resolverMemory.isAgeGated(videoId)) {
             val plain = tryInnerTubeX(ageRestricted = false)
             if (plain != null) return plain
 
@@ -634,7 +613,7 @@ object MusicVideoEngine {
 
         val restricted = tryInnerTubeX(ageRestricted = true)
         if (restricted != null) {
-            ageGated += videoId
+            resolverMemory.rememberAgeGated(videoId)
             return restricted
         }
 
@@ -656,8 +635,8 @@ object MusicVideoEngine {
         videoId: String,
         cap: Int,
     ): InnerTubeXResolver.VideoStream? {
-        val ageRestricted = videoId in ageGated
-        val skip = refused[videoId].orEmpty().toSet()
+        val ageRestricted = resolverMemory.isAgeGated(videoId)
+        val skip = resolverMemory.refusedProfiles(videoId)
         return try {
             withTimeoutOrNull(PREFETCH_RESOLVE_TIMEOUT_MS) {
                 withContext(Dispatchers.IO) {
@@ -777,7 +756,7 @@ object MusicVideoEngine {
         if (!song.isVideo || song.videoId.isBlank() || AppSettings.preferMusicOnly.value) return
         scope.launch {
             val videoId = song.videoId
-            if (videoId in noPicture) return@launch
+            if (resolverMemory.hasNoPicture(videoId)) return@launch
             // A visible load owns the single decoder already.
             if (loadedId == videoId && loadJob?.isActive == true) {
                 TrackLog.d(TAG, "video: prefetch skipped (visible load already active)", about = videoId)
@@ -932,9 +911,9 @@ object MusicVideoEngine {
                 _failedVideoId.value = videoId
                 loadedId = null
                 // Settled until something changes it: the age gate by a sign-in
-                // (which clears [noPicture]), the rest not at all. A network
+                // (which clears the resolver's no-picture memory), the rest not at all. A network
                 // failure is asked again on the next surface or track change.
-                if (e.reason != StreamResolveException.Reason.NETWORK) noPicture += videoId
+                if (e.reason != StreamResolveException.Reason.NETWORK) resolverMemory.rememberNoPicture(videoId)
                 return@launch
             } catch (e: Exception) {
                 // Not remembered as pictureless: the next surface or track
@@ -955,7 +934,7 @@ object MusicVideoEngine {
             )
             // A catalogue track's "video" is its cover held still; nothing to show.
             if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
-                noPicture += videoId
+                resolverMemory.rememberNoPicture(videoId)
                 _failedVideoId.value = videoId
                 loadedId = null
                 TrackLog.w(TAG, "video: resolver returned no playable picture", about = videoId)
@@ -1046,7 +1025,7 @@ object MusicVideoEngine {
             )
             if (retryLowerQuality(videoId, failedStream, "first frame timeout", uri)) return@launch
 
-            noPicture += videoId
+            resolverMemory.rememberNoPicture(videoId)
             _failedVideoId.value = videoId
             TrackLog.w(TAG, "video: no lower quality remains after first-frame timeout", about = videoId)
             unload()
@@ -1117,6 +1096,7 @@ object MusicVideoEngine {
 
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
     private const val MAX_REFUSED_CLIENTS = 3
+    private const val MAX_REMEMBERED_VIDEOS = 128
     private const val MAX_FALLBACK_ATTEMPTS = 16
     private const val ITX_VIDEO_ATTEMPT_TIMEOUT_MS = 10_000L
     private const val NEWPIPE_VIDEO_ATTEMPT_TIMEOUT_MS = 22_000L

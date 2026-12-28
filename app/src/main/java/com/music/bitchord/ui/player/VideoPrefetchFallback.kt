@@ -1,12 +1,14 @@
 package com.music.bitchord.ui.player
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 
 /**
  * A speculative lookup must never make the visible playback path less reliable.
  * When prefetch fails, retry through the ordinary resolver instead of treating
- * the video as unavailable. Cancellation still belongs to the caller.
+ * the video as unavailable. Caller cancellation is always propagated.
  */
 private data class PrefetchValue<T>(val value: T)
 
@@ -14,20 +16,27 @@ internal suspend fun <T> awaitPrefetchOrResolve(
     awaitPrefetch: suspend () -> T,
     resolveAgain: suspend () -> T,
     prefetchWaitTimeoutMs: Long = 1_500L,
-): T {
-    // withTimeoutOrNull returns null only when this timeout expires. A parent
-    // cancellation still propagates, even when that parent is also a timeout.
+): T = coroutineScope {
+    val prefetch = async { awaitPrefetch() }
     val prefetched = try {
-        withTimeoutOrNull(prefetchWaitTimeoutMs) {
-            PrefetchValue(awaitPrefetch())
+        select<PrefetchValue<T>?> {
+            prefetch.onAwait { PrefetchValue(it) }
+            onTimeout(prefetchWaitTimeoutMs) { null }
         }
-    } catch (cancelled: CancellationException) {
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        // Do not turn cancellation from the caller or the prefetch into a retry.
+        prefetch.cancel()
         throw cancelled
     } catch (_: Exception) {
         null
     }
 
-    return prefetched?.value ?: resolveAgain()
+    if (prefetched != null) {
+        prefetched.value
+    } else {
+        prefetch.cancel()
+        resolveAgain()
+    }
 }
 
 /**

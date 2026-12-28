@@ -33,6 +33,11 @@ internal class VideoResolverMemory(
     }
 
     @Synchronized
+    fun forgetNoPicture(videoId: String) {
+        noPicture.remove(videoId)
+    }
+
+    @Synchronized
     fun isAgeGated(videoId: String): Boolean = ageGated[videoId] == true
 
     @Synchronized

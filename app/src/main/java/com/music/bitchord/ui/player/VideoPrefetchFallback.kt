@@ -17,3 +17,14 @@ internal suspend fun <T> awaitPrefetchOrResolve(
 } catch (_: Exception) {
     resolveAgain()
 }
+
+/**
+ * The hidden video player is warmed only for the selected video, while the
+ * app is visible and no picture surface already owns the single decoder.
+ */
+internal fun shouldPrewarmVideoPlayer(
+    isVideo: Boolean,
+    preferMusicOnly: Boolean,
+    appForeground: Boolean,
+    hasVisibleSurface: Boolean,
+): Boolean = isVideo && !preferMusicOnly && appForeground && !hasVisibleSurface

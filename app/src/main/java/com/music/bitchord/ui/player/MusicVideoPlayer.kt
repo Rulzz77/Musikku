@@ -21,6 +21,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -32,6 +34,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -44,6 +47,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ChunkedDataSource
 import com.music.bitchord.ui.rememberIsForeground
+import com.music.bitchord.ui.performance.DevicePerformanceProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -101,6 +105,8 @@ object MusicVideoEngine {
     /** A googlevideo URL lives about six hours; a resolved stream is reused well inside that. */
     private const val STREAM_TTL_MS = 60 * 60 * 1000L
     private const val PREFETCH_TTL_MS = 5 * 60 * 1000L
+    private const val PREFETCH_RESOLVE_TIMEOUT_MS = 5_000L
+    private const val PREFETCH_PLAYER_TTL_MS = 12_000L
     private const val MAX_PREFETCHED_STREAMS = 8
 
     private val scope = MainScope()
@@ -120,6 +126,7 @@ object MusicVideoEngine {
     private var loadJob: Job? = null
     private var syncJob: Job? = null
     private var releaseJob: Job? = null
+    private var prewarmReleaseJob: Job? = null
     private var firstFrameWatchdog: Job? = null
     private var lastSeekAt = 0L
     private var seekStartedAt = 0L
@@ -178,7 +185,17 @@ object MusicVideoEngine {
             }
         }
         scope.launch {
-            AppSettings.preferMusicOnly.drop(1).collect { refresh() }
+            AppSettings.preferMusicOnly.drop(1).collect { preferMusicOnly ->
+                if (preferMusicOnly) {
+                    // Audio Only means no speculative picture work either:
+                    // cancel pending video lookups and release the silent player.
+                    prefetchedStreams.values.forEach { it.task.cancel() }
+                    prefetchedStreams.clear()
+                    unload()
+                } else {
+                    refresh()
+                }
+            }
         }
     }
 
@@ -245,7 +262,8 @@ object MusicVideoEngine {
             firstFrameWatchdog?.cancel()
             firstFrameWatchdog = null
             _failedVideoId.value = null
-            _frameOn.value = top()
+            val visibleSurface = top() ?: return
+            _frameOn.value = visibleSurface
             _shownVideoId.value = loadedId
 
             val id = loadedId
@@ -351,6 +369,8 @@ object MusicVideoEngine {
      */
     internal fun claim(view: TextureView, priority: Int, videoId: String): () -> Unit {
         releaseJob?.cancel()
+        prewarmReleaseJob?.cancel()
+        prewarmReleaseJob = null
         surfaces.removeAll { it.view === view }
         surfaces += Surface(view, priority, videoId)
         TrackLog.d(TAG, "video: surface claimed (priority=$priority)", about = videoId)
@@ -391,6 +411,11 @@ object MusicVideoEngine {
         context,
         DefaultRenderersFactory(context).setEnableDecoderFallback(true),
     )
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(2_000, 12_000, 300, 750)
+                .build(),
+        )
         .build()
         .apply {
             volume = 0f
@@ -416,7 +441,11 @@ object MusicVideoEngine {
         // the video-origin flag while the correct video surface is on screen.
         val videoId = topSurface()?.videoId
         if (videoId == null) {
-            unload()
+            // Keep a short-lived, foreground prewarm alive until the screen
+            // mounts its TextureView. Audio Only always tears it down.
+            if (AppSettings.preferMusicOnly.value || prewarmReleaseJob?.isActive != true) {
+                unload()
+            }
             return
         }
         if (videoId in noPicture) {
@@ -425,6 +454,9 @@ object MusicVideoEngine {
             return
         }
         if (videoId == loadedId) {
+            if (_shownVideoId.value != videoId && firstFrameWatchdog?.isActive != true) {
+                startFirstFrameWatchdog(videoId)
+            }
             startSync()
             return
         }
@@ -614,25 +646,151 @@ object MusicVideoEngine {
     }
 
     /**
+     * A short speculative lookup for the start of playback. It deliberately
+     * avoids NewPipe: that extractor shares a process-wide lock with the audio
+     * fallback, so a background video prefetch must never hold the audio path.
+     * The visible resolver still runs the complete fallback ladder if this
+     * bounded attempt does not find a URL.
+     */
+    private suspend fun resolveForPrefetch(
+        videoId: String,
+        cap: Int,
+    ): InnerTubeXResolver.VideoStream? {
+        val ageRestricted = videoId in ageGated
+        val skip = refused[videoId].orEmpty().toSet()
+        return try {
+            withTimeoutOrNull(PREFETCH_RESOLVE_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) {
+                    InnerTubeXResolver.extractVideo(
+                        videoId = videoId,
+                        maxHeight = cap,
+                        skipClients = skip,
+                        ageRestricted = ageRestricted,
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            TrackLog.w(TAG, "video: quick prefetch lookup failed: ${error.message}", about = videoId)
+            null
+        }
+    }
+
+    /**
+     * Prepare the existing silent video player before a visible TextureView is
+     * mounted. It is only used for the currently selected video while the app
+     * is foregrounded and no video surface is visible; queue look-ahead keeps
+     * to URL resolution so it cannot steal the active decoder.
+     */
+    private fun preparePlayerBeforeSurface(
+        context: Context,
+        videoId: String,
+        cap: Int,
+        stream: InnerTubeXResolver.VideoStream,
+        requestedAtMs: Long,
+    ) {
+        val foreground = ProcessLifecycleOwner.get().lifecycle.currentState
+            .isAtLeast(Lifecycle.State.STARTED)
+        // Match the Activity's low-memory visual policy: when video is
+        // disabled for this device, don't allocate or prepare a decoder off-screen.
+        val deviceAllowsVideo = !DevicePerformanceProfile.detect(context.applicationContext).disableDecorativeVideo
+        if (!shouldPrewarmVideoPlayer(
+                isVideo = true,
+                preferMusicOnly = AppSettings.preferMusicOnly.value,
+                appForeground = foreground,
+                hasVisibleSurface = surfaces.isNotEmpty(),
+                deviceAllowsVideo = deviceAllowsVideo,
+            )
+        ) return
+
+        val exo = player
+        val currentUri = exo?.currentMediaItem?.localConfiguration?.uri?.toString()
+        if (loadedId == videoId && currentUri == stream.url && exo?.playbackState != Player.STATE_IDLE) {
+            return
+        }
+
+        releaseJob?.cancel()
+        releaseJob = null
+        prewarmReleaseJob?.cancel()
+        prewarmReleaseJob = null
+        unload()
+
+        val videoPlayer = ensurePlayer(context.applicationContext)
+        val upstream = OkHttpDataSource.Factory(Http.client)
+            .setDefaultRequestProperties(stream.headers)
+        val source = ProgressiveMediaSource.Factory(
+            ChunkedDataSource.Factory(upstream, CHUNK_BYTES),
+        ).createMediaSource(MediaItem.fromUri(stream.url))
+
+        loadedId = videoId
+        loadedCap = cap
+        loadedProfile = stream.profileId
+        loadStartedAtMs = requestedAtMs
+        streamReadyAtMs = SystemClock.elapsedRealtime()
+        prepareStartedAtMs = SystemClock.elapsedRealtime()
+        decoderReadyAtMs = 0L
+        firstFrameLoggedFor = null
+        _failedVideoId.value = null
+        _quality.value = _quality.value.copy(
+            heights = stream.heights,
+            activeHeight = stream.height,
+        )
+
+        // Preparing while paused lets Media3 read the opening samples without
+        // starting a second audible stream or rendering into an invisible view.
+        val startPosition = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        videoPlayer.playWhenReady = false
+        videoPlayer.setMediaSource(source, startPosition)
+        videoPlayer.prepare()
+        // The visible surface may arrive after audio has advanced. Allow the
+        // first sync tick to seek to the live audio position immediately.
+        lastSeekAt = 0L
+        seekStartedAt = 0L
+        TrackLog.d(
+            TAG,
+            "video: player prewarm started (${stream.height}p, 12s buffer cap)",
+            about = videoId,
+        )
+
+        prewarmReleaseJob = scope.launch {
+            delay(PREFETCH_PLAYER_TTL_MS)
+            if (surfaces.isEmpty() && loadedId == videoId &&
+                player === videoPlayer && !videoPlayer.isPlaying
+            ) {
+                TrackLog.d(TAG, "video: unused prewarm released", about = videoId)
+                unload()
+            }
+        }
+    }
+
+    /**
      * Resolve the picture while the audio version is being prepared. The
      * muted video player still starts only after the controller commits the
      * new track, so this cannot interrupt the currently audible version.
      */
-    fun prefetch(song: Song) {
-        if (!song.isVideo || song.videoId.isBlank()) return
+    fun prefetch(
+        song: Song,
+        context: Context? = null,
+        preparePlayer: Boolean = false,
+    ) {
+        if (!song.isVideo || song.videoId.isBlank() || AppSettings.preferMusicOnly.value) return
         scope.launch {
             val videoId = song.videoId
             if (videoId in noPicture) return@launch
-            // A visible surface may have won the race and already started its
-            // own resolver. Do not launch a second extraction for the same ID.
+            // A visible load owns the single decoder already.
             if (loadedId == videoId && loadJob?.isActive == true) {
                 TrackLog.d(TAG, "video: prefetch skipped (visible load already active)", about = videoId)
                 return@launch
             }
 
             val cap = capFor(videoId)
-            if (cachedStream(videoId, cap) != null) {
+            val cached = cachedStream(videoId, cap)
+            if (cached != null) {
                 prefetchedStreams.remove(videoId)
+                if (preparePlayer && context != null) {
+                    preparePlayerBeforeSurface(context, videoId, cap, cached, SystemClock.elapsedRealtime())
+                }
                 TrackLog.d(TAG, "video: prefetch skipped (stream cache hit)", about = videoId)
                 return@launch
             }
@@ -649,6 +807,14 @@ object MusicVideoEngine {
                     "video: prefetch reused (${if (existing.task.isActive) "in flight" else "ready"})",
                     about = videoId,
                 )
+                // A current-track signal may arrive after queue look-ahead has
+                // already started this task. Reuse its result and warm the one
+                // shared player rather than starting another extraction.
+                if (preparePlayer && context != null) {
+                    existing.task.await().getOrNull()?.let { stream ->
+                        preparePlayerBeforeSurface(context, videoId, cap, stream, existing.startedAtMs)
+                    }
+                }
                 return@launch
             }
 
@@ -660,15 +826,23 @@ object MusicVideoEngine {
             val startedAt = SystemClock.elapsedRealtime()
             val task = scope.async {
                 try {
-                    val stream = resolve(videoId, cap)
-                    if (stream != null) rememberStream(videoId, cap, stream)
-                    val took = SystemClock.elapsedRealtime() - startedAt
-                    TrackLog.d(
-                        TAG,
-                        "video: prefetch ${if (stream == null) "found no stream" else "resolved ${stream.height}p"} in ${took}ms",
-                        about = videoId,
-                    )
-                    Result.success(stream)
+                    // Keep speculative work short and independent of NewPipe's
+                    // shared extractionGate. The normal visible resolver retains
+                    // every fallback when this fast attempt misses.
+                    val stream = resolveForPrefetch(videoId, cap)
+                    if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
+                        val took = SystemClock.elapsedRealtime() - startedAt
+                        TrackLog.d(TAG, "video: quick prefetch found no usable stream in ${took}ms", about = videoId)
+                        Result.failure(IllegalStateException("Quick video prefetch found no usable stream"))
+                    } else {
+                        rememberStream(videoId, cap, stream)
+                        if (preparePlayer && context != null) {
+                            preparePlayerBeforeSurface(context, videoId, cap, stream, startedAt)
+                        }
+                        val took = SystemClock.elapsedRealtime() - startedAt
+                        TrackLog.d(TAG, "video: prefetch resolved ${stream.height}p in ${took}ms", about = videoId)
+                        Result.success(stream)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -683,7 +857,7 @@ object MusicVideoEngine {
                 val oldest = prefetchedStreams.entries.firstOrNull { it.key != videoId } ?: break
                 prefetchedStreams.remove(oldest.key)?.task?.cancel()
             }
-            TrackLog.d(TAG, "video: prefetch started (${cap}p)", about = videoId)
+            TrackLog.d(TAG, "video: prefetch started (${cap}p, quick resolver)", about = videoId)
         }
     }
 
@@ -725,6 +899,10 @@ object MusicVideoEngine {
                             awaitPrefetchOrResolve(
                                 awaitPrefetch = { usablePending.task.await().getOrThrow() },
                                 resolveAgain = {
+                                    // A slow speculative lookup has had its
+                                    // short window; cancel it before the full
+                                    // visible-path resolver takes over.
+                                    usablePending.task.cancel()
                                     streamSource = "resolver-after-prefetch-failure"
                                     resolve(videoId, cap)?.also { rememberStream(videoId, cap, it) }
                                 },
@@ -794,7 +972,9 @@ object MusicVideoEngine {
             val start = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
             prepareStartedAtMs = SystemClock.elapsedRealtime()
             exo.setMediaSource(source, start + seekLeadMs)
-            exo.playWhenReady = controller?.isPlaying == true
+            // A fallback can run while the stream is still being warmed
+            // before a TextureView exists. Never let that hidden retry play.
+            exo.playWhenReady = surfaces.isNotEmpty() && controller?.isPlaying == true
             exo.prepare()
             TrackLog.d(TAG, "video: prepare started (${stream.height}p, ${stream.mimeType})", about = videoId)
             startFirstFrameWatchdog(videoId)
@@ -821,6 +1001,10 @@ object MusicVideoEngine {
     }
 
     private fun unload() {
+        releaseJob?.cancel()
+        releaseJob = null
+        prewarmReleaseJob?.cancel()
+        prewarmReleaseJob = null
         firstFrameWatchdog?.cancel()
         firstFrameWatchdog = null
         loadJob?.cancel()
@@ -881,6 +1065,8 @@ object MusicVideoEngine {
 
     /** Holds the picture to the audio: same play state, same rate, the same moment. */
     private fun sync() {
+        // The prepared picture stays paused until a real visible surface claims it.
+        if (surfaces.isEmpty()) return
         val audio = controller ?: return
         val exo = player ?: return
         if (loadedId == null || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) return

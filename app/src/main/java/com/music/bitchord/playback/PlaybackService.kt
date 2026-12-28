@@ -1009,7 +1009,9 @@ class PlaybackService : MediaLibraryService() {
             // Start resolving the picture alongside audio buffering rather than
             // waiting for Now Playing to mount its TextureView.
             if (playWhenReady && !speakers.active) {
-                active?.currentMediaItem?.toSong()?.let(MusicVideoEngine::prefetch)
+                active?.currentMediaItem?.toSong()?.let { song ->
+                    MusicVideoEngine.prefetch(song, applicationContext, preparePlayer = true)
+                }
             }
             if (playWhenReady) player?.let(speakers::onLocalStartedPlaying)
             if (playWhenReady && active?.playbackState == Player.STATE_BUFFERING) {
@@ -1067,6 +1069,15 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
 
+            // A track can change while playWhenReady is already true, so the
+            // play-request callback alone is not enough to warm its picture.
+            // This prepares the silent player when the app is foregrounded.
+            if (!speakers.active) {
+                mediaItem?.toSong()?.let { song ->
+                    MusicVideoEngine.prefetch(song, applicationContext, preparePlayer = true)
+                }
+            }
+
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
             // catching up, which [CastPlayback] tells apart by track.
@@ -1082,7 +1093,7 @@ class PlaybackService : MediaLibraryService() {
                 if (nextIndex in 0 until exoPlayer.mediaItemCount &&
                     nextIndex != exoPlayer.currentMediaItemIndex
                 ) {
-                    MusicVideoEngine.prefetch(exoPlayer.getMediaItemAt(nextIndex).toSong())
+                    MusicVideoEngine.prefetch(exoPlayer.getMediaItemAt(nextIndex).toSong(), applicationContext)
                 }
             }
 
@@ -2397,7 +2408,7 @@ class PlaybackService : MediaLibraryService() {
         val targetSong = targetMediaItem.toSong()
         // Resolve the picture alongside version alignment and standby audio
         // preparation; the visible video player consumes this result on commit.
-        if (targetSong.isVideo) MusicVideoEngine.prefetch(targetSong)
+        if (targetSong.isVideo) MusicVideoEngine.prefetch(targetSong, applicationContext)
         // YouTube's own map for an officially paired cut, which needs nothing
         // fetched or measured — so it is used whether or not smart alignment
         // is on, and the measurement is skipped.

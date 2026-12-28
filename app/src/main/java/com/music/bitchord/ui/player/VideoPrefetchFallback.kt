@@ -1,28 +1,33 @@
 package com.music.bitchord.ui.player
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A speculative lookup must never make the visible playback path less reliable.
  * When prefetch fails, retry through the ordinary resolver instead of treating
  * the video as unavailable. Cancellation still belongs to the caller.
  */
+private data class PrefetchValue<T>(val value: T)
+
 internal suspend fun <T> awaitPrefetchOrResolve(
     awaitPrefetch: suspend () -> T,
     resolveAgain: suspend () -> T,
     prefetchWaitTimeoutMs: Long = 1_500L,
-): T = try {
-    withTimeout(prefetchWaitTimeoutMs) { awaitPrefetch() }
-} catch (_: TimeoutCancellationException) {
-    // Once the surface is visible, a stale speculative lookup must not keep
-    // the spinner up. The caller cancels that task before running normal resolve.
-    resolveAgain()
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (_: Exception) {
-    resolveAgain()
+): T {
+    // withTimeoutOrNull returns null only when this timeout expires. A parent
+    // cancellation still propagates, even when that parent is also a timeout.
+    val prefetched = try {
+        withTimeoutOrNull(prefetchWaitTimeoutMs) {
+            PrefetchValue(awaitPrefetch())
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    return prefetched?.value ?: resolveAgain()
 }
 
 /**

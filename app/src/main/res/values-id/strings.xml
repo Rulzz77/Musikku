@@ -617,6 +617,12 @@
     <string name="sort_music">Urutkan musik</string>
     <string name="sort_title_ascending">Alfabet (A ke Z)</string>
     <string name="sort_title_descending">Alfabet (Z ke A)</string>
+    <string name="sort_artist_ascending">Artis (A ke Z)</string>
+    <string name="sort_artist_descending">Artis (Z ke A)</string>
+    <string name="sort_album_ascending">Album (A ke Z)</string>
+    <string name="sort_album_descending">Album (Z ke A)</string>
+    <string name="sort_duration_shortest">Durasi (terpendek dahulu)</string>
+    <string name="sort_duration_longest">Durasi (terpanjang dahulu)</string>
     <string name="sort_date_added">Tanggal ditambahkan (terbaru dahulu)</string>
     <string name="sort_date_modified">Tanggal diubah (terbaru dahulu)</string>
     <string name="use_all_audio_folders">Gunakan semua folder audio</string>
@@ -827,6 +833,8 @@
 
     <string name="automix_mode_balanced_subtitle">2 thread · keseimbangan kecepatan dan baterai yang disarankan</string>
 
+    <string name="automix_mode_automatic">Otomatis</string>
+    <string name="automix_mode_automatic_subtitle">Menyesuaikan thread CPU dengan suhu, baterai, memori, dan kondisi latar belakang</string>
     <string name="automix_mode_efficient">Efisien</string>
 
     <string name="automix_mode_efficient_subtitle">1 thread · panas dan penggunaan baterai terendah</string>

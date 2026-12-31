@@ -6682,6 +6682,12 @@ private fun SongSort.localizedLabel(): String = when (this) {
     SongSort.DEFAULT -> stringResource(R.string.sort_default)
     SongSort.TITLE_ASC -> stringResource(R.string.sort_title_ascending)
     SongSort.TITLE_DESC -> stringResource(R.string.sort_title_descending)
+    SongSort.ARTIST_ASC -> stringResource(R.string.sort_artist_ascending)
+    SongSort.ARTIST_DESC -> stringResource(R.string.sort_artist_descending)
+    SongSort.ALBUM_ASC -> stringResource(R.string.sort_album_ascending)
+    SongSort.ALBUM_DESC -> stringResource(R.string.sort_album_descending)
+    SongSort.DURATION_ASC -> stringResource(R.string.sort_duration_shortest)
+    SongSort.DURATION_DESC -> stringResource(R.string.sort_duration_longest)
     SongSort.DATE_ADDED_ASC -> stringResource(R.string.sort_date_added_oldest)
     SongSort.DATE_ADDED_DESC -> stringResource(R.string.sort_date_added)
 }

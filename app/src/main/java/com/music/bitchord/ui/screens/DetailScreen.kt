@@ -1297,6 +1297,34 @@ internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort
     SongSort.DEFAULT -> this
     SongSort.TITLE_ASC -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
     SongSort.TITLE_DESC -> sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+    SongSort.ARTIST_ASC -> sortedWith(
+        compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist.trim() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
+    SongSort.ARTIST_DESC -> sortedWith(
+        compareByDescending<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist.trim() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
+    SongSort.ALBUM_ASC -> sortedWith(
+        compareBy<Song> { it.albumName.isNullOrBlank() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumName.orEmpty() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
+    SongSort.ALBUM_DESC -> sortedWith(
+        compareBy<Song> { it.albumName.isNullOrBlank() }
+            .thenByDescending(String.CASE_INSENSITIVE_ORDER) { it.albumName.orEmpty() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
+    SongSort.DURATION_ASC -> sortedWith(
+        compareBy<Song> { it.durationMillis() <= 0L }
+            .thenBy { it.durationMillis() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
+    SongSort.DURATION_DESC -> sortedWith(
+        compareBy<Song> { it.durationMillis() <= 0L }
+            .thenByDescending { it.durationMillis() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
     // A catalogue row carries no added date, so its place in the running
     // order stands in for one: a playlist is appended to as songs are added,
     // and reversed that puts the most recent addition on top. Rows that do

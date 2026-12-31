@@ -31,4 +31,18 @@ class AutomixResourcePolicyTest {
         assertEquals(AutomixPerformanceMode.BALANCED,AutomixResourcePolicy.choose(
             AutomixPerformanceMode.AUTOMATIC,AutomixResourceSnapshot(batteryPercent=90,isCharging=false,memoryClassMb=512)))
     }
+
+    @Test
+    fun lowRamDevicesKeepTheSmallestInMemoryAnalysisCache() {
+        assertEquals(8, AutomixResourcePolicy.resultCacheEntries(isLowRamDevice = true, memoryClassMb = 512))
+        assertEquals(8, AutomixResourcePolicy.resultCacheEntries(isLowRamDevice = false, memoryClassMb = 192))
+    }
+
+    @Test
+    fun cacheCapacityScalesWithTheAppMemoryClass() {
+        assertEquals(16, AutomixResourcePolicy.resultCacheEntries(isLowRamDevice = false, memoryClassMb = 256))
+        assertEquals(24, AutomixResourcePolicy.resultCacheEntries(isLowRamDevice = false, memoryClassMb = 384))
+        assertEquals(32, AutomixResourcePolicy.resultCacheEntries(isLowRamDevice = false, memoryClassMb = 512))
+    }
+
 }

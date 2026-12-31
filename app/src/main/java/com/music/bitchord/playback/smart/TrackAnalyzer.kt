@@ -23,6 +23,7 @@
 
 package com.music.bitchord.playback.smart
 
+import android.app.ActivityManager
 import android.content.Context
 import android.media.MediaDataSource
 import android.net.Uri
@@ -405,9 +406,20 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     /** Tracks whose result came from [analyzeHead] and is waiting to be superseded. */
     private val provisional = ConcurrentHashMap.newKeySet<String>()
 
-    /** Large curves are persisted; keep only a small recent working set in heap. */
+    /**
+     * Device-sized LRU: keep fewer large analysis curves resident on low-heap
+     * devices. The complete result remains in AnalysisStore and can be restored.
+     */
+    private val maxInMemoryResults = runCatching {
+        val activity = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        AutomixResourcePolicy.resultCacheEntries(
+            isLowRamDevice = activity?.isLowRamDevice == true,
+            memoryClassMb = activity?.memoryClass ?: 256,
+        )
+    }.getOrDefault(16)
+
     private val results = TrackAnalysisResultCache(
-        maxEntries = MAX_IN_MEMORY_RESULTS,
+        maxEntries = maxInMemoryResults,
         isPinned = { trackId -> trackId in running },
         onEvicted = { trackId -> provisional.remove(trackId) },
     )
@@ -1928,8 +1940,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     private companion object {
         const val TAG = "BitChordTrackAnalyzer"
-        const val MAX_IN_MEMORY_RESULTS = 32
-
         /**
          * What an unmeasured instant reads as. Below the policy's VOCAL_ACTIVE_THRESHOLD by
          * design, so absence of measurement is never mistaken for absence of a vocal, or for the

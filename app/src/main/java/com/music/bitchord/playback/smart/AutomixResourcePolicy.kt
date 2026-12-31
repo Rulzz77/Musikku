@@ -43,6 +43,20 @@ internal object AutomixResourcePolicy {
         ) AutomixPerformanceMode.PERFORMANCE else AutomixPerformanceMode.BALANCED
     }
 
+
+
+    /**
+     * Keep large analysis curves out of the heap on smaller devices. Full results
+     * are persisted by AnalysisStore, so a smaller LRU trades occasional disk
+     * restores for a lower steady-state memory footprint.
+     */
+    fun resultCacheEntries(isLowRamDevice: Boolean, memoryClassMb: Int): Int = when {
+        isLowRamDevice || memoryClassMb <= 192 -> 8
+        memoryClassMb <= 256 -> 16
+        memoryClassMb <= 384 -> 24
+        else -> 32
+    }
+
     /** Read live signals at task start, after any time spent waiting in the queue. */
     fun resolve(context: Context, requested: AutomixPerformanceMode, observedThermalStatus: Int = 0): AutomixPerformanceMode {
         if (requested != AutomixPerformanceMode.AUTOMATIC) return requested

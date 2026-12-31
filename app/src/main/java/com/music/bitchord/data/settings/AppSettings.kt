@@ -178,6 +178,12 @@ enum class SongSort {
     DEFAULT,
     TITLE_ASC,
     TITLE_DESC,
+    ARTIST_ASC,
+    ARTIST_DESC,
+    ALBUM_ASC,
+    ALBUM_DESC,
+    DURATION_ASC,
+    DURATION_DESC,
     DATE_ADDED_ASC,
     DATE_ADDED_DESC,
 }
@@ -378,8 +384,11 @@ object AppSettings {
     private val _autoMixArtwork = MutableStateFlow(AutoMixArtworkPreferences())
     val autoMixArtwork = _autoMixArtwork.asStateFlow()
 
-    /** The CPU budget used by Beat This! and vocal analysis for Automix. */
-    val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
+    /**
+     * Requested Automix ceiling. Automatic adapts the effective CPU budget to
+     * thermal, battery, memory and foreground state before each analysis pass.
+     */
+    val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.AUTOMATIC)
     val skipSilence = MutableStateFlow(false)
 
     /** Requested PCM representation at the Android AudioTrack boundary. */
@@ -1082,9 +1091,9 @@ object AppSettings {
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
         automixPerformanceMode.value = runCatching {
             AutomixPerformanceMode.valueOf(
-                prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
+                prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.AUTOMATIC.name,
             )
-        }.getOrDefault(AutomixPerformanceMode.BALANCED)
+        }.getOrDefault(AutomixPerformanceMode.AUTOMATIC)
         skipSilence.value = prefs.getBoolean(KEY_SKIP_SILENCE, false)
         outputPcmMode.value = runCatching {
             OutputPcmMode.valueOf(

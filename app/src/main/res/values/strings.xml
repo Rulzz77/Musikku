@@ -325,6 +325,8 @@
     <string name="automix_performance">Automix performance</string>
     <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
     <string name="automix_performance_warning">Higher performance analyses tracks faster, but can use more battery and make the phone warmer.</string>
+    <string name="automix_mode_automatic">Automatic</string>
+    <string name="automix_mode_automatic_subtitle">Adapts CPU threads to temperature, battery, memory and background state</string>
     <string name="automix_mode_efficient">Efficient</string>
     <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>
     <string name="automix_mode_balanced">Balanced</string>
@@ -913,6 +915,12 @@
     <string name="sort_music">Sort music</string>
     <string name="sort_title_ascending">Alphabetical (A to Z)</string>
     <string name="sort_title_descending">Alphabetical (Z to A)</string>
+    <string name="sort_artist_ascending">Artist (A to Z)</string>
+    <string name="sort_artist_descending">Artist (Z to A)</string>
+    <string name="sort_album_ascending">Album (A to Z)</string>
+    <string name="sort_album_descending">Album (Z to A)</string>
+    <string name="sort_duration_shortest">Duration (shortest first)</string>
+    <string name="sort_duration_longest">Duration (longest first)</string>
     <string name="sort_date_added">Date added (newest first)</string>
     <string name="sort_date_added_oldest">Date added (oldest first)</string>
     <string name="sort_date_added_toggle">Date added</string>

@@ -225,13 +225,17 @@ internal fun migrateLegacyAutomixModelCache(
 @UnstableApi
 class TrackAnalyzer(private val context: Context, private val cache: AudioCache) {
 
+    /** Effective budget resolved on the analysis worker before each pass. */
+    @Volatile
+    private var effectivePerformanceMode = AutomixPerformanceMode.BALANCED
+
     private val tracker = BeatTracker(
         modelPath = { unpackedAsset(BeatTracker.MODEL_ASSET) },
-        inferenceThreads = { AppSettings.automixPerformanceMode.value.inferenceThreads },
+        inferenceThreads = { effectivePerformanceMode.inferenceThreads },
     )
     private val vocals = VocalTracker(
         modelPath = { unpackedAsset(VocalTracker.MODEL_ASSET) },
-        inferenceThreads = { AppSettings.automixPerformanceMode.value.inferenceThreads },
+        inferenceThreads = { effectivePerformanceMode.inferenceThreads },
     )
 
     init {
@@ -699,10 +703,19 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             var workStartedAt = 0L
             var stage = "restore"
             try {
+                // Resolve Automatic when work actually starts, after its queue
+                // wait. Conditions may have changed while another track was analysed.
+                val requestedMode = AppSettings.automixPerformanceMode.value
+                val resolvedMode = AutomixResourcePolicy.resolve(context, requestedMode, thermalStatus)
+                if (effectivePerformanceMode != resolvedMode) {
+                    Log.d(TAG, "Automix analysis budget: $requestedMode -> $resolvedMode")
+                }
+                effectivePerformanceMode = resolvedMode
+
                 // Efficient mode yields to decoding and playback rather than
                 // competing for a core. Thread count remains the speed knob.
                 Process.setThreadPriority(
-                    if (AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT) {
+                    if (resolvedMode == AutomixPerformanceMode.EFFICIENT) {
                         Process.THREAD_PRIORITY_BACKGROUND
                     } else {
                         Process.THREAD_PRIORITY_DEFAULT

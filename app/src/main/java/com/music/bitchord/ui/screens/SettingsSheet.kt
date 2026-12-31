@@ -2597,6 +2597,7 @@ private fun AppFont.description(): String = stringResource(
 @Composable
 private fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
     when (this) {
+        AutomixPerformanceMode.AUTOMATIC -> R.string.automix_mode_automatic
         AutomixPerformanceMode.EFFICIENT -> R.string.automix_mode_efficient
         AutomixPerformanceMode.BALANCED -> R.string.automix_mode_balanced
         AutomixPerformanceMode.PERFORMANCE -> R.string.automix_mode_performance
@@ -3427,6 +3428,7 @@ fun SettingsChoicePage(
                     detail = {
                         stringResource(
                             when (it) {
+                                AutomixPerformanceMode.AUTOMATIC -> R.string.automix_mode_automatic_subtitle
                                 AutomixPerformanceMode.EFFICIENT -> R.string.automix_mode_efficient_subtitle
                                 AutomixPerformanceMode.BALANCED -> R.string.automix_mode_balanced_subtitle
                                 AutomixPerformanceMode.PERFORMANCE -> R.string.automix_mode_performance_subtitle

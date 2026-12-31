@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1272,6 +1273,7 @@ fun NowPlayingScreen(
     var showVideoQuality by remember { mutableStateOf(false) }
     var showLyricsProviders by remember { mutableStateOf(false) }
     var showLyricsBackground by remember { mutableStateOf(false) }
+    var playerFeedOpen by remember(song.videoId) { mutableStateOf(false) }
     // Gated on the Bluetooth permission the first time — see [rememberOutputPicker].
     val openAudioOutput = rememberOutputPicker { showAudioOutput = true }
     // Listening in a party whose host has taken the controls: the transport
@@ -2257,6 +2259,17 @@ fun NowPlayingScreen(
     // overlays over the player, not part of any shape of it.
     val playerOverlays: @Composable () -> Unit = {
         val overlayHaze = if (lyricsFullscreenVisible) queueHaze else playerHaze
+        if (playerFeedOpen) {
+            PlayerFeedDialog(
+                song = song,
+                queue = queue,
+                queueIndex = queueIndex,
+                onOpenAlbum = onOpenAlbum,
+                onOpenArtist = onOpenArtist,
+                onJumpTo = onJumpTo,
+                onDismiss = { playerFeedOpen = false },
+            )
+        }
         if (showVideoQuality) {
             VideoQualitySheet(
                 hazeState = overlayHaze,
@@ -5321,6 +5334,16 @@ fun NowPlayingScreen(
                                     active = liked,
                                     tint = Color.White,
                                     haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            if (!lyricsOpen && !queueOpen && !lyricsShareGlyphVisible && !showRevertCue) {
+                                CircleGlyph(
+                                    icon = Icons.Rounded.Info,
+                                    contentDescription = stringResource(Res.string.player_feed_title),
+                                    onClick = { playerFeedOpen = true },
+                                    tint = Color.White,
+                                    haptic = Haptic.Tap,
                                 )
                                 Spacer(Modifier.width(4.dp))
                             }

@@ -133,6 +133,10 @@
     <string name="translate_lyrics">Translate lyrics</string>
     <string name="translating_lyrics_to">Translating to %1$s…</string>
     <string name="up_next">Up next</string>
+    <string name="player_feed_title">Explore this song</string>
+    <string name="player_feed_open_artist">Open artist</string>
+    <string name="player_feed_open_album">Open album</string>
+    <string name="player_feed_empty_next">No upcoming songs in the queue</string>
     <string name="upgrading_quality">Upgrading quality</string>
     <string name="waiting">waiting</string>
     <string name="widget_next">Next</string>

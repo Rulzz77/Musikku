@@ -130,6 +130,10 @@
     <string name="translate_lyrics">Terjemahkan lirik</string>
     <string name="translating_lyrics_to">Menerjemahkan ke %1$s…</string>
     <string name="up_next">Berikutnya</string>
+    <string name="player_feed_title">Jelajahi lagu ini</string>
+    <string name="player_feed_open_artist">Buka artis</string>
+    <string name="player_feed_open_album">Buka album</string>
+    <string name="player_feed_empty_next">Belum ada lagu berikutnya di antrean</string>
     <string name="upgrading_quality">Meningkatkan kualitas</string>
     <string name="waiting">menunggu</string>
     <string name="widget_next">Berikutnya</string>

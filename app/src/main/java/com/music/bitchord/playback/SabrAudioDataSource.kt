@@ -209,7 +209,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
             failureReported = true
             indexKey?.let(SabrByteTimeIndex::clear)
             sessionId?.let { forgetChoiceForSession(id, it) }
-            StreamResolver.onSabrPlaybackFailed(id, sessionId)
+            sessionId?.let { StreamResolver.onSabrPlaybackFailed(id, it) }
             TrackLog.w("MusikKu", "SABR audio failed for $id; requesting a direct-stream fallback", error, about = id)
         }
         return error as? IOException ?: IOException("SABR audio transport failed", error)

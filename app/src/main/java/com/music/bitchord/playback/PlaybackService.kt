@@ -1585,9 +1585,11 @@ class PlaybackService : MediaLibraryService() {
             val playbackCacheKey = dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri)
             val forcesDirectPlayback = dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
             if (!castDirectStream && !analysisRead && AudioCache.heldBySabr(playbackCacheKey)) {
-                val pinnedSabr = StreamChoice.of(videoId)?.url?.startsWith("sabr://") == true
-                if (forcesDirectPlayback || !pinnedSabr) {
-                    throw java.io.IOException("The cached SABR session expired; rebuilding the audio cache before playback")
+                val cachedSabrSession = AudioCache.sabrSessionFor(playbackCacheKey)
+                val pinnedSabrUrl = StreamChoice.of(videoId)?.url?.takeIf { it.startsWith("sabr://") }
+                val pinnedSabrSession = pinnedSabrUrl?.let { Uri.parse(it).getQueryParameter("session") }
+                if (forcesDirectPlayback || cachedSabrSession == null || pinnedSabrSession != cachedSabrSession) {
+                    throw java.io.IOException("The cached SABR session changed; rebuilding the audio cache before playback")
                 }
             }
             // An explicit rollback is not a preference for a different

@@ -62,16 +62,19 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
             ?: throw IOException("SABR URI is missing its video id")
 
         videoId = id
-        indexKey = InnerTubeXResolver.sabrIndexKey(id)
+        indexKey = try {
+            InnerTubeXResolver.sabrIndexKey(id)
+        } catch (error: Exception) {
+            StreamChoice.forget(id)
+            StreamResolver.onSabrPlaybackFailed(id)
+            throw IOException("SABR playback session is no longer available", error)
+        }
         request = dataSpec
         readPosition = dataSpec.position
         totalLength = InnerTubeXResolver.sabrContentLengthBytes(id)
         val resourceLength = totalLength
-        if (resourceLength != null && dataSpec.position > resourceLength) {
-            throw IOException("SABR seek position is past the end of the audio stream")
-        }
-
         bytesRemaining = when {
+            resourceLength != null && dataSpec.position >= resourceLength -> 0L
             dataSpec.length != C.LENGTH_UNSET.toLong() -> dataSpec.length
             resourceLength != null -> (resourceLength - dataSpec.position).coerceAtLeast(0L)
             else -> C.LENGTH_UNSET.toLong()

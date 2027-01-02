@@ -237,6 +237,13 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Keep the large app entry composable below the JVM's 64 KiB method limit.
+        // This Compose compiler optimization removes redundant groups around
+        // non-skippable composables; the UI state and event flow stay unchanged.
+        freeCompilerArgs.add(
+            "-P",
+            "plugin:androidx.compose.compiler.plugins.kotlin:nonSkippingGroupOptimization=true",
+        )
     }
 }
 

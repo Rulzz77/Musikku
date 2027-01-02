@@ -253,7 +253,7 @@ object StreamResolver {
     private const val EXTRACTOR_TIMEOUT_SECONDS = 5L
 
     /**
-     * @return a directly streamable URL that has been proven to serve bytes,
+     * @return a player-ready URI; SABR is used only when the playback caller opts in.
      *   or throws with a reason worth showing.
      *
      * Results are held briefly — see [recent]. Resolving is the slow part of
@@ -262,7 +262,7 @@ object StreamResolver {
      */
     suspend fun resolve(
         videoId: String,
-        allowSabr: Boolean = true,
+        allowSabr: Boolean = false,
         rememberResult: Boolean = true,
     ): String {
         init

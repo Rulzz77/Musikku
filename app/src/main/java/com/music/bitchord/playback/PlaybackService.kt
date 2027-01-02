@@ -4845,7 +4845,16 @@ class PlaybackService : MediaLibraryService() {
                 // just recovered to land on the same refusal.
                 QualityUpgrade.refuseUpgrades(videoId)
             }
-        uri?.getQueryParameter("v")?.let(StreamChoice::forget)
+        val failedVideoId = uri?.getQueryParameter("v")
+        val failedOnSabr = failedVideoId?.let { id ->
+            StreamChoice.of(id)?.url?.startsWith("sabr://") == true ||
+                StreamContainer.servingUrl(id)?.startsWith("sabr://") == true
+        } == true
+        if (failedOnSabr && failedVideoId != null) {
+            StreamResolver.onSabrPlaybackFailed(failedVideoId)
+            TrackLog.w("MusikKu", "$failedVideoId failed while using SABR; retrying with a direct stream", about = mediaId)
+        }
+        failedVideoId?.let(StreamChoice::forget)
         // Read now, not after the delay: it describes the failure, and the
         // connection may be back by then.
         val networkFault = isNetworkFault(error)

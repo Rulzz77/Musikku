@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** YouTube stream extraction through InnerTubeX's live-benchmarked client catalog and cipher tiers. */
 object InnerTubeXResolver {
@@ -271,7 +272,10 @@ object InnerTubeXResolver {
         val playable: PlayableStream.Sabr,
         val contentLengthBytes: Long?,
         val createdAtMs: Long,
+        val sessionId: Long,
     )
+
+    private val nextSabrSessionId = AtomicLong(0L)
 
     /** Active playback sessions for SABR; the DataSource keeps the Flow it obtains alive independently. */
     private val sabrSessions = ConcurrentHashMap<String, SabrSession>()
@@ -327,7 +331,12 @@ object InnerTubeXResolver {
                 val oldest = sabrSessions.minByOrNull { it.value.createdAtMs }
                 if (oldest != null) sabrSessions.remove(oldest.key, oldest.value)
             }
-            sabrSessions[videoId] = SabrSession(playable, stream.sabrBootstrap?.contentLengthBytes, now)
+            sabrSessions[videoId] = SabrSession(
+                playable = playable,
+                contentLengthBytes = stream.sabrBootstrap?.contentLengthBytes,
+                createdAtMs = now,
+                sessionId = nextSabrSessionId.incrementAndGet(),
+            )
         }
         // Keep an earlier SABR session alive: Cast and Automix may resolve the same
         // videoId directly while the phone's player is still consuming SABR.
@@ -353,7 +362,7 @@ object InnerTubeXResolver {
     /** Stable index namespace for the currently selected SABR response of [videoId]. */
     fun sabrIndexKey(videoId: String): String {
         val session = sabrSessions[videoId] ?: throw IllegalStateException("SABR session expired for $videoId")
-        return "$videoId:${session.createdAtMs}"
+        return "$videoId:${session.sessionId}"
     }
 
     /**

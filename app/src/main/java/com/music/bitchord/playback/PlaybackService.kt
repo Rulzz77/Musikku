@@ -1609,7 +1609,9 @@ class PlaybackService : MediaLibraryService() {
             if (castDirectStream) {
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = false) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) {
+                            StreamResolver.resolve(videoId, allowSabr = false, rememberResult = false)
+                        }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Cast stream resolution timed out for $videoId", e)

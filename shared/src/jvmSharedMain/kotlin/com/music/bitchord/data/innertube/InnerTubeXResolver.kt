@@ -162,8 +162,35 @@ object InnerTubeXResolver {
         override val capabilities: TokenProviderCapabilities
             get() = poTokens?.capabilities ?: TokenProviderCapabilities(providers = emptySet(), usesWebView = false)
 
-        override suspend fun getPoToken(videoId: String, visitorData: String, cookie: String?): PoTokenResult? =
-            poTokens?.getPoToken(videoId, visitorData, cookie)
+        override fun peekCachedPoToken(
+            videoId: String,
+            visitorData: String,
+            cookie: String?,
+        ): PoTokenResult? = poTokens?.peekCachedPoToken(videoId, visitorData, cookie)
+
+        override fun supportsPoTokenKinds(kinds: Set<PoTokenProviderKind>): Boolean =
+            poTokens?.supportsPoTokenKinds(kinds) == true
+
+        override suspend fun getPoToken(
+            videoId: String,
+            visitorData: String,
+            cookie: String?,
+        ): PoTokenResult? = poTokens?.getPoToken(videoId, visitorData, cookie)
+
+        override suspend fun getPoToken(
+            videoId: String,
+            visitorData: String,
+            cookie: String?,
+            acceptedKinds: Set<PoTokenProviderKind>,
+        ): PoTokenResult? = poTokens?.getPoToken(videoId, visitorData, cookie, acceptedKinds)
+
+        override suspend fun prewarm(cookie: String?) {
+            poTokens?.prewarm(cookie)
+        }
+
+        override suspend fun invalidateAttestation() {
+            poTokens?.invalidateAttestation()
+        }
 
         override suspend fun close() {
             poTokens?.close()

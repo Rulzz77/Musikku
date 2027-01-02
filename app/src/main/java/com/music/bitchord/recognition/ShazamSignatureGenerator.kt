@@ -23,12 +23,55 @@ object ShazamSignatureGenerator {
 
     fun fromI16(samples: ByteArray): String {
         require(samples.size >= 2 && samples.size % 2 == 0) { "samples must be non-empty 16-bit little-endian PCM" }
-        val pcm =
-            ShortArray(samples.size / 2) { index ->
-                val offset = index * 2
-                ((samples[offset].toInt() and 0xff) or (samples[offset + 1].toInt() shl 8)).toShort()
+        return Session().run {
+            feedI16(samples)
+            encodeSignature()
+        }
+    }
+
+    /**
+     * Stateful fingerprint builder. AudioRecord can return buffers that do not line up
+     * with the fingerprint's 128-sample processing window, so partial samples are kept
+     * and carried into the next call instead of being silently dropped.
+     */
+    class Session {
+        private val state = State()
+        private var pendingLowByte: Int? = null
+        var sampleCount: Long = 0L
+            private set
+        val sampleDurationMs: Long
+            get() = sampleCount * 1_000L / SAMPLE_RATE
+
+        fun feedI16(samples: ByteArray, length: Int = samples.size) {
+            require(length in 0..samples.size) { "length must be within the provided PCM buffer" }
+            if (length == 0) return
+
+            var inputOffset = 0
+            val pendingByteCount = if (pendingLowByte != null) 1 else 0
+            val pcm = ShortArray((length + pendingByteCount) / 2)
+            var outputOffset = 0
+            pendingLowByte?.let { lowByte ->
+                val highByte = samples[inputOffset].toInt() and 0xff
+                pcm[outputOffset++] = ((lowByte and 0xff) or (highByte shl 8)).toShort()
+                inputOffset++
+                pendingLowByte = null
             }
-        return State().process(pcm)
+            while (inputOffset + 1 < length) {
+                val value = (samples[inputOffset].toInt() and 0xff) or
+                    ((samples[inputOffset + 1].toInt() and 0xff) shl 8)
+                pcm[outputOffset++] = value.toShort()
+                inputOffset += 2
+            }
+            if (inputOffset < length) {
+                pendingLowByte = samples[inputOffset].toInt() and 0xff
+            }
+            if (outputOffset > 0) {
+                state.process(if (outputOffset == pcm.size) pcm else pcm.copyOf(outputOffset))
+                sampleCount += outputOffset
+            }
+        }
+
+        fun encodeSignature(): String = state.encodeSignature()
     }
 
     private class State {
@@ -45,23 +88,36 @@ object ShazamSignatureGenerator {
         private val bandPeaks = Array(4) { mutableListOf<FrequencyPeak>() }
         private var totalPeaks = 0
 
-        fun process(pcm: ShortArray): String {
+        private val pendingSamples = IntArray(128)
+        private var pendingSampleCount = 0
+
+        fun process(pcm: ShortArray) {
             var offset = 0
-            while (offset + 128 <= pcm.size) {
-                if (numSamples.toDouble() / SAMPLE_RATE >= MAX_TIME_SECONDS && totalPeaks >= MAX_PEAKS) break
-                numSamples += 128
-                for (index in offset until offset + 128) {
-                    samplesRing[samplesPos] = pcm[index].toInt()
-                    samplesPos = (samplesPos + 1) % FFT_SIZE
+            while (offset < pcm.size) {
+                val copied = minOf(128 - pendingSampleCount, pcm.size - offset)
+                for (index in 0 until copied) {
+                    pendingSamples[pendingSampleCount + index] = pcm[offset + index].toInt()
                 }
-                doFft()
-                doPeakSpreadingAndRecognition()
-                offset += 128
+                pendingSampleCount += copied
+                offset += copied
+                if (pendingSampleCount == 128) {
+                    if (numSamples.toDouble() / SAMPLE_RATE >= MAX_TIME_SECONDS && totalPeaks >= MAX_PEAKS) {
+                        pendingSampleCount = 0
+                        return
+                    }
+                    numSamples += 128
+                    for (index in pendingSamples.indices) {
+                        samplesRing[samplesPos] = pendingSamples[index]
+                        samplesPos = (samplesPos + 1) % FFT_SIZE
+                    }
+                    doFft()
+                    doPeakSpreadingAndRecognition()
+                    pendingSampleCount = 0
+                }
             }
-            return encodeSignature()
         }
 
-        private fun doFft() {
+        fun encodeSignature(): String {
             for (index in 0 until FFT_SIZE) {
                 fftReal[index] = samplesRing[(samplesPos + index) % FFT_SIZE].toDouble() * hanning[index]
             }

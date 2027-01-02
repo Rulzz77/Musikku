@@ -2586,6 +2586,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runSearch(anonymous = true)
     }
 
+    /**
+     * Runs a microphone-recognized track through the normal YouTube Music
+     * search and playback surface, regardless of the last Search source.
+     */
+    fun searchRecognizedTrack(term: String) {
+        val query = term.trim()
+        if (query.isEmpty()) return
+
+        if (_searchSource.value != SearchSource.YOUTUBE) {
+            _searchSource.value = SearchSource.YOUTUBE
+            _searchScrollReset.value += 1
+        }
+        addonSearchJob?.cancel()
+        _addonResults.value = null
+        searchFor(query)
+    }
+
     fun removeSearch(id: String) = SearchHistory.remove(id)
 
     fun clearSearchHistory() = SearchHistory.clear()

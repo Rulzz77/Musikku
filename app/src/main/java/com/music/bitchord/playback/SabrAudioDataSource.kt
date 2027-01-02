@@ -75,6 +75,8 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         val resourceLength = totalLength
         bytesRemaining = when {
             resourceLength != null && dataSpec.position >= resourceLength -> 0L
+            dataSpec.length != C.LENGTH_UNSET.toLong() && resourceLength != null ->
+                minOf(dataSpec.length, (resourceLength - dataSpec.position).coerceAtLeast(0L))
             dataSpec.length != C.LENGTH_UNSET.toLong() -> dataSpec.length
             resourceLength != null -> (resourceLength - dataSpec.position).coerceAtLeast(0L)
             else -> C.LENGTH_UNSET.toLong()

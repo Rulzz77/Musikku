@@ -253,23 +253,39 @@ object StreamResolver {
     private const val EXTRACTOR_TIMEOUT_SECONDS = 5L
 
     /**
-     * @return a directly streamable URL that has been proven to serve bytes,
+     * @return a player-ready URI; SABR is used only when the playback caller opts in.
      *   or throws with a reason worth showing.
      *
      * Results are held briefly — see [recent]. Resolving is the slow part of
      * starting a track, and ExoPlayer asks again for every re-open: each seek
      * outside the buffer, and each range the cache fills in.
      */
-    suspend fun resolve(videoId: String): String {
+    suspend fun resolve(
+        videoId: String,
+        allowSabr: Boolean = false,
+        rememberResult: Boolean = true,
+    ): String {
         init
 
         val cached = recent[videoId]
         if (cached != null) {
-            if (MonotonicClock.nowMs() - cached.at < URL_TTL_MS) {
+            val cachedIsSabr = cached.url.startsWith("sabr://")
+            val cachedSessionId = if (cachedIsSabr) {
+                cached.url.substringAfter("?session=", "").takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            // A SABR URL is reusable only while its exact bootstrap is still registered.
+            // Touching the session store here keeps its LRU aligned with this URL cache.
+            val cachedSessionAvailable = !cachedIsSabr || !allowSabr ||
+                cachedSessionId?.let { InnerTubeXResolver.isSabrSessionAvailable(videoId, it) } == true
+            if ((allowSabr || !cachedIsSabr) && cachedSessionAvailable &&
+                MonotonicClock.nowMs() - cached.at < URL_TTL_MS
+            ) {
                 cached.loudnessDb?.let { rememberLoudness(videoId, it) }
                 return cached.url
             }
-            recent.remove(videoId)
+            if (rememberResult) recent.remove(videoId, cached)
         }
 
         // A verdict, not a failure: asking again cannot change the answer, so
@@ -277,13 +293,15 @@ object StreamResolver {
         // See [rememberUnplayable] for why this is the fix for "stuck loading".
         unplayableReason(videoId)?.let { throw PermanentlyUnplayableException(it) }
 
-        val stream = coalescedResolve(videoId)
+        val stream = coalescedResolve(videoId, allowSabr)
 
-        // The container carries no bitrate field, so this is the only place the
-        // real figure is ever known.
-        NerdStats.onStreamPicked(videoId, stream.kbps)
-        stream.loudnessDb?.let { rememberLoudness(videoId, it) }
-        remember(videoId, stream.url, stream.loudnessDb)
+        // Cast asks for a direct URL without changing the stream currently used by the
+        // phone player, including its quality/readout state.
+        if (rememberResult) {
+            NerdStats.onStreamPicked(videoId, stream.kbps)
+            stream.loudnessDb?.let { rememberLoudness(videoId, it) }
+            remember(videoId, stream.url, stream.loudnessDb)
+        }
         return stream.url
     }
 
@@ -408,15 +426,17 @@ object StreamResolver {
      * single largest producer of lines in the log, and every one of them was
      * previously filed against whatever happened to be playing while the walk
      * ran, which for read-ahead is the track before this one.
-     */    private suspend fun coalescedResolve(videoId: String): Stream {
-        inFlight[videoId]?.let { return it.await() }
+     */
+    private suspend fun coalescedResolve(videoId: String, allowSabr: Boolean): Stream {
+        val key = "$videoId|${if (allowSabr) "sabr" else "direct"}"
+        inFlight[key]?.let { return it.await() }
         // Started lazily so that losing the race below costs nothing: the walk
         // that gets discarded has not run a line, so cancelling it fires no
         // requests and leaves no half-finished deferred behind.
         val walk = resolverScope.async(TrackLog.about(videoId), start = CoroutineStart.LAZY) {
-            resolveUncached(videoId)
+            resolveUncached(videoId, allowSabr)
         }
-        val running = inFlight.putIfAbsent(videoId, walk)
+        val running = inFlight.putIfAbsent(key, walk)
         if (running != null) {
             walk.cancel()
             return running.await()
@@ -435,7 +455,7 @@ object StreamResolver {
         // resolves for one track, 4472ms and 4620ms, 2.8s of them concurrent,
         // each paying for the other's round trips. The doc comment above
         // promised one walk per videoId and the finally guaranteed the opposite.
-        walk.invokeOnCompletion { inFlight.remove(videoId, walk) }
+        walk.invokeOnCompletion { inFlight.remove(key, walk) }
         walk.start()
         return walk.await()
     }
@@ -444,10 +464,10 @@ object StreamResolver {
 
     private val resolverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private suspend fun resolveUncached(videoId: String): Stream {
+    private suspend fun resolveUncached(videoId: String, allowSabr: Boolean): Stream {
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            timed("$videoId InnerTubeX") { innerTubeXStreamAllowingUploads(videoId) }
+            timed("$videoId InnerTubeX") { innerTubeXStreamAllowingUploads(videoId, allowSabr = allowSabr) }
                 ?.let { found ->
                     // A live broadcast's adaptive URL is one window of a stream
                     // that keeps growing: it plays the few seconds that exist
@@ -521,17 +541,22 @@ object StreamResolver {
         uploaded: Boolean = false,
         escalateToUpload: Boolean = true,
         playRefusedUpload: Boolean = false,
+        allowSabr: Boolean = false,
     ): Stream? {
         val skip = mutableSetOf<String>()
         repeat(INNERTUBEX_ATTEMPTS) { attempt ->
             val found = try {
-                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded)
+                InnerTubeXResolver.extract(videoId, maxKbps, skip, requireM4a, uploaded, allowSabr = allowSabr && !uploaded)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
                 return null
             } ?: return null
+            if (found.isSabr) {
+                TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} using SABR audio @ ${found.kbps}kbps")
+                return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
+            }
             val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
             if (verdict == Probe.OK) {
                 TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
@@ -590,20 +615,31 @@ object StreamResolver {
         videoId: String,
         maxKbps: Int = maxKbps(),
         requireM4a: Boolean = false,
+        allowSabr: Boolean = false,
     ): Stream? {
         val known = UploadedTracks.contains(videoId)
         if (known) {
             innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = true, playRefusedUpload = true)
                 ?.let { return it }
             TrackLog.w(TAG, "$videoId is marked as an upload but did not resolve as one; trying an ordinary ask")
-            return innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = false, escalateToUpload = false)
+            return innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = false, escalateToUpload = false, allowSabr = allowSabr)
         }
-        return innerTubeXStream(videoId, maxKbps, requireM4a)
+        return innerTubeXStream(videoId, maxKbps, requireM4a, allowSabr = allowSabr)
     }
 
     /** The headers a media fetch for [url] must carry to match whoever minted it. */
     fun mediaHeadersFor(url: String): Map<String, String> =
-        InnerTubeXResolver.headersFor(url) ?: PlayerClient.forStreamUrl(url).mediaHeaders()
+        if (url.startsWith("sabr://")) emptyMap()
+        else InnerTubeXResolver.headersFor(url) ?: PlayerClient.forStreamUrl(url).mediaHeaders()
+
+    /** Drop only the exact failed SABR answer; late failures must preserve newer sessions. */
+    fun onSabrPlaybackFailed(videoId: String, sessionId: String) {
+        recent[videoId]?.takeIf { cached ->
+            cached.url.startsWith("sabr://") &&
+                cached.url.substringAfter("?session=", "") == sessionId
+        }?.let { recent.remove(videoId, it) }
+        InnerTubeXResolver.onSabrPlaybackFailed(videoId, sessionId)
+    }
 
     private const val INNERTUBEX_ATTEMPTS = 3
 

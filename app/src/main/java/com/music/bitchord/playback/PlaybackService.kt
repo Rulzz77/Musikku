@@ -1516,6 +1516,8 @@ class PlaybackService : MediaLibraryService() {
             // usually *not* the one playing, which is exactly why the lines
             // have to say. See [TrackLog.about].
             val about = TrackLog.about(mediaIdIn(dataSpec.uri))
+            // Cast receivers cannot consume MusikKu's synthetic SABR transport URI.
+            val castDirectStream = dataSpec.uri.getQueryParameter("musikku_sabr_off") == "1"
             // A source-backed track is resolved by whichever source can serve
             // it, which is not necessarily the one it was queued from — see
             // [SourceResolver.resolve]. Handled ahead of the YouTube path
@@ -1576,6 +1578,20 @@ class PlaybackService : MediaLibraryService() {
                 dataSpec.uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
             )
             if (!analysisRead) runBlocking(about) { DirectSourceGate.awaitOpen(videoId) }
+            // SABR bytes are tied to the bootstrap session that produced them. If the
+            // pinned session is gone (process restart, TTL expiry, or eviction), never
+            // append a new direct/SABR rendition to the old cached prefix: recovery
+            // discards that partial entry and retries from a clean cache.
+            val playbackCacheKey = dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri)
+            val forcesDirectPlayback = dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
+            if (!castDirectStream && !analysisRead && AudioCache.heldBySabr(playbackCacheKey)) {
+                val cachedSabrSession = AudioCache.sabrSessionFor(playbackCacheKey)
+                val pinnedSabrUrl = StreamChoice.of(videoId)?.url?.takeIf { it.startsWith("sabr://") }
+                val pinnedSabrSession = pinnedSabrUrl?.let { Uri.parse(it).getQueryParameter("session") }
+                if (forcesDirectPlayback || cachedSabrSession == null || pinnedSabrSession != cachedSabrSession) {
+                    throw java.io.IOException("The cached SABR session changed; rebuilding the audio cache before playback")
+                }
+            }
             // An explicit rollback is not a preference for a different
             // candidate: it means this exact YouTube rendition, immediately.
             // Answer it before StreamChoice, the module race and a pending
@@ -1587,7 +1603,7 @@ class PlaybackService : MediaLibraryService() {
                 NerdStats.recordSource(videoId, "YouTube")
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = false) }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Direct YouTube resolution timed out for $videoId", e)
@@ -1602,11 +1618,31 @@ class PlaybackService : MediaLibraryService() {
             // Automix owns a base-cache Opus rendition. It must bypass the
             // playback race winner (JioSaavn, a module, or a lossless upgrade)
             // and resolve directly to YouTube for this analysis-only request.
+            // Cast receivers are HTTP consumers and cannot read the synthetic SABR URI.
+            // Resolve a direct URL without touching the local player's pinned StreamChoice.
+            if (castDirectStream) {
+                val streamUrl = try {
+                    runBlocking(about) {
+                        withTimeout(RESOLVE_TIMEOUT_MS) {
+                            StreamResolver.resolve(videoId, allowSabr = false, rememberResult = false)
+                        }
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    throw java.io.IOException("Cast stream resolution timed out for $videoId", e)
+                }
+                val headers = StreamResolver.mediaHeadersFor(streamUrl)
+                return@Resolver dataSpec.buildUpon()
+                    .setUri(Uri.parse(streamUrl))
+                    .setHttpRequestHeaders(headers)
+                    .build()
+            }
             if (analysisRead) {
                 NerdStats.recordSource(videoId, "YouTube")
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) {
+                            StreamResolver.resolve(videoId, allowSabr = false, rememberResult = false)
+                        }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Automix Opus resolution timed out for $videoId", e)
@@ -1666,7 +1702,7 @@ class PlaybackService : MediaLibraryService() {
             // the end of the cached bytes. Deciding afresh each time is how
             // the middle of an MP4 ended up appended to a WebM. See
             // [StreamChoice].
-            StreamChoice.of(videoId)?.let { serving ->
+            StreamChoice.of(videoId)?.takeUnless { castDirectStream }?.let { serving ->
                 // What the stream claims to be, restated on every open rather
                 // than only on the one that chose it.
                 //
@@ -1728,7 +1764,7 @@ class PlaybackService : MediaLibraryService() {
             if (!SourceResolver.canSubstituteForYouTube()) {
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = !castDirectStream) }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Stream resolution timed out for $videoId", e)
@@ -1762,9 +1798,12 @@ class PlaybackService : MediaLibraryService() {
             // under the music. Direct Source Stream has settled this before the
             // cache was read — see [AudioCache.playbackFactory].
             if (AudioCache.heldByYouTube(dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri))) {
+                // This cache entry may contain the prefix of a previous direct stream.
+                // Keep the same transport family while finishing it; a fresh SABR
+                // session must not be appended to bytes already written by HTTP.
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = false) }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Stream resolution timed out for $videoId", e)
@@ -1831,10 +1870,11 @@ class PlaybackService : MediaLibraryService() {
         // factory's agent after the request's, and the fetch would go out
         // carrying two contradictory User-Agent headers.
         fun resolvingFactory(reopenManifests: Boolean) = ResolvingDataSource.Factory(
-            // Innermost, so it chunks the real googlevideo URL the resolver
-            // above has already substituted in — see [ChunkedDataSource] for
-            // why an open-ended read of one is worth avoiding.
-            ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            // Direct URLs retain the bounded-range HTTP reader. Only the synthetic SABR scheme
+            // is routed to its segmented-flow adapter; all other schemes are untouched.
+            SabrRoutingDataSource.Factory(
+                ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            ),
         ) { dataSpec ->
             // Wrapped rather than folded into the resolver above so the record
             // is made in one place for every branch of it, and made from what
@@ -1845,7 +1885,8 @@ class PlaybackService : MediaLibraryService() {
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
                 val resolvedUrl = resolved.uri.toString()
-                mediaIdIn(dataSpec.uri)?.let { mediaId ->
+                val castOnlyResolve = dataSpec.uri.getQueryParameter("musikku_sabr_off") == "1"
+                mediaIdIn(dataSpec.uri)?.takeUnless { castOnlyResolve }?.let { mediaId ->
                     StreamContainer.served(mediaId, resolvedUrl)
                     if (reopenManifests && DirectSourceGate.isActive() &&
                         dataSpec.uri.scheme == "bitchord" && dataSpec.uri.host == "watch" &&
@@ -1861,7 +1902,7 @@ class PlaybackService : MediaLibraryService() {
                 // The same seam tells the cache whose file it is writing, which
                 // decides whether the entry outlives the track — see
                 // [AudioCache.Origin].
-                AudioCache.recordServed(dataSpec, resolvedUrl)
+                if (!castOnlyResolve) AudioCache.recordServed(dataSpec, resolvedUrl)
             }
         }
         // Read-ahead resolves streams through the same chain the player does.
@@ -2020,7 +2061,12 @@ class PlaybackService : MediaLibraryService() {
         val uri = item.localConfiguration?.uri ?: return@withContext null
         val resolver = streamResolver ?: return@withContext null
         // Ungated: the receiver plays items this player is not on.
-        val resolved = DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(uri)) }.uri
+        val castRequestUri = if (uri.scheme == "bitchord") {
+            uri.buildUpon().appendQueryParameter("musikku_sabr_off", "1").build()
+        } else {
+            uri
+        }
+        val resolved = DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(castRequestUri)) }.uri
         if (resolved.scheme == "http" || resolved.scheme == "https") {
             CastStream(resolved.toString(), CastPlayback.mimeTypeOf(resolved))
         } else {
@@ -2032,7 +2078,7 @@ class PlaybackService : MediaLibraryService() {
             // local files whose videoId is a content:// URI that cannot resolve.
             val fallback = if (uri.scheme == "content" || uri.scheme == "file") {
                 item.mediaId.takeIf { it.isNotBlank() }?.let { vid ->
-                    if (Downloads.saved.value.containsKey(vid)) "bitchord://watch?v=$vid" else null
+                    if (Downloads.saved.value.containsKey(vid)) "bitchord://watch?v=$vid&musikku_sabr_off=1" else null
                 }
             } else null
             if (fallback != null) {
@@ -4819,7 +4865,17 @@ class PlaybackService : MediaLibraryService() {
                 // just recovered to land on the same refusal.
                 QualityUpgrade.refuseUpgrades(videoId)
             }
-        uri?.getQueryParameter("v")?.let(StreamChoice::forget)
+        val failedVideoId = uri?.getQueryParameter("v")
+        val failedSabrUrl = failedVideoId?.let { id ->
+            StreamChoice.of(id)?.url?.takeIf { it.startsWith("sabr://") }
+                ?: StreamContainer.servingUrl(id)?.takeIf { it.startsWith("sabr://") }
+        }
+        if (failedSabrUrl != null && failedVideoId != null) {
+            val failedSessionId = Uri.parse(failedSabrUrl).getQueryParameter("session")
+            failedSessionId?.let { StreamResolver.onSabrPlaybackFailed(failedVideoId, it) }
+            TrackLog.w("MusikKu", "$failedVideoId failed while using SABR; retrying with a direct stream", about = mediaId)
+        }
+        failedVideoId?.let(StreamChoice::forget)
         // Read now, not after the delay: it describes the failure, and the
         // connection may be back by then.
         val networkFault = isNetworkFault(error)
@@ -6214,7 +6270,7 @@ class PlaybackService : MediaLibraryService() {
         // handing over the search that just cost three attempts would only
         // schedule a fourth.
         if (StreamChoice.substitutesRefused(videoId)) {
-            return Resolved.YouTube(StreamResolver.resolve(videoId))
+            return Resolved.YouTube(StreamResolver.resolve(videoId, allowSabr = true))
         }
         if (DirectSourceGate.isActive()) return resolveDirect(videoId, target)
         NerdStats.onLosslessRaceStart(videoId)
@@ -6231,7 +6287,7 @@ class PlaybackService : MediaLibraryService() {
         // that need it, and an async that fails without ever being awaited is
         // an unhandled exception in this service's scope.
         val fallback = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
-            runCatching { StreamResolver.resolve(videoId) }
+            runCatching { StreamResolver.resolve(videoId, allowSabr = true) }
         }
 
         // First past the post. A null because [lookup] won is a module miss; a
@@ -6363,7 +6419,7 @@ class PlaybackService : MediaLibraryService() {
             about = videoId,
         )
         val url = try {
-            StreamResolver.resolve(videoId)
+            StreamResolver.resolve(videoId, allowSabr = true)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             // YouTube cannot serve it, so a lookup still running is all that

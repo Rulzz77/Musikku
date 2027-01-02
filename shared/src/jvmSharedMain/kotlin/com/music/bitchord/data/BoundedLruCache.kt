@@ -38,6 +38,19 @@ class BoundedLruCache<K : Any, V : Any>(
     @Synchronized
     fun remove(key: K): V? = entries.remove(key)
 
+    /**
+     * Removes [key] only when its current value still equals [expectedValue].
+     *
+     * Useful when an asynchronous operation invalidates an entry it previously read:
+     * a newer value installed under the same key must survive that stale invalidation.
+     */
+    @Synchronized
+    fun remove(key: K, expectedValue: V): Boolean {
+        if (entries[key] != expectedValue) return false
+        entries.remove(key)
+        return true
+    }
+
     @Synchronized
     fun clear() = entries.clear()
 

@@ -621,10 +621,13 @@ object StreamResolver {
         else InnerTubeXResolver.headersFor(url) ?: PlayerClient.forStreamUrl(url).mediaHeaders()
 
     /** Drop a failed SABR answer so the next resolver open asks InnerTubeX for a direct stream. */
-    fun onSabrPlaybackFailed(videoId: String) {
-        // Do not let a failing SABR read erase a newer direct URL cached for this track.
-        recent[videoId]?.takeIf { it.url.startsWith("sabr://") }?.let { recent.remove(videoId, it) }
-        InnerTubeXResolver.onSabrPlaybackFailed(videoId)
+    fun onSabrPlaybackFailed(videoId: String, sessionId: String? = null) {
+        // A stale DataSource must not invalidate a newer SABR bootstrap for the same video.
+        recent[videoId]?.takeIf { cached ->
+            cached.url.startsWith("sabr://") &&
+                (sessionId == null || cached.url.substringAfter("?session=", "") == sessionId)
+        }?.let { recent.remove(videoId, it) }
+        InnerTubeXResolver.onSabrPlaybackFailed(videoId, sessionId)
     }
 
     private const val INNERTUBEX_ATTEMPTS = 3

@@ -844,7 +844,11 @@ object AudioCache {
      * serving the track. Anything not positively one of the two is [Origin.OTHER].
      */
     private fun originOf(uri: Uri, mediaId: String, servedUrl: String): Origin {
-        val host = runCatching { Uri.parse(servedUrl).host }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
+        val servedUri = Uri.parse(servedUrl)
+        // SABR's virtual URI still represents bytes delivered by YouTube, so keep it
+        // under the same cache-retention policy as the ordinary googlevideo stream.
+        if (servedUri.scheme == "sabr") return Origin.YOUTUBE
+        val host = runCatching { servedUri.host }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
         if (host.endsWith("googlevideo.com") || host.endsWith("youtube.com")) return Origin.YOUTUBE
         if (host.endsWith("saavncdn.com") || host.endsWith("jiosaavn.com")) return Origin.JIOSAAVN
         val upgrade = QualityUpgrade.forcedStream(uri)

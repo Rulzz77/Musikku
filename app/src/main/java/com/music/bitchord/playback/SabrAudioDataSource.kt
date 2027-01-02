@@ -38,6 +38,7 @@ import java.util.concurrent.ConcurrentSkipListMap
 internal class SabrAudioDataSource : BaseDataSource(true) {
 
     private var videoId: String? = null
+    private var sessionId: String? = null
     private var indexKey: String? = null
     private var request: DataSpec? = null
     private var producerScope: CoroutineScope? = null
@@ -61,17 +62,20 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
             ?: dataSpec.uri.lastPathSegment?.takeIf { it.isNotBlank() }
             ?: throw IOException("SABR URI is missing its video id")
 
+        val session = dataSpec.uri.getQueryParameter("session")
+            ?: throw IOException("SABR URI is missing its playback session token")
         videoId = id
+        sessionId = session
         indexKey = try {
-            InnerTubeXResolver.sabrIndexKey(id)
+            InnerTubeXResolver.sabrIndexKey(id, session)
         } catch (error: Exception) {
             StreamChoice.forget(id)
-            StreamResolver.onSabrPlaybackFailed(id)
+            StreamResolver.onSabrPlaybackFailed(id, sessionId)
             throw IOException("SABR playback session is no longer available", error)
         }
         request = dataSpec
         readPosition = dataSpec.position
-        totalLength = InnerTubeXResolver.sabrContentLengthBytes(id)
+        totalLength = InnerTubeXResolver.sabrContentLengthBytes(id, session)
         val resourceLength = totalLength
         bytesRemaining = when {
             resourceLength != null && dataSpec.position >= resourceLength -> 0L
@@ -90,7 +94,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
             producerScope = scope
             producer = scope.launch {
                 try {
-                    InnerTubeXResolver.sabrAudioChunks(id, startMs).collect { chunk ->
+                    InnerTubeXResolver.sabrAudioChunks(id, session, startMs).collect { chunk ->
                         queue.send(chunk)
                     }
                     queue.close()
@@ -211,6 +215,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         currentOffset = 0
         request = null
         videoId = null
+        sessionId = null
         indexKey = null
         bytesRemaining = C.LENGTH_UNSET.toLong()
         totalLength = null

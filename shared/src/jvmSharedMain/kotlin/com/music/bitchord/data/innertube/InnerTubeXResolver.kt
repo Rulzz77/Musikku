@@ -119,15 +119,11 @@ object InnerTubeXResolver {
             val start = MonotonicClock.nowMs()
             runCatching {
                 Innertube.syncInnerTubeXSession(innerTube)
-                // Warm the common direct-stream path without forcing a full watch page/player-script download.
-                // Protected or unusual tracks still mint the required token and prepare their script on demand.
-                extractor.prewarm(
-                    ContentHints().withStreamCapabilities(
-                        allowHls = false,
-                        allowSabr = false,
-                        allowBoundedRange = true,
-                    ),
-                )
+                // Start the official isolated BotGuard process before a protected track needs it.
+                tokenProvider.prewarm(Innertube.cookie)
+                // Keep MusikKu's existing full warm-up: cipher/player configs and an eligible PO token.
+                // InnerTubeX v0.15 also schedules its lightweight direct-client prewarm in parallel.
+                extractor.prewarm()
             }.onFailure { if (it is CancellationException) throw it }
                 .onFailure { TrackLog.w(TAG, "InnerTubeX warm-up failed: ${it.message}") }
                 .onSuccess { TrackLog.d(TAG, "InnerTubeX warmed in ${MonotonicClock.nowMs() - start}ms") }

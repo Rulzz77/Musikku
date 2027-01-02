@@ -414,7 +414,8 @@ object StreamResolver {
      * single largest producer of lines in the log, and every one of them was
      * previously filed against whatever happened to be playing while the walk
      * ran, which for read-ahead is the track before this one.
-     */    private suspend fun coalescedResolve(videoId: String, allowSabr: Boolean): Stream {
+     */
+    private suspend fun coalescedResolve(videoId: String, allowSabr: Boolean): Stream {
         val key = "$videoId|${if (allowSabr) "sabr" else "direct"}"
         inFlight[key]?.let { return it.await() }
         // Started lazily so that losing the race below costs nothing: the walk
@@ -621,7 +622,8 @@ object StreamResolver {
 
     /** Drop a failed SABR answer so the next resolver open asks InnerTubeX for a direct stream. */
     fun onSabrPlaybackFailed(videoId: String) {
-        recent.remove(videoId)
+        // Do not let a failing SABR read erase a newer direct URL cached for this track.
+        recent[videoId]?.takeIf { it.url.startsWith("sabr://") }?.let { recent.remove(videoId, it) }
         InnerTubeXResolver.onSabrPlaybackFailed(videoId)
     }
 

@@ -1,6 +1,8 @@
 package com.music.bitchord.data.innertube
 
 import com.music.bitchord.auth.normalizeDataSyncId
+import com.metrolist.innertubex.InnerTube as InnerTubeXClient
+import com.metrolist.innertubex.models.YouTubeLocale
 import com.music.bitchord.data.DebugLog as Log
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -400,6 +402,29 @@ object Innertube {
                     )
                 }
         }
+    }
+
+    /**
+     * Copies the active MusikKu account, selected brand channel, visitor and locale into InnerTubeX.
+     *
+     * InnerTubeX owns a separate session object from the legacy Music API client. Copying only the cookie
+     * silently falls back to the first Google account in a multi-account cookie jar, so every account-aware
+     * feature must pass through this method before it makes a request.
+     */
+    suspend fun syncInnerTubeXSession(target: InnerTubeXClient) {
+        val activeCookie = cookie
+        if (!activeCookie.isNullOrBlank()) ensureSessionScope()
+        val activeScope = scope
+        val activeVisitor = ensureVisitorData()
+        target.locale = YouTubeLocale(gl = currentRegion, hl = currentLanguage)
+        target.replaceSession(
+            cookie = activeCookie,
+            visitorData = activeVisitor,
+            dataSyncId = dataSyncIdFor(activeScope),
+            authUser = authUserFor(activeScope),
+            useLoginForBrowse = !activeCookie.isNullOrBlank(),
+            delegatedSessionId = pageIdFor(activeScope),
+        )
     }
 
     /** Re-read request context once after an authenticated rejection. */

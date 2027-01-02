@@ -1782,9 +1782,12 @@ class PlaybackService : MediaLibraryService() {
             // under the music. Direct Source Stream has settled this before the
             // cache was read — see [AudioCache.playbackFactory].
             if (AudioCache.heldByYouTube(dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri))) {
+                // This cache entry may contain the prefix of a previous direct stream.
+                // Keep the same transport family while finishing it; a fresh SABR
+                // session must not be appended to bytes already written by HTTP.
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = !castDirectStream) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = false) }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Stream resolution timed out for $videoId", e)
@@ -1866,7 +1869,8 @@ class PlaybackService : MediaLibraryService() {
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
                 val resolvedUrl = resolved.uri.toString()
-                mediaIdIn(dataSpec.uri)?.let { mediaId ->
+                val castOnlyResolve = dataSpec.uri.getQueryParameter("musikku_sabr_off") == "1"
+                mediaIdIn(dataSpec.uri)?.takeUnless { castOnlyResolve }?.let { mediaId ->
                     StreamContainer.served(mediaId, resolvedUrl)
                     if (reopenManifests && DirectSourceGate.isActive() &&
                         dataSpec.uri.scheme == "bitchord" && dataSpec.uri.host == "watch" &&
@@ -1882,7 +1886,7 @@ class PlaybackService : MediaLibraryService() {
                 // The same seam tells the cache whose file it is writing, which
                 // decides whether the entry outlives the track — see
                 // [AudioCache.Origin].
-                AudioCache.recordServed(dataSpec, resolvedUrl)
+                if (!castOnlyResolve) AudioCache.recordServed(dataSpec, resolvedUrl)
             }
         }
         // Read-ahead resolves streams through the same chain the player does.

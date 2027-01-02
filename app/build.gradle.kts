@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.ApplicationExtension
 import java.util.Properties
 
 plugins {
@@ -65,7 +66,7 @@ val addonAuthServer: String = (
 // See the root build.gradle.kts for the phone app version.
 val betaSuffix = rootProject.extra["musikkuBetaSuffix"] as String
 
-android {
+extensions.configure<ApplicationExtension> {
     namespace = "com.music.bitchord"
     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37
@@ -240,9 +241,11 @@ kotlin {
         // Keep the large app entry composable below the JVM's 64 KiB method limit.
         // This Compose compiler optimization removes redundant groups around
         // non-skippable composables; the UI state and event flow stay unchanged.
-        freeCompilerArgs.add(
-            "-P",
-            "plugin:androidx.compose.compiler.plugins.kotlin:nonSkippingGroupOptimization=true",
+        freeCompilerArgs.addAll(
+            listOf(
+                "-P",
+                "plugin:androidx.compose.compiler.plugins.kotlin:nonSkippingGroupOptimization=true",
+            )
         )
     }
 }

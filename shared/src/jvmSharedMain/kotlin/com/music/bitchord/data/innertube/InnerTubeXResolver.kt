@@ -328,9 +328,9 @@ object InnerTubeXResolver {
                 if (oldest != null) sabrSessions.remove(oldest.key, oldest.value)
             }
             sabrSessions[videoId] = SabrSession(playable, stream.sabrBootstrap?.contentLengthBytes, now)
-        } else {
-            sabrSessions.remove(videoId)
         }
+        // Keep an earlier SABR session alive: Cast and Automix may resolve the same
+        // videoId directly while the phone's player is still consuming SABR.
         val mime = stream.mimeType.orEmpty()
         val extracted = Extracted(
             videoId = videoId,
@@ -343,9 +343,17 @@ object InnerTubeXResolver {
             headers = if (isSabr) emptyMap() else stream.headers,
             isSabr = isSabr,
         )
-        if (minted.size >= MAX_REMEMBERED) minted.clear()
-        minted[extracted.url] = extracted
+        if (!isSabr) {
+            if (minted.size >= MAX_REMEMBERED) minted.clear()
+            minted[extracted.url] = extracted
+        }
         return extracted
+    }
+
+    /** Stable index namespace for the currently selected SABR response of [videoId]. */
+    fun sabrIndexKey(videoId: String): String {
+        val session = sabrSessions[videoId] ?: throw IllegalStateException("SABR session expired for $videoId")
+        return "$videoId:${session.createdAtMs}"
     }
 
     /**

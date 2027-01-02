@@ -1,8 +1,8 @@
-import com.android.build.api.dsl.ApplicationExtension
 import java.util.Properties
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -66,7 +66,7 @@ val addonAuthServer: String = (
 // See the root build.gradle.kts for the phone app version.
 val betaSuffix = rootProject.extra["musikkuBetaSuffix"] as String
 
-extensions.configure<ApplicationExtension> {
+android {
     namespace = "com.music.bitchord"
     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37
@@ -216,8 +216,6 @@ extensions.configure<ApplicationExtension> {
     buildFeatures {
         compose = true
         buildConfig = true
-        // AGP 9 disables generated resValue resources unless explicitly enabled.
-        resValues = true
     }
     // Run instrumentation against the release-like variant so ART verifies R8 output.
     testBuildType = "benchmark"
@@ -238,15 +236,6 @@ extensions.configure<ApplicationExtension> {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        // Keep the large app entry composable below the JVM's 64 KiB method limit.
-        // This Compose compiler optimization removes redundant groups around
-        // non-skippable composables; the UI state and event flow stay unchanged.
-        freeCompilerArgs.addAll(
-            listOf(
-                "-P",
-                "plugin:androidx.compose.compiler.plugins.kotlin:nonSkippingGroupOptimization=true",
-            )
-        )
     }
 }
 
@@ -442,9 +431,9 @@ dependencies {
     // The instrumentation runner uses Kotlin APIs (TestDirCalculator uses
     // kotlin.LazyKt). Put the stdlib on both APK classpaths: the test APK and
     // the minified target APK in which AndroidJUnitRunner is started.
-    add("benchmarkImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
+    add("benchmarkImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.3.20")
     androidTestImplementation("androidx.tracing:tracing:1.3.0")
-    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
+    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.20")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

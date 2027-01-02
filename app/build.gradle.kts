@@ -216,6 +216,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // AGP 9 disables generated resValue resources unless explicitly enabled.
+        resValues = true
     }
     // Run instrumentation against the release-like variant so ART verifies R8 output.
     testBuildType = "benchmark"

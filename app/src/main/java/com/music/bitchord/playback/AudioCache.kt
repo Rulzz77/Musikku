@@ -603,6 +603,19 @@ object AudioCache {
         }.getOrDefault(false)
     }
 
+    /**
+     * Whether the cached bytes were delivered by a SABR session. Unlike a direct URL, a SABR
+     * session cannot be reconstructed from a persisted cache entry after the process restarts.
+     * The playback resolver must discard that partial prefix before choosing another session.
+     */
+    fun heldBySabr(key: String?): Boolean {
+        if (key == null || !::cache.isInitialized) return false
+        return runCatching {
+            cache.getCachedSpans(key).isNotEmpty() &&
+                cache.getContentMetadata(key).get(META_TRANSPORT, null as String?) == TRANSPORT_SABR
+        }.getOrDefault(false)
+    }
+
     /** Whether every byte of the entry [key] is on disk. */
     private fun isComplete(key: String): Boolean = runCatching {
         val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
@@ -810,8 +823,14 @@ object AudioCache {
             fun has(name: String) = meta.get(name, null as String?) != null
             val usedByPlayback = has(META_PLAYBACK) || !analysis
             val played = has(META_PLAYED) || (!analysis && mediaId in playedIds)
+            val transport = if (Uri.parse(servedUrl).scheme == "sabr") TRANSPORT_SABR else TRANSPORT_DIRECT
+            val existingTransport = meta.get(META_TRANSPORT, null as String?)
+            val hasBytes = cache.getCachedSpans(key).isNotEmpty()
+            // Once bytes are present, their transport is immutable until the entry is discarded.
+            val storedTransport = if (hasBytes && existingTransport != null) existingTransport else transport
             val tagged = meta.get(META_ORIGIN, null as String?) == origin.name &&
                 meta.get(META_MEDIA_ID, null as String?) == mediaId &&
+                existingTransport == storedTransport &&
                 has(META_PLAYBACK) == usedByPlayback &&
                 (usedByPlayback || has(META_ANALYSIS)) &&
                 has(META_PLAYED) == played
@@ -823,6 +842,7 @@ object AudioCache {
                 ContentMetadataMutations().also { mutations ->
                     mutations.set(META_ORIGIN, origin.name)
                     mutations.set(META_MEDIA_ID, mediaId)
+                    mutations.set(META_TRANSPORT, storedTransport)
                     if (usedByPlayback) mutations.set(META_PLAYBACK, "1") else mutations.set(META_ANALYSIS, "1")
                     if (played) mutations.set(META_PLAYED, "1")
                     describe(mutations, song, spec.uri)
@@ -1186,6 +1206,9 @@ object AudioCache {
 
     private const val META_ORIGIN = "bc_origin"
     private const val META_MEDIA_ID = "bc_media_id"
+    private const val META_TRANSPORT = "bc_transport"
+    private const val TRANSPORT_SABR = "SABR"
+    private const val TRANSPORT_DIRECT = "DIRECT"
     private const val META_TITLE = "bc_title"
     private const val META_ARTIST = "bc_artist"
     private const val META_ALBUM = "bc_album"

@@ -2,6 +2,7 @@ package com.music.bitchord.data
 
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.innertube.Innertube
+import com.music.bitchord.data.innertube.InnerTubeXResolver
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
@@ -1244,6 +1245,22 @@ object YtMusicRepository {
 
     suspend fun deletePlaylist(playlistId: String): Result<Unit> =
         call("playlist:delete") { Innertube.deletePlaylist(playlistId) }
+
+    suspend fun createPlaylistCollaborationInvite(playlistId: String): Result<String> =
+        call("playlist:collaboration-invite") {
+            InnerTubeXResolver.createPlaylistCollaborationInvite(playlistId)
+        }
+
+    suspend fun stopPlaylistCollaboration(playlistId: String): Result<Unit> =
+        call("playlist:collaboration-stop") {
+            InnerTubeXResolver.stopPlaylistCollaboration(playlistId)
+        }
+
+    suspend fun joinPlaylistCollaboration(inviteUrl: String): Result<Unit> =
+        call("playlist:collaboration-join") {
+            InnerTubeXResolver.joinPlaylistCollaboration(inviteUrl)
+        }
+
 
     /**
      * Artist page. The landing page only lists ~5 songs, so the linked

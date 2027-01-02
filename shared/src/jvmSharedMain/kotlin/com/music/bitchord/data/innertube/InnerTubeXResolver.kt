@@ -22,11 +22,14 @@ import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.extraction.PlayableStream
+import com.metrolist.innertubex.extraction.YouTubeStreams
 import com.metrolist.innertubex.extraction.PoTokenResult
 import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
+import com.metrolist.innertubex.sabr.SabrChunk
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.models.YouTubeLocale
@@ -43,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +72,7 @@ object InnerTubeXResolver {
         /** InnerTubeX's catalog id for the exact client variant; what exclusions key on. */
         val profileId: String,
         val headers: Map<String, String>,
+        val isSabr: Boolean = false,
     )
 
     /**
@@ -248,6 +253,12 @@ object InnerTubeXResolver {
         logger = logger,
     )
 
+    // Used only to wrap an already extracted SABR response. The normal resolver above
+    // remains the single source of truth for client choice, cipher refresh and exclusions.
+    private val streamApi by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        YouTubeStreams(innerTube, tokenProvider, logger, repository)
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** What each minted URL was, so its fetch can be dressed and its refusal attributed. */
@@ -255,6 +266,18 @@ object InnerTubeXResolver {
 
     /** Clients refused a track mid-playback, by videoId, and until when. */
     private val excluded = ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>()
+
+    private data class SabrSession(
+        val playable: PlayableStream.Sabr,
+        val contentLengthBytes: Long?,
+        val createdAtMs: Long,
+    )
+
+    /** Active playback sessions for SABR; the DataSource keeps the Flow it obtains alive independently. */
+    private val sabrSessions = ConcurrentHashMap<String, SabrSession>()
+
+    /** A bad SABR session is cooled down per track, then direct extraction gets another chance. */
+    private val sabrDisabledUntil = ConcurrentHashMap<String, Long>()
 
     /**
      * InnerTubeX picks one format per ask and has no bitrate ceiling of its own:
@@ -276,12 +299,17 @@ object InnerTubeXResolver {
         skipClients: Set<String> = emptySet(),
         requireM4a: Boolean = false,
         uploaded: Boolean = false,
+        allowSabr: Boolean = false,
     ): Extracted? {
         Innertube.syncInnerTubeXSession(innerTube)
+        val now = MonotonicClock.nowMs()
+        val disabledUntil = sabrDisabledUntil[videoId]
+        if (disabledUntil != null && disabledUntil <= now) sabrDisabledUntil.remove(videoId, disabledUntil)
+        val useSabr = allowSabr && (disabledUntil == null || disabledUntil <= now)
         val stream = extractor.extract(
             videoId = videoId,
-            hints = ContentHints(isUploaded = true.takeIf { uploaded })
-                .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
+            hints = ContentHints(isUploaded = true.takeIf { uploaded }, sabrFirst = useSabr)
+                .withStreamCapabilities(allowHls = false, allowSabr = useSabr, allowBoundedRange = true),
             excludedClients = excludedFor(videoId) + skipClients,
             audioQuality = when {
                 requireM4a -> AudioQuality.MP4
@@ -290,7 +318,19 @@ object InnerTubeXResolver {
             },
             clientPlaybackNonce = generateClientPlaybackNonce(),
         ) ?: return null
-        check(stream.sabrBootstrap == null) { "SABR is not supported by this playback engine" }
+        val isSabr = stream.sabrBootstrap != null
+        if (isSabr) {
+            val playable = streamApi.playable(stream) as? PlayableStream.Sabr
+                ?: throw IllegalStateException("InnerTubeX returned SABR without a playable audio session")
+            // Keep the table bounded without invalidating a Flow already held by an open DataSource.
+            if (sabrSessions.size >= MAX_SABR_SESSIONS) {
+                val oldest = sabrSessions.minByOrNull { it.value.createdAtMs }
+                if (oldest != null) sabrSessions.remove(oldest.key, oldest.value)
+            }
+            sabrSessions[videoId] = SabrSession(playable, stream.sabrBootstrap?.contentLengthBytes, now)
+        } else {
+            sabrSessions.remove(videoId)
+        }
         val mime = stream.mimeType.orEmpty()
         val extracted = Extracted(
             videoId = videoId,
@@ -300,11 +340,39 @@ object InnerTubeXResolver {
             loudnessDb = stream.loudnessDb,
             clientName = stream.clientName,
             profileId = stream.profileId,
-            headers = stream.headers,
+            headers = if (isSabr) emptyMap() else stream.headers,
+            isSabr = isSabr,
         )
         if (minted.size >= MAX_REMEMBERED) minted.clear()
         minted[extracted.url] = extracted
         return extracted
+    }
+
+    /**
+     * Returns a fresh SABR audio flow for [videoId]. Each collection represents one playback range;
+     * Media3 seeks reopen the DataSource and request a new flow at the indexed segment time.
+     */
+    fun sabrAudioChunks(
+        videoId: String,
+        startMs: Long = 0L,
+        playbackPositionMs: (() -> Long)? = null,
+    ): Flow<SabrChunk> {
+        val session = sabrSessions[videoId]
+            ?: throw IllegalStateException("SABR session expired for $videoId")
+        return session.playable.audio(
+            startMs = startMs,
+            playbackPositionMs = playbackPositionMs,
+            partialSegments = true,
+        )
+    }
+
+    fun sabrContentLengthBytes(videoId: String): Long? = sabrSessions[videoId]?.contentLengthBytes
+
+    /** A protocol/decoder failure must not strand a track on the same SABR response. */
+    fun onSabrPlaybackFailed(videoId: String) {
+        sabrSessions.remove(videoId)
+        sabrDisabledUntil[videoId] = MonotonicClock.nowMs() + EXCLUDE_MS
+        TrackLog.w(TAG, "SABR playback failed for $videoId; using direct extraction for the next attempt", about = videoId)
     }
 
     /** Plain YouTube Music lyrics parsed by InnerTubeX's first-party page models. */
@@ -499,6 +567,8 @@ object InnerTubeXResolver {
     fun onSessionChanged() {
         excluded.clear()
         minted.clear()
+        sabrSessions.clear()
+        sabrDisabledUntil.clear()
         // A new cookie or visitor means a new player config and PoToken binding.
         if (prefs != null) warm(0)
         _sessionGeneration.update { it + 1 }
@@ -516,6 +586,7 @@ object InnerTubeXResolver {
     private const val LOW_KBPS = 64
     private const val EXCLUDE_MS = 10 * 60 * 1000L
     private const val MAX_REMEMBERED = 64
+    private const val MAX_SABR_SESSIONS = 24
     /** Off the cold-start path; the first tap on a track is rarely sooner. */
     private const val WARM_DELAY_MS = 2_000L
     private const val KEPT_PLAYERS = 3

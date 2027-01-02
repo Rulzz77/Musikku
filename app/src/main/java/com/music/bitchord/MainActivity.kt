@@ -5718,6 +5718,33 @@ private fun BitChordApp(
                                 browseActions = null
                             }
                         },
+                    onCreateCollaborationInvite = playlist?.let { ownedPlaylist ->
+                        {
+                            browseActions = null
+                            scope.launch {
+                                YtMusicRepository.createPlaylistCollaborationInvite(ownedPlaylist.playlistId)
+                                    .onSuccess { inviteUrl ->
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, inviteUrl)
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(
+                                                sendIntent,
+                                                context.getString(R.string.create_playlist_collaboration_link),
+                                            ),
+                                        )
+                                    }
+                                    .onFailure {
+                                        Toast.makeText(
+                                            context,
+                                            R.string.playlist_collaboration_invite_failed,
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                            }
+                        }
+                    },
                     isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
                     onTogglePin = pinnableId?.let { id ->
                         {

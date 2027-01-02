@@ -323,7 +323,7 @@ object InnerTubeXResolver {
             clientPlaybackNonce = generateClientPlaybackNonce(),
         ) ?: return null
         val isSabr = stream.sabrBootstrap != null
-        if (isSabr) {
+        val sabrSessionId = if (isSabr) {
             val playable = streamApi.playable(stream) as? PlayableStream.Sabr
                 ?: throw IllegalStateException("InnerTubeX returned SABR without a playable audio session")
             // Keep the table bounded without invalidating a Flow already held by an open DataSource.
@@ -331,19 +331,23 @@ object InnerTubeXResolver {
                 val oldest = sabrSessions.minByOrNull { it.value.createdAtMs }
                 if (oldest != null) sabrSessions.remove(oldest.key, oldest.value)
             }
+            val id = nextSabrSessionId.incrementAndGet()
             sabrSessions[videoId] = SabrSession(
                 playable = playable,
                 contentLengthBytes = stream.sabrBootstrap?.contentLengthBytes,
                 createdAtMs = now,
-                sessionId = nextSabrSessionId.incrementAndGet(),
+                sessionId = id,
             )
+            id
+        } else {
+            null
         }
         // Keep an earlier SABR session alive: Cast and Automix may resolve the same
         // videoId directly while the phone's player is still consuming SABR.
         val mime = stream.mimeType.orEmpty()
         val extracted = Extracted(
             videoId = videoId,
-            url = stream.audioUrl,
+            url = sabrSessionId?.let { "sabr://$videoId?session=$it" } ?: stream.audioUrl,
             kbps = (stream.bitrate ?: 0) / 1000,
             mimeType = if (stream.codecs.isNullOrBlank()) mime else "$mime; codecs=\"${stream.codecs}\"",
             loudnessDb = stream.loudnessDb,
@@ -359,23 +363,32 @@ object InnerTubeXResolver {
         return extracted
     }
 
-    /** Stable index namespace for the currently selected SABR response of [videoId]. */
-    fun sabrIndexKey(videoId: String): String {
-        val session = sabrSessions[videoId] ?: throw IllegalStateException("SABR session expired for $videoId")
-        return "$videoId:${session.sessionId}"
+    /** Stable index namespace for one exact SABR response, not just its video ID. */
+    fun sabrIndexKey(videoId: String, sessionId: String): String {
+        requireSabrSession(videoId, sessionId)
+        return "$videoId:$sessionId"
+    }
+
+    private fun requireSabrSession(videoId: String, sessionId: String): SabrSession {
+        val session = sabrSessions[videoId]
+            ?: throw IllegalStateException("SABR session expired for $videoId")
+        check(session.sessionId.toString() == sessionId) {
+            "SABR session was replaced for $videoId"
+        }
+        return session
     }
 
     /**
-     * Returns a fresh SABR audio flow for [videoId]. Each collection represents one playback range;
-     * Media3 seeks reopen the DataSource and request a new flow at the indexed segment time.
+     * Returns a fresh SABR audio flow for one exact response. Media3 seeks reopen the DataSource
+     * with the session token from the synthetic URI and request a new flow at the indexed time.
      */
     fun sabrAudioChunks(
         videoId: String,
+        sessionId: String,
         startMs: Long = 0L,
         playbackPositionMs: (() -> Long)? = null,
     ): Flow<SabrChunk> {
-        val session = sabrSessions[videoId]
-            ?: throw IllegalStateException("SABR session expired for $videoId")
+        val session = requireSabrSession(videoId, sessionId)
         return session.playable.audio(
             startMs = startMs,
             playbackPositionMs = playbackPositionMs,
@@ -383,13 +396,17 @@ object InnerTubeXResolver {
         )
     }
 
-    fun sabrContentLengthBytes(videoId: String): Long? = sabrSessions[videoId]?.contentLengthBytes
+    fun sabrContentLengthBytes(videoId: String, sessionId: String): Long? =
+        requireSabrSession(videoId, sessionId).contentLengthBytes
 
     /** A protocol/decoder failure must not strand a track on the same SABR response. */
-    fun onSabrPlaybackFailed(videoId: String) {
-        sabrSessions.remove(videoId)
-        sabrDisabledUntil[videoId] = MonotonicClock.nowMs() + EXCLUDE_MS
-        TrackLog.w(TAG, "SABR playback failed for $videoId; using direct extraction for the next attempt", about = videoId)
+    fun onSabrPlaybackFailed(videoId: String, sessionId: String? = null) {
+        val session = sabrSessions[videoId]
+        if (session != null && (sessionId == null || session.sessionId.toString() == sessionId)) {
+            sabrSessions.remove(videoId, session)
+            sabrDisabledUntil[videoId] = MonotonicClock.nowMs() + EXCLUDE_MS
+            TrackLog.w(TAG, "SABR playback failed for $videoId; using direct extraction for the next attempt", about = videoId)
+        }
     }
 
     /** Plain YouTube Music lyrics parsed by InnerTubeX's first-party page models. */

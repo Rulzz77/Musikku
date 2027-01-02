@@ -80,7 +80,7 @@ object Innertube {
         get() = com.music.bitchord.data.LocaleTags.ytGl(currentLocaleTag)
 
     /** [currentRegion] for search, where null lets YouTube place us — see [LocaleTags.ytSearchGl]. */
-    private val searchRegion: String?
+    internal val searchRegion: String?
         get() = com.music.bitchord.data.LocaleTags.ytSearchGl(currentLocaleTag)
 
     private val acceptLanguageHeader: String
@@ -689,13 +689,13 @@ object Innertube {
         InnerTubeXResolver.apiClient().getTranscript(YouTubeClient.WEB_REMIX, videoId).body()
 
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =
-        InnerTubeXResolver.apiClient()
+        InnerTubeXResolver.apiClient(region = searchRegion)
             .search(YouTubeClient.WEB_REMIX, query, params, null, !anonymous)
             .body()
 
     /** The next page of a filtered search result. */
     suspend fun searchContinuation(token: String): JsonObject =
-        InnerTubeXResolver.apiClient()
+        InnerTubeXResolver.apiClient(region = searchRegion)
             .search(YouTubeClient.WEB_REMIX, null, null, token, cookie != null)
             .body()
 
@@ -709,7 +709,7 @@ object Innertube {
      * it affordable per keystroke where a search is not.
      */
     suspend fun searchSuggestions(input: String): JsonObject =
-        InnerTubeXResolver.apiClient()
+        InnerTubeXResolver.apiClient(region = searchRegion)
             .getSearchSuggestions(YouTubeClient.WEB_REMIX, input, cookie != null)
             .body()
 
@@ -725,7 +725,7 @@ object Innertube {
      * land as anonymous lookups that don't touch the user's account history.
      */
     suspend fun searchTypeahead(query: String): JsonObject =
-        InnerTubeXResolver.apiClient()
+        InnerTubeXResolver.apiClient(region = searchRegion)
             .search(YouTubeClient.WEB_REMIX, query, null, null, false)
             .body()
 

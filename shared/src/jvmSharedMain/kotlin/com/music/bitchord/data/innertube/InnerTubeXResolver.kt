@@ -271,7 +271,6 @@ object InnerTubeXResolver {
     private data class SabrSession(
         val playable: PlayableStream.Sabr,
         val contentLengthBytes: Long?,
-        val sessionId: Long,
     )
 
     private val nextSabrSessionId = AtomicLong(0L)
@@ -339,7 +338,6 @@ object InnerTubeXResolver {
                 value = SabrSession(
                     playable = playable,
                     contentLengthBytes = stream.sabrBootstrap?.contentLengthBytes,
-                    sessionId = id,
                 ),
             )
             id

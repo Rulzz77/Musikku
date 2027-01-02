@@ -5,7 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  *
  * Library versions are pinned to the Compose Multiplatform release whose
  * Android artifacts are the androidx ones the phone app already runs (CMP
- * 1.10.x -> androidx 1.10.x, material3 1.13.0 -> androidx material3 1.3.1), so
+ * 1.10.x -> androidx 1.10.x, material3 1.7.3 -> androidx material3 1.3.1), so
  * depending on this module never moves the phone's Compose underneath it. The
  * desktop resolves its own newer versions over these at the top of its graph.
  *
@@ -71,8 +71,8 @@ kotlin {
             api("org.jetbrains.compose.foundation:foundation:$cmp")
             api("org.jetbrains.compose.animation:animation:$cmp")
             api("org.jetbrains.compose.ui:ui:$cmp")
-            api("org.jetbrains.compose.material3:material3:1.13.0")
-            api("org.jetbrains.compose.material:material-icons-extended:1.13.0")
+            api("org.jetbrains.compose.material3:material3:1.7.3")
+            api("org.jetbrains.compose.material:material-icons-extended:1.7.3")
             api("org.jetbrains.compose.components:components-resources:$cmp")
             api("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
             api("io.coil-kt.coil3:coil-compose:3.0.4")

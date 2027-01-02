@@ -31,14 +31,19 @@ val CMP_DESKTOP =
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
-    id("com.android.library")
+    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
-    androidTarget {
+    android {
+        namespace = "com.music.bitchord.sharedui"
+        compileSdk = 37
+        minSdk = 26
+        // KawarpEngine is a Java/Android implementation kept in androidMain.
+        withJava()
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
@@ -102,20 +107,6 @@ kotlin {
     }
 }
 
-android {
-    namespace = "com.music.bitchord.sharedui"
-    compileSdk = 37
-    defaultConfig {
-        minSdk = 26
-    }
-    // Keep Java and Kotlin Android bytecode targets aligned. The new
-    // Java-based Kawarp AGSL engine must be compiled for the same JVM level
-    // as this module's Kotlin Android target.
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-}
 
 compose.resources {
     publicResClass = true

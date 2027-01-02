@@ -149,7 +149,12 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
                 }
             }
 
-            received.exceptionOrNull()?.let { throw sabrFailure(it) }
+            received.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) {
+                    throw InterruptedIOException("SABR audio read was cancelled").apply { initCause(error) }
+                }
+                throw sabrFailure(error)
+            }
             val chunk = received.getOrNull()
             if (chunk == null) {
                 if (bytesRemaining > 0L ||

@@ -475,6 +475,8 @@
     <string name="share">Bagikan</string>
     <string name="create_playlist_collaboration_link">Buat tautan kolaborasi</string>
     <string name="playlist_collaboration_invite_failed">Tautan kolaborasi gagal dibuat. Pastikan playlist bersifat publik atau tidak publik.</string>
+    <string name="playlist_collaboration_joined">Berhasil bergabung ke playlist kolaboratif</string>
+    <string name="playlist_collaboration_join_failed">Gagal bergabung. Masuk ke akun dan pastikan undangannya masih berlaku.</string>
     <string name="sharing_as">Berbagi sebagai @%1$s</string>
     <string name="sharing_listens">Membagikan yang Anda dengarkan</string>
     <string name="show_what_playing">Tampilkan apa yang sedang saya putar</string>

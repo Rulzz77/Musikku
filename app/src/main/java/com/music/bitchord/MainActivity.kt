@@ -2109,6 +2109,19 @@ private fun BitChordApp(
     val linkRequest by MusicLink.pending.collectAsStateWithLifecycle()
     LaunchedEffect(linkRequest, controller) {
         val request = linkRequest ?: return@LaunchedEffect
+        // A playlist collaboration invite is an account mutation, not a playback
+        // request, so it can be accepted without waiting for the player service.
+        if (request is LinkRequest.PlaylistCollaborationInvite) {
+            YtMusicRepository.joinPlaylistCollaboration(request.url)
+                .onSuccess {
+                    Toast.makeText(context, R.string.playlist_collaboration_joined, Toast.LENGTH_LONG).show()
+                }
+                .onFailure {
+                    Toast.makeText(context, R.string.playlist_collaboration_join_failed, Toast.LENGTH_LONG).show()
+                }
+            MusicLink.handled()
+            return@LaunchedEffect
+        }
         // Nothing here can be served without somewhere to play it — even the
         // branches that only push a page are a beat away from a tap on one of
         // its rows, and half-serving a request would spend it.

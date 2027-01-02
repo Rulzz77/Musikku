@@ -603,7 +603,7 @@ object StreamResolver {
             innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = true, playRefusedUpload = true)
                 ?.let { return it }
             TrackLog.w(TAG, "$videoId is marked as an upload but did not resolve as one; trying an ordinary ask")
-            return innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = false, escalateToUpload = false)
+            return innerTubeXStream(videoId, maxKbps, requireM4a, uploaded = false, escalateToUpload = false, allowSabr = allowSabr)
         }
         return innerTubeXStream(videoId, maxKbps, requireM4a, allowSabr = allowSabr)
     }

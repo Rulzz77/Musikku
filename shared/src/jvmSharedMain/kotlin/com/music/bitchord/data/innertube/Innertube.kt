@@ -689,13 +689,13 @@ object Innertube {
         InnerTubeXResolver.apiClient().getTranscript(YouTubeClient.WEB_REMIX, videoId).body()
 
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =
-        InnerTubeXResolver.apiClient(region = searchRegion)
+        InnerTubeXResolver.searchApiClient()
             .search(YouTubeClient.WEB_REMIX, query, params, null, !anonymous)
             .body()
 
     /** The next page of a filtered search result. */
     suspend fun searchContinuation(token: String): JsonObject =
-        InnerTubeXResolver.apiClient(region = searchRegion)
+        InnerTubeXResolver.searchApiClient()
             .search(YouTubeClient.WEB_REMIX, null, null, token, cookie != null)
             .body()
 
@@ -709,7 +709,7 @@ object Innertube {
      * it affordable per keystroke where a search is not.
      */
     suspend fun searchSuggestions(input: String): JsonObject =
-        InnerTubeXResolver.apiClient(region = searchRegion)
+        InnerTubeXResolver.searchApiClient()
             .getSearchSuggestions(YouTubeClient.WEB_REMIX, input, cookie != null)
             .body()
 
@@ -725,7 +725,7 @@ object Innertube {
      * land as anonymous lookups that don't touch the user's account history.
      */
     suspend fun searchTypeahead(query: String): JsonObject =
-        InnerTubeXResolver.apiClient(region = searchRegion)
+        InnerTubeXResolver.searchApiClient()
             .search(YouTubeClient.WEB_REMIX, query, null, null, false)
             .body()
 

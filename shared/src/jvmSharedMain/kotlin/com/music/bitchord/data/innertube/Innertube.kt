@@ -1055,8 +1055,8 @@ object Innertube {
         description?.takeIf(String::isNotBlank)?.let {
             api.setPlaylistDescription(YouTubeClient.WEB_REMIX, playlistId, it)
         }
-        videoIds.forEach { videoId ->
-            api.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId, videoId)
+        if (videoIds.isNotEmpty()) {
+            api.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId, videoIds)
         }
         return playlistId
     }
@@ -1163,26 +1163,25 @@ object Innertube {
      * id for undoing it is unknown.
      */
     suspend fun addToPlaylist(playlistId: String, videoIds: List<String>): Map<String, String> {
+        if (videoIds.isEmpty()) return emptyMap()
         requireSession()
-        val api = InnerTubeXResolver.apiClient()
-        val rawPlaylistId = playlistId.removePrefix("VL")
-        val addedEntries = LinkedHashMap<String, String>()
-        videoIds.forEach { videoId ->
-            val response = api.addToPlaylist(YouTubeClient.WEB_REMIX, rawPlaylistId, videoId)
-                .body<JsonObject>()
-            val result = (response["playlistEditResults"] as? JsonArray)
-                .orEmpty()
-                .firstNotNullOfOrNull { it as? JsonObject }
-            val added = result?.get("playlistEditVideoAddedResultData") as? JsonObject
-            val returnedVideoId = added?.get("videoId")?.jsonPrimitive?.contentOrNull
-            val setVideoId = added?.get("setVideoId")?.jsonPrimitive?.contentOrNull
-            if (returnedVideoId != null && setVideoId != null) {
-                addedEntries[returnedVideoId] = setVideoId
+        val response = InnerTubeXResolver.apiClient()
+            .addToPlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoIds)
+            .body<JsonObject>()
+        return (response["playlistEditResults"] as? JsonArray)
+            .orEmpty()
+            .mapNotNull { result ->
+                val added = (result as? JsonObject)
+                    ?.get("playlistEditVideoAddedResultData") as? JsonObject
+                    ?: return@mapNotNull null
+                val videoId = added["videoId"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                val setVideoId = added["setVideoId"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                videoId to setVideoId
             }
-        }
-        return addedEntries
+            .toMap()
     }
-
     /**
      * Removes entries from a playlist. Keyed by set-video-id as well as video
      * id: the same track added twice is two entries, and only the pair says

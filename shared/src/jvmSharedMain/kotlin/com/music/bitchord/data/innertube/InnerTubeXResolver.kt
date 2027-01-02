@@ -238,6 +238,17 @@ object InnerTubeXResolver {
     }
 
     private val innerTube = InnerTube(http, logger = logger)
+
+    /**
+     * The shared InnerTubeX API client used by the app's browse/search/account
+     * repository as well as stream extraction. Re-sync immediately before each
+     * operation so cookie, delegated channel and visitor changes are observed
+     * by both paths without keeping a second API session alive.
+     */
+    internal suspend fun apiClient(): InnerTube {
+        Innertube.syncInnerTubeXSession(innerTube)
+        return innerTube
+    }
     private val remoteStore = RemotePlayerConfigStore(http, repository, logger)
     private val cipherService = YouTubeCipherService(http, remoteStore, logger)
     private val extractor = InnerTubeExtractor(

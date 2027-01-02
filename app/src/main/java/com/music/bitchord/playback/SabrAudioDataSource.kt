@@ -105,7 +105,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
                     }
                     queue.close()
                 } catch (cancelled: CancellationException) {
-                    queue.close()
+                    queue.cancel(cancelled)
                     throw cancelled
                 } catch (error: Throwable) {
                     queue.close(error)

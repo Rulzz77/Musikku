@@ -1640,7 +1640,9 @@ class PlaybackService : MediaLibraryService() {
                 NerdStats.recordSource(videoId, "YouTube")
                 val streamUrl = try {
                     runBlocking(about) {
-                        withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId, allowSabr = false) }
+                        withTimeout(RESOLVE_TIMEOUT_MS) {
+                            StreamResolver.resolve(videoId, allowSabr = false, rememberResult = false)
+                        }
                     }
                 } catch (e: TimeoutCancellationException) {
                     throw java.io.IOException("Automix Opus resolution timed out for $videoId", e)

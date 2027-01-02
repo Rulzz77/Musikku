@@ -4862,12 +4862,14 @@ class PlaybackService : MediaLibraryService() {
                 QualityUpgrade.refuseUpgrades(videoId)
             }
         val failedVideoId = uri?.getQueryParameter("v")
-        val failedOnSabr = failedVideoId?.let { id ->
-            StreamChoice.of(id)?.url?.startsWith("sabr://") == true ||
-                StreamContainer.servingUrl(id)?.startsWith("sabr://") == true
-        } == true
+        val failedSabrUrl = failedVideoId?.let { id ->
+            StreamChoice.of(id)?.url?.takeIf { it.startsWith("sabr://") }
+                ?: StreamContainer.servingUrl(id)?.takeIf { it.startsWith("sabr://") }
+        }
+        val failedOnSabr = failedSabrUrl != null
         if (failedOnSabr && failedVideoId != null) {
-            StreamResolver.onSabrPlaybackFailed(failedVideoId)
+            val failedSessionId = Uri.parse(failedSabrUrl).getQueryParameter("session")
+            StreamResolver.onSabrPlaybackFailed(failedVideoId, failedSessionId)
             TrackLog.w("MusikKu", "$failedVideoId failed while using SABR; retrying with a direct stream", about = mediaId)
         }
         failedVideoId?.let(StreamChoice::forget)

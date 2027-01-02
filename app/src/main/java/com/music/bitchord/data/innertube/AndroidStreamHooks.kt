@@ -7,9 +7,7 @@ import android.util.Log
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.MonotonicClock
 import com.music.bitchord.data.TrackLog
-import android.webkit.CookieManager
-import com.music.bitchord.data.innertube.potoken.PoTokenGenerator
-import com.music.bitchord.data.innertube.potoken.PoTokenWebView
+import com.metrolist.innertubex.extraction.potoken.WebViewTokenProvider
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.SourceResolver
 
@@ -53,12 +51,9 @@ object AndroidStreamHooks {
     fun initInnerTubeX(context: Context) {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences("innertubex_player_config", Context.MODE_PRIVATE)
-        // BotGuard PoTokens minted in a hidden WebView; what WEB_REMIX needs for age-restricted tracks.
-        val webViewSupported by lazy { runCatching { CookieManager.getInstance() }.isSuccess }
-        val poTokens = PoTokenGenerator(
-            createMinter = { PoTokenWebView.getNewPoTokenGenerator(app) },
-            available = { webViewSupported },
-        )
+        // InnerTubeX owns BotGuard WebView lifecycle and runs it in its isolated :potoken process.
+        // This provider also supports late token delivery for SABR when MusikKu adopts that transport.
+        val poTokens = WebViewTokenProvider(app)
         InnerTubeXResolver.init(
             filesDir = app.filesDir,
             store = object : InnerTubeXResolver.ConfigStore {
@@ -67,7 +62,7 @@ object AndroidStreamHooks {
                 override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
                 override fun putLong(key: String, value: Long) = prefs.edit().putLong(key, value).apply()
             },
-            poTokenProvider = poTokens.asTokenProvider(),
+            poTokenProvider = poTokens,
         )
     }
 }

@@ -120,9 +120,9 @@ private fun MusicRecognitionScreen(onBack: () -> Unit) {
         recognitionJob = scope.launch {
             state = RecognitionUiState.Listening
             try {
-                val captured = MusicRecognitionClient.record(context)
-                state = RecognitionUiState.Matching
-                val track = MusicRecognitionClient.match(captured)
+                val track = MusicRecognitionClient.recognize(context) {
+                    state = RecognitionUiState.Matching
+                }
                 if (track == null) {
                     state = RecognitionUiState.NoMatch
                 } else {

@@ -6,13 +6,18 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -24,11 +29,6 @@ import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
-
-internal data class CapturedAudio(
-    val pcm16: ByteArray,
-    val sampleRate: Int,
-)
 
 internal data class RecognizedTrack(
     val title: String,
@@ -47,12 +47,26 @@ internal fun recognitionSearchQuery(title: String, artist: String): String =
         .joinToString(" ")
 
 internal object MusicRecognitionClient {
-    private const val RECORDING_DURATION_MS = 8_000L
     private const val TARGET_SAMPLE_RATE = 16_000
+    private const val MAX_RECORDING_DURATION_MS = 10_000L
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 20_000
+    private const val MIN_REQUEST_INTERVAL_MS = 1_200L
+    private val recognitionCheckpointsMs = longArrayOf(2_200L, 3_800L, 5_500L, 7_500L, 10_000L)
+    private val requestMutex = Mutex()
 
-    suspend fun record(context: Context): CapturedAudio = withContext(Dispatchers.IO) {
+    @Volatile
+    private var lastRequestStartedAtMs = 0L
+
+    /**
+     * Captures once and asks Shazam progressively. The first lookup starts after 2.2 s;
+     * later checkpoints are attempted only after the previous request has returned no match.
+     * PCM stays in memory and is converted to fingerprints on-device.
+     */
+    suspend fun recognize(
+        context: Context,
+        onMatchingStarted: suspend () -> Unit = {},
+    ): RecognizedTrack? = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("Microphone permission is not granted.")
         }
@@ -60,66 +74,121 @@ internal object MusicRecognitionClient {
             throw IOException("This device does not have a microphone.")
         }
 
-        var recorder: AudioRecord? = null
-        var selectedRate = 0
-        for (rate in intArrayOf(44_100, 48_000)) {
+        val audioRecord = createRecorder() ?: throw IOException("The microphone could not be started.")
+        supervisorScope {
+            val buffer = ByteArray(8_192)
+            val output = ByteArrayOutputStream(TARGET_SAMPLE_RATE * 2 * 10)
+            val fingerprintSession = ShazamSignatureGenerator.Session()
+            var fingerprintedBytes = 0
+            var checkpointIndex = 0
+            var pendingRequest: kotlinx.coroutines.Deferred<RecognizedTrack?>? = null
+            var recognized: RecognizedTrack? = null
+
+            try {
+                audioRecord.startRecording()
+                while (checkpointIndex < recognitionCheckpointsMs.size) {
+                    currentCoroutineContext().ensureActive()
+                    val read = audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                    when {
+                        read > 0 -> output.write(buffer, 0, read)
+                        read == 0 -> continue
+                        else -> throw IOException("The microphone stopped while recording (audio error $read).")
+                    }
+
+                    val completedRequest = pendingRequest?.takeIf { it.isCompleted }
+                    if (completedRequest != null) {
+                        val match = completedRequest.await()
+                        pendingRequest = null
+                        if (match != null) {
+                            recognized = match
+                            break
+                        }
+                    }
+
+                    val completePcmBytes = output.size() - (output.size() % 2)
+                    val capturedDurationMs = (completePcmBytes / 2) * 1_000L / audioRecord.sampleRate
+
+                    while (
+                        checkpointIndex < recognitionCheckpointsMs.size &&
+                        capturedDurationMs >= recognitionCheckpointsMs[checkpointIndex]
+                    ) {
+                        checkpointIndex++
+                        // Do not stack requests. If Shazam is still working, the next
+                        // checkpoint is skipped and the following one gets a fresh chance.
+                        if (pendingRequest != null) continue
+                        val rawPcm = output.toByteArray().let { bytes ->
+                            if (bytes.size % 2 == 0) bytes else bytes.copyOf(bytes.size - 1)
+                        }
+                        if (!containsAudibleSignal(rawPcm)) continue
+
+                        val pcm16k = if (audioRecord.sampleRate == TARGET_SAMPLE_RATE) {
+                            rawPcm
+                        } else {
+                            resamplePcm16(rawPcm, audioRecord.sampleRate, TARGET_SAMPLE_RATE)
+                        }
+                        if (pcm16k.size <= fingerprintedBytes) continue
+
+                        val newSamples = pcm16k.copyOfRange(fingerprintedBytes, pcm16k.size)
+                        fingerprintSession.feedI16(newSamples)
+                        fingerprintedBytes = pcm16k.size
+                        val durationMs = fingerprintSession.sampleDurationMs
+                        if (durationMs < 2_000L) continue
+
+                        val signature = fingerprintSession.encodeSignature()
+                        pendingRequest = async(Dispatchers.IO) {
+                            requestShazam(signature, durationMs)
+                        }
+                        withContext(Dispatchers.Main.immediate) {
+                            onMatchingStarted()
+                        }
+                    }
+
+                    if (capturedDurationMs >= MAX_RECORDING_DURATION_MS) break
+                }
+
+                if (recognized == null) {
+                    recognized = pendingRequest?.await()
+                }
+                if (recognized == null && !containsAudibleSignal(output.toByteArray())) {
+                    throw IOException("No clear sound was captured. Move closer to the music and try again.")
+                }
+                recognized
+            } finally {
+                runCatching { audioRecord.stop() }
+                audioRecord.release()
+            }
+        }
+    }
+
+    private fun createRecorder(): AudioRecord? {
+        val rates = intArrayOf(TARGET_SAMPLE_RATE, 44_100, 48_000)
+        val sources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            intArrayOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.MIC)
+        } else {
+            intArrayOf(MediaRecorder.AudioSource.MIC)
+        }
+        for (rate in rates) {
             val minimum = AudioRecord.getMinBufferSize(
                 rate,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
             )
             if (minimum <= 0) continue
-            val candidate = runCatching {
-                AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    rate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minimum, 8_192),
-                )
-            }.getOrNull() ?: continue
-            if (candidate.state == AudioRecord.STATE_INITIALIZED) {
-                recorder = candidate
-                selectedRate = rate
-                break
+            for (source in sources) {
+                val candidate = runCatching {
+                    AudioRecord(
+                        source,
+                        rate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        maxOf(minimum, 8_192),
+                    )
+                }.getOrNull() ?: continue
+                if (candidate.state == AudioRecord.STATE_INITIALIZED) return candidate
+                candidate.release()
             }
-            candidate.release()
         }
-
-        val audioRecord = recorder ?: throw IOException("The microphone could not be started.")
-        val buffer = ByteArray(8_192)
-        val output = ByteArrayOutputStream(selectedRate * 2 * 9)
-        try {
-            audioRecord.startRecording()
-            val startedAt = SystemClock.elapsedRealtime()
-            while (SystemClock.elapsedRealtime() - startedAt < RECORDING_DURATION_MS) {
-                currentCoroutineContext().ensureActive()
-                val read = audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
-                when {
-                    read > 0 -> output.write(buffer, 0, read)
-                    read == 0 -> Unit
-                    else -> throw IOException("The microphone stopped while recording (audio error $read).")
-                }
-            }
-            val recorded = output.toByteArray()
-            if (recorded.size < selectedRate * 2 * 4) {
-                throw IOException("Not enough sound was captured. Try again closer to the music.")
-            }
-            if (!containsAudibleSignal(recorded)) {
-                throw IOException("No clear sound was captured. Move closer to the music and try again.")
-            }
-            CapturedAudio(recorded, selectedRate)
-        } finally {
-            runCatching { audioRecord.stop() }
-            audioRecord.release()
-        }
-    }
-
-    suspend fun match(captured: CapturedAudio): RecognizedTrack? = withContext(Dispatchers.IO) {
-        val pcm16k = resamplePcm16(captured.pcm16, captured.sampleRate, TARGET_SAMPLE_RATE)
-        val signature = ShazamSignatureGenerator.fromI16(pcm16k)
-        val sampleDurationMs = (pcm16k.size / 2) * 1_000L / TARGET_SAMPLE_RATE
-        requestShazam(signature, sampleDurationMs)
+        return null
     }
 
     internal fun resamplePcm16(input: ByteArray, inputRate: Int, outputRate: Int): ByteArray {
@@ -167,7 +236,15 @@ internal object MusicRecognitionClient {
         )
     }.getOrNull()
 
-    private fun requestShazam(signature: String, sampleDurationMs: Long): RecognizedTrack? {
+    private suspend fun requestShazam(signature: String, sampleDurationMs: Long): RecognizedTrack? =
+        requestMutex.withLock {
+            val waitMs = MIN_REQUEST_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastRequestStartedAtMs)
+            if (lastRequestStartedAtMs != 0L && waitMs > 0) delay(waitMs)
+            lastRequestStartedAtMs = SystemClock.elapsedRealtime()
+            requestShazamBlocking(signature, sampleDurationMs)
+        }
+
+    private fun requestShazamBlocking(signature: String, sampleDurationMs: Long): RecognizedTrack? {
         val timestamp = System.currentTimeMillis() / 1_000L
         val signatureInfo = JSONObject()
             .put("samplems", sampleDurationMs)

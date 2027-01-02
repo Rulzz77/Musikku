@@ -240,18 +240,30 @@ object InnerTubeXResolver {
     private val innerTube = InnerTube(http, logger = logger)
 
     /**
-     * The shared InnerTubeX API client used by the app's browse/search/account
-     * repository as well as stream extraction. Re-sync immediately before each
-     * operation so cookie, delegated channel and visitor changes are observed
-     * by both paths without keeping a second API session alive.
+     * Search has a different region policy from browse: most locales omit gl so
+     * YouTube can rank results against the listener's actual network region.
+     * Keep that context on its own client so a debounced search cannot race a
+     * playback, lyrics or repository request that needs the normal locale.
      */
-    internal suspend fun apiClient(region: String? = Innertube.currentRegion): InnerTube {
+    private val searchInnerTube = InnerTube(http, logger = logger)
+
+    /**
+     * The shared InnerTubeX API client used by browse, account operations and
+     * stream extraction. Session state is refreshed before each operation.
+     */
+    internal suspend fun apiClient(): InnerTube {
         Innertube.syncInnerTubeXSession(innerTube)
-        // Search deliberately omits gl for most locales so YouTube can rank
-        // against the listener's actual network region, not the language-derived
-        // fallback used by browse and stream extraction.
-        innerTube.locale = YouTubeLocale(gl = region.orEmpty(), hl = Innertube.currentLanguage)
         return innerTube
+    }
+
+    /** Dedicated client for search and typeahead's network-derived region. */
+    internal suspend fun searchApiClient(): InnerTube {
+        Innertube.syncInnerTubeXSession(searchInnerTube)
+        searchInnerTube.locale = YouTubeLocale(
+            gl = Innertube.searchRegion.orEmpty(),
+            hl = Innertube.currentLanguage,
+        )
+        return searchInnerTube
     }
     private val remoteStore = RemotePlayerConfigStore(http, repository, logger)
     private val cipherService = YouTubeCipherService(http, remoteStore, logger)

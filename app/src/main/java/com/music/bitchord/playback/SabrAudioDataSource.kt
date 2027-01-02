@@ -69,8 +69,8 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         indexKey = try {
             InnerTubeXResolver.sabrIndexKey(id, session)
         } catch (error: Exception) {
-            StreamChoice.forget(id)
-            StreamResolver.onSabrPlaybackFailed(id, sessionId)
+            forgetChoiceForSession(id, session)
+            StreamResolver.onSabrPlaybackFailed(id, session)
             throw IOException("SABR playback session is no longer available", error)
         }
         request = dataSpec
@@ -188,13 +188,22 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         }
     }
 
+    private fun forgetChoiceForSession(id: String, failedSessionId: String) {
+        val current = StreamChoice.of(id)?.url ?: return
+        if (current.startsWith("sabr://") &&
+            Uri.parse(current).getQueryParameter("session") == failedSessionId
+        ) {
+            StreamChoice.forget(id)
+        }
+    }
+
     private fun sabrFailure(error: Throwable): IOException {
         val id = videoId
         if (error !is CancellationException && error !is InterruptedIOException && id != null && !failureReported) {
             failureReported = true
             indexKey?.let(SabrByteTimeIndex::clear)
-            StreamChoice.forget(id)
-            StreamResolver.onSabrPlaybackFailed(id)
+            sessionId?.let { forgetChoiceForSession(id, it) }
+            StreamResolver.onSabrPlaybackFailed(id, sessionId)
             TrackLog.w("MusikKu", "SABR audio failed for $id; requesting a direct-stream fallback", error, about = id)
         }
         return error as? IOException ?: IOException("SABR audio transport failed", error)

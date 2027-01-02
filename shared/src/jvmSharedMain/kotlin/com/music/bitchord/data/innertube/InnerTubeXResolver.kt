@@ -250,7 +250,7 @@ object InnerTubeXResolver {
         // Search deliberately omits gl for most locales so YouTube can rank
         // against the listener's actual network region, not the language-derived
         // fallback used by browse and stream extraction.
-        innerTube.locale = YouTubeLocale(gl = region, hl = Innertube.currentLanguage)
+        innerTube.locale = YouTubeLocale(gl = region.orEmpty(), hl = Innertube.currentLanguage)
         return innerTube
     }
     private val remoteStore = RemotePlayerConfigStore(http, repository, logger)

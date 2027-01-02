@@ -117,7 +117,7 @@ object ShazamSignatureGenerator {
             }
         }
 
-        fun encodeSignature(): String {
+        private fun doFft() {
             for (index in 0 until FFT_SIZE) {
                 fftReal[index] = samplesRing[(samplesPos + index) % FFT_SIZE].toDouble() * hanning[index]
             }

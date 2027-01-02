@@ -3,6 +3,7 @@ package com.music.bitchord.data.innertube
 import com.music.bitchord.auth.normalizeDataSyncId
 import com.metrolist.innertubex.InnerTube as InnerTubeXClient
 import com.metrolist.innertubex.models.YouTubeLocale
+import com.metrolist.innertubex.models.YouTubeClient
 import com.music.bitchord.data.DebugLog as Log
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -558,10 +559,9 @@ object Innertube {
     // ---- Public API ---------------------------------------------------------
 
     suspend fun browse(browseId: String, params: String? = null): JsonObject =
-        postMusic("browse") {
-            put("browseId", browseId)
-            params?.let { put("params", it) }
-        }
+        InnerTubeXResolver.apiClient()
+            .browse(YouTubeClient.WEB_REMIX, browseId, params, null, cookie != null)
+            .body()
 
     /** Android Music variant of browse; the Lyrics tab exposes timings to this client. */
     suspend fun browseMobile(browseId: String, params: String? = null): JsonObject =
@@ -581,17 +581,14 @@ object Innertube {
      * query parameters rather than in the body, and answers with a bare
      * continuation envelope carrying the same row renderers.
      */
-    suspend fun browseContinuation(token: String): JsonObject = postMusic(
-        endpoint = "browse",
-        // The web client passes the token in the body and the older query-string
-        // form is still honoured; both are sent so either is enough.
-        query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-    ) {
-        put("continuation", token)
-    }
+    suspend fun browseContinuation(token: String): JsonObject =
+        InnerTubeXResolver.apiClient()
+            .browse(YouTubeClient.WEB_REMIX, null, null, token, cookie != null)
+            .body()
 
     /** Signed-in profile: display name, email/handle and avatar. */
-    suspend fun accountMenu(): JsonObject = postMusic("account/account_menu") {}
+    suspend fun accountMenu(): JsonObject =
+        InnerTubeXResolver.apiClient().accountMenu(YouTubeClient.WEB_REMIX).body()
 
     /**
      * Every channel this session can act as, as Innertube's account switcher
@@ -601,7 +598,8 @@ object Innertube {
      * channel — a `pageIdToken` and a `datasyncIdToken` — which is the whole
      * reason to ask rather than to reason about it. See [selectChannel].
      */
-    suspend fun accountsList(): JsonObject = postMusic("account/accounts_list") {}
+    suspend fun accountsList(): JsonObject =
+        InnerTubeXResolver.apiClient().accountsList(YouTubeClient.WEB_REMIX).body()
 
     /**
      * The same list from youtube.com's own switcher, as a second route.
@@ -643,11 +641,10 @@ object Innertube {
      * The watch queue that YouTube Music would play after [videoId] — the
      * "RDAMVM" radio mix. Used to keep AutoPlay going past the last track.
      */
-    suspend fun next(videoId: String): JsonObject = postMusic("next") {
-        put("videoId", videoId)
-        put("playlistId", "RDAMVM$videoId")
-        put("isAudioOnly", true)
-    }
+    suspend fun next(videoId: String): JsonObject =
+        InnerTubeXResolver.apiClient()
+            .next(YouTubeClient.WEB_REMIX, videoId, "RDAMVM$videoId", null, null, null, null)
+            .body()
 
     /**
      * Anonymous YouTube WEB next request. The standard watch-page response
@@ -685,41 +682,24 @@ object Innertube {
      * button, which also carry their own seed [videoId] and [params].
      */
     suspend fun nextPlaylist(playlistId: String, videoId: String? = null, params: String? = null): JsonObject =
-        postMusic("next") {
-            videoId?.let { put("videoId", it) }
-            put("playlistId", playlistId)
-            params?.let { put("params", it) }
-            put("isAudioOnly", true)
-        }
+        InnerTubeXResolver.apiClient()
+            .next(YouTubeClient.WEB_REMIX, videoId, playlistId, null, null, params, null)
+            .body()
 
     /** Timed caption transcript used as a last-resort lyrics source. */
-    suspend fun transcript(videoId: String): JsonObject = postMusic("get_transcript") {
-        // get_transcript expects a tiny protobuf: field 1, length, video id.
-        val bytes = byteArrayOf(10, videoId.toByteArray().size.toByte()) + videoId.toByteArray()
-        put("params", Base64.getEncoder().encodeToString(bytes))
-    }
+    suspend fun transcript(videoId: String): JsonObject =
+        InnerTubeXResolver.apiClient().getTranscript(YouTubeClient.WEB_REMIX, videoId).body()
 
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =
-        if (anonymous) {
-            postMusicAnonymous("search", region = searchRegion) {
-                put("query", query)
-                params?.let { put("params", it) }
-            }
-        } else {
-            postMusic("search", region = searchRegion) {
-                put("query", query)
-                params?.let { put("params", it) }
-            }
-        }
+        InnerTubeXResolver.apiClient()
+            .search(YouTubeClient.WEB_REMIX, query, params, null, !anonymous)
+            .body()
 
     /** The next page of a filtered search result. */
-    suspend fun searchContinuation(token: String): JsonObject = postMusic(
-        endpoint = "search",
-        query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-        region = searchRegion,
-    ) {
-        put("continuation", token)
-    }
+    suspend fun searchContinuation(token: String): JsonObject =
+        InnerTubeXResolver.apiClient()
+            .search(YouTubeClient.WEB_REMIX, null, null, token, cookie != null)
+            .body()
 
     /**
      * The typeahead list YouTube Music's own search box shows for a
@@ -731,9 +711,9 @@ object Innertube {
      * it affordable per keystroke where a search is not.
      */
     suspend fun searchSuggestions(input: String): JsonObject =
-        postMusic("music/get_search_suggestions", region = searchRegion) {
-            put("input", input)
-        }
+        InnerTubeXResolver.apiClient()
+            .getSearchSuggestions(YouTubeClient.WEB_REMIX, input, cookie != null)
+            .body()
 
     /**
      * Live media results for the typeahead phase — same shape as [search] but
@@ -747,9 +727,9 @@ object Innertube {
      * land as anonymous lookups that don't touch the user's account history.
      */
     suspend fun searchTypeahead(query: String): JsonObject =
-        postMusicAnonymous("search", region = searchRegion) {
-            put("query", query)
-        }
+        InnerTubeXResolver.apiClient()
+            .search(YouTubeClient.WEB_REMIX, query, null, null, false)
+            .body()
 
     /** The stats endpoints a player response nominates for one playback. */
     data class PlaybackTracking(

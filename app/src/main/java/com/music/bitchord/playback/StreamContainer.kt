@@ -161,6 +161,9 @@ object StreamContainer {
         serving[mediaId] = url
     }
 
+    /** The last resolved transport for [mediaId], used to classify decoder failures. */
+    fun servingUrl(mediaId: String): String? = serving[mediaId]
+
     /**
      * The mime type [mediaId]'s current stream needed and did not get, or null
      * if it is not being served a manifest.

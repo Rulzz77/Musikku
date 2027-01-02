@@ -180,7 +180,7 @@ object ShazamSignatureGenerator {
             }
         }
 
-        private fun encodeSignature(): String {
+        fun encodeSignature(): String {
             val contentsStream = ByteBufferWriter()
             for (bandId in 0..3) {
                 val peaks = bandPeaks[bandId]

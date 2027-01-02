@@ -1,6 +1,7 @@
 package com.music.bitchord.data.lyrics
 
 import com.music.bitchord.data.innertube.Innertube
+import com.music.bitchord.data.innertube.InnerTubeXResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -31,7 +32,25 @@ object YouTubeMusicLyrics {
         mobile?.let(::timedLyrics)?.let { return@withContext it }
         mobile?.let(::plainLyrics)?.let { return@withContext it }
         val web = runCatching { Innertube.browse(browseId, params) }.getOrNull()
-        web?.let(::plainLyrics)
+        web?.let(::plainLyrics)?.let { return@withContext it }
+
+        // InnerTubeX v0.15.0 owns the YouTube Music page models. Keep the Android
+        // mobile timed-lyrics parser above as the first choice, then use its
+        // synced-lyrics API when YouTube exposes it, and finally its plain lyrics
+        // parser instead of maintaining another raw response parser here.
+        val synced = runCatching { InnerTubeXResolver.syncedLyricsForVideo(videoId) }.getOrNull()
+        if (!synced.isNullOrEmpty()) {
+            return@withContext synced.map { line ->
+                LyricLine(line.startMillis, line.text, sungUntilMs = line.endMillis)
+            }
+        }
+        val parsed = runCatching { InnerTubeXResolver.lyricsForVideo(videoId) }.getOrNull()
+        parsed?.lineSequence()
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+            ?.map { LyricLine(0L, it) }
+            ?.toList()
+            ?.takeIf { it.isNotEmpty() }
     }
 }
 

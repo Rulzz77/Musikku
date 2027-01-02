@@ -105,10 +105,8 @@ internal object MusicRecognitionClient {
                         }
                     }
 
-                    val rawPcm = output.toByteArray().let { bytes ->
-                        if (bytes.size % 2 == 0) bytes else bytes.copyOf(bytes.size - 1)
-                    }
-                    val capturedDurationMs = (rawPcm.size / 2) * 1_000L / audioRecord.sampleRate
+                    val completePcmBytes = output.size() - (output.size() % 2)
+                    val capturedDurationMs = (completePcmBytes / 2) * 1_000L / audioRecord.sampleRate
 
                     while (
                         checkpointIndex < recognitionCheckpointsMs.size &&
@@ -118,6 +116,9 @@ internal object MusicRecognitionClient {
                         // Do not stack requests. If Shazam is still working, the next
                         // checkpoint is skipped and the following one gets a fresh chance.
                         if (pendingRequest != null) continue
+                        val rawPcm = output.toByteArray().let { bytes ->
+                            if (bytes.size % 2 == 0) bytes else bytes.copyOf(bytes.size - 1)
+                        }
                         if (!containsAudibleSignal(rawPcm)) continue
 
                         val pcm16k = if (audioRecord.sampleRate == TARGET_SAMPLE_RATE) {

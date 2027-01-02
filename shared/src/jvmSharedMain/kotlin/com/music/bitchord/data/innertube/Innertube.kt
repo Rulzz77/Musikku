@@ -1037,20 +1037,28 @@ object Innertube {
         videoIds: List<String> = emptyList(),
     ): String {
         requireSession()
-        val response = postMusic("playlist/create") {
-            put("title", title)
-            put("description", description.orEmpty())
-            put("privacyStatus", privacy.apiValue)
-            if (videoIds.isNotEmpty()) {
-                putJsonArray("videoIds") { videoIds.forEach { add(it) } }
-            }
-        }
-        // Normally a bare top-level id; occasionally only inside the command
-        // that would navigate the web client to the new page, so fall back to
-        // finding it by name rather than by a path that would rot.
-        return response["playlistId"]?.jsonPrimitive?.contentOrNull
-            ?: findString(response, "playlistId")
+        val api = InnerTubeXResolver.apiClient()
+
+        // InnerTubeX exposes playlist creation and the follow-up metadata
+        // mutations as first-class operations. Keep them on the same client so
+        // delegated channel selection and authentication are applied uniformly.
+        val created = api.createPlaylist(YouTubeClient.WEB_REMIX, title).body<JsonObject>()
+        val playlistId = created["playlistId"]?.jsonPrimitive?.contentOrNull
+            ?: findString(created, "playlistId")
             ?: error("playlist created but no id came back")
+
+        api.setPlaylistPrivacy(
+            YouTubeClient.WEB_REMIX,
+            playlistId,
+            com.metrolist.innertubex.models.PlaylistPrivacy.valueOf(privacy.name),
+        )
+        description?.takeIf(String::isNotBlank)?.let {
+            api.setPlaylistDescription(YouTubeClient.WEB_REMIX, playlistId, it)
+        }
+        videoIds.forEach { videoId ->
+            api.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId, videoId)
+        }
+        return playlistId
     }
 
     suspend fun deletePlaylist(playlistId: String) {
@@ -1155,27 +1163,24 @@ object Innertube {
      * id for undoing it is unknown.
      */
     suspend fun addToPlaylist(playlistId: String, videoIds: List<String>): Map<String, String> {
-        val response = editPlaylist(playlistId) {
-            videoIds.forEach { videoId ->
-                addJsonObject {
-                    put("action", "ACTION_ADD_VIDEO")
-                    put("addedVideoId", videoId)
-                }
+        requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val rawPlaylistId = playlistId.removePrefix("VL")
+        val addedEntries = LinkedHashMap<String, String>()
+        videoIds.forEach { videoId ->
+            val response = api.addToPlaylist(YouTubeClient.WEB_REMIX, rawPlaylistId, videoId)
+                .body<JsonObject>()
+            val result = (response["playlistEditResults"] as? JsonArray)
+                .orEmpty()
+                .firstNotNullOfOrNull { it as? JsonObject }
+            val added = result?.get("playlistEditVideoAddedResultData") as? JsonObject
+            val returnedVideoId = added?.get("videoId")?.jsonPrimitive?.contentOrNull
+            val setVideoId = added?.get("setVideoId")?.jsonPrimitive?.contentOrNull
+            if (returnedVideoId != null && setVideoId != null) {
+                addedEntries[returnedVideoId] = setVideoId
             }
         }
-        return (response["playlistEditResults"] as? JsonArray)
-            .orEmpty()
-            .mapNotNull { result ->
-                val added = (result as? JsonObject)
-                    ?.get("playlistEditVideoAddedResultData") as? JsonObject
-                    ?: return@mapNotNull null
-                val videoId = (added["videoId"] as? JsonPrimitive)?.contentOrNull
-                    ?: return@mapNotNull null
-                val setVideoId = (added["setVideoId"] as? JsonPrimitive)?.contentOrNull
-                    ?: return@mapNotNull null
-                videoId to setVideoId
-            }
-            .toMap()
+        return addedEntries
     }
 
     /**

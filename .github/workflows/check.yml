@@ -78,6 +78,26 @@ jobs:
           echo "::error::Production R8 build failed after 3 attempts."
           exit 1
 
+      - name: Verify Compose resources are packaged in the production APK
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          resource='assets/composeResources/com.music.bitchord.sharedui.resources/values/strings.commonMain.cvr'
+          mapfile -t apks < <(find app/build/outputs/apk/prod/release -maxdepth 1 -type f -name '*.apk' | sort)
+          if (( ${#apks[@]} == 0 )); then
+            echo "::error::No production APKs were produced for Compose resource verification."
+            exit 1
+          fi
+
+          for apk in "${apks[@]}"; do
+            if ! unzip -Z1 "$apk" | grep -Fxq "$resource"; then
+              echo "::error::Compose resource archive is missing from $apk: $resource"
+              exit 1
+            fi
+            echo "Verified Compose resource archive in $apk"
+          done
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7

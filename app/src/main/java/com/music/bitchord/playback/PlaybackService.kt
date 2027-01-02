@@ -1578,6 +1578,18 @@ class PlaybackService : MediaLibraryService() {
                 dataSpec.uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
             )
             if (!analysisRead) runBlocking(about) { DirectSourceGate.awaitOpen(videoId) }
+            // SABR bytes are tied to the bootstrap session that produced them. If the
+            // pinned session is gone (process restart, TTL expiry, or eviction), never
+            // append a new direct/SABR rendition to the old cached prefix: recovery
+            // discards that partial entry and retries from a clean cache.
+            val playbackCacheKey = dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri)
+            val forcesDirectPlayback = dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
+            if (!castDirectStream && !analysisRead && AudioCache.heldBySabr(playbackCacheKey)) {
+                val pinnedSabr = StreamChoice.of(videoId)?.url?.startsWith("sabr://") == true
+                if (forcesDirectPlayback || !pinnedSabr) {
+                    throw java.io.IOException("The cached SABR session expired; rebuilding the audio cache before playback")
+                }
+            }
             // An explicit rollback is not a preference for a different
             // candidate: it means this exact YouTube rendition, immediately.
             // Answer it before StreamChoice, the module race and a pending

@@ -3,6 +3,7 @@ package com.music.bitchord.data.innertube
 import com.music.bitchord.auth.normalizeDataSyncId
 import com.metrolist.innertubex.InnerTube as InnerTubeXClient
 import com.metrolist.innertubex.models.YouTubeLocale
+import com.metrolist.innertubex.models.YouTubeClient
 import com.music.bitchord.data.DebugLog as Log
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -18,6 +19,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
@@ -29,11 +31,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -45,7 +45,6 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.Locale
 
 /**
@@ -81,7 +80,7 @@ object Innertube {
         get() = com.music.bitchord.data.LocaleTags.ytGl(currentLocaleTag)
 
     /** [currentRegion] for search, where null lets YouTube place us — see [LocaleTags.ytSearchGl]. */
-    private val searchRegion: String?
+    internal val searchRegion: String?
         get() = com.music.bitchord.data.LocaleTags.ytSearchGl(currentLocaleTag)
 
     private val acceptLanguageHeader: String
@@ -558,10 +557,9 @@ object Innertube {
     // ---- Public API ---------------------------------------------------------
 
     suspend fun browse(browseId: String, params: String? = null): JsonObject =
-        postMusic("browse") {
-            put("browseId", browseId)
-            params?.let { put("params", it) }
-        }
+        InnerTubeXResolver.apiClient()
+            .browse(YouTubeClient.WEB_REMIX, browseId, params, null, cookie != null)
+            .body()
 
     /** Android Music variant of browse; the Lyrics tab exposes timings to this client. */
     suspend fun browseMobile(browseId: String, params: String? = null): JsonObject =
@@ -581,17 +579,14 @@ object Innertube {
      * query parameters rather than in the body, and answers with a bare
      * continuation envelope carrying the same row renderers.
      */
-    suspend fun browseContinuation(token: String): JsonObject = postMusic(
-        endpoint = "browse",
-        // The web client passes the token in the body and the older query-string
-        // form is still honoured; both are sent so either is enough.
-        query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-    ) {
-        put("continuation", token)
-    }
+    suspend fun browseContinuation(token: String): JsonObject =
+        InnerTubeXResolver.apiClient()
+            .browse(YouTubeClient.WEB_REMIX, null, null, token, cookie != null)
+            .body()
 
     /** Signed-in profile: display name, email/handle and avatar. */
-    suspend fun accountMenu(): JsonObject = postMusic("account/account_menu") {}
+    suspend fun accountMenu(): JsonObject =
+        InnerTubeXResolver.apiClient().accountMenu(YouTubeClient.WEB_REMIX).body()
 
     /**
      * Every channel this session can act as, as Innertube's account switcher
@@ -601,7 +596,8 @@ object Innertube {
      * channel — a `pageIdToken` and a `datasyncIdToken` — which is the whole
      * reason to ask rather than to reason about it. See [selectChannel].
      */
-    suspend fun accountsList(): JsonObject = postMusic("account/accounts_list") {}
+    suspend fun accountsList(): JsonObject =
+        InnerTubeXResolver.apiClient().accountsList(YouTubeClient.WEB_REMIX).body()
 
     /**
      * The same list from youtube.com's own switcher, as a second route.
@@ -643,11 +639,10 @@ object Innertube {
      * The watch queue that YouTube Music would play after [videoId] — the
      * "RDAMVM" radio mix. Used to keep AutoPlay going past the last track.
      */
-    suspend fun next(videoId: String): JsonObject = postMusic("next") {
-        put("videoId", videoId)
-        put("playlistId", "RDAMVM$videoId")
-        put("isAudioOnly", true)
-    }
+    suspend fun next(videoId: String): JsonObject =
+        InnerTubeXResolver.apiClient()
+            .next(YouTubeClient.WEB_REMIX, videoId, "RDAMVM$videoId", null, null, null, null)
+            .body()
 
     /**
      * Anonymous YouTube WEB next request. The standard watch-page response
@@ -685,41 +680,24 @@ object Innertube {
      * button, which also carry their own seed [videoId] and [params].
      */
     suspend fun nextPlaylist(playlistId: String, videoId: String? = null, params: String? = null): JsonObject =
-        postMusic("next") {
-            videoId?.let { put("videoId", it) }
-            put("playlistId", playlistId)
-            params?.let { put("params", it) }
-            put("isAudioOnly", true)
-        }
+        InnerTubeXResolver.apiClient()
+            .next(YouTubeClient.WEB_REMIX, videoId, playlistId, null, null, params, null)
+            .body()
 
     /** Timed caption transcript used as a last-resort lyrics source. */
-    suspend fun transcript(videoId: String): JsonObject = postMusic("get_transcript") {
-        // get_transcript expects a tiny protobuf: field 1, length, video id.
-        val bytes = byteArrayOf(10, videoId.toByteArray().size.toByte()) + videoId.toByteArray()
-        put("params", Base64.getEncoder().encodeToString(bytes))
-    }
+    suspend fun transcript(videoId: String): JsonObject =
+        InnerTubeXResolver.apiClient().getTranscript(YouTubeClient.WEB_REMIX, videoId).body()
 
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =
-        if (anonymous) {
-            postMusicAnonymous("search", region = searchRegion) {
-                put("query", query)
-                params?.let { put("params", it) }
-            }
-        } else {
-            postMusic("search", region = searchRegion) {
-                put("query", query)
-                params?.let { put("params", it) }
-            }
-        }
+        InnerTubeXResolver.searchApiClient()
+            .search(YouTubeClient.WEB_REMIX, query, params, null, !anonymous)
+            .body()
 
     /** The next page of a filtered search result. */
-    suspend fun searchContinuation(token: String): JsonObject = postMusic(
-        endpoint = "search",
-        query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-        region = searchRegion,
-    ) {
-        put("continuation", token)
-    }
+    suspend fun searchContinuation(token: String): JsonObject =
+        InnerTubeXResolver.searchApiClient()
+            .search(YouTubeClient.WEB_REMIX, null, null, token, cookie != null)
+            .body()
 
     /**
      * The typeahead list YouTube Music's own search box shows for a
@@ -731,9 +709,9 @@ object Innertube {
      * it affordable per keystroke where a search is not.
      */
     suspend fun searchSuggestions(input: String): JsonObject =
-        postMusic("music/get_search_suggestions", region = searchRegion) {
-            put("input", input)
-        }
+        InnerTubeXResolver.searchApiClient()
+            .getSearchSuggestions(YouTubeClient.WEB_REMIX, input, cookie != null)
+            .body()
 
     /**
      * Live media results for the typeahead phase — same shape as [search] but
@@ -747,9 +725,9 @@ object Innertube {
      * land as anonymous lookups that don't touch the user's account history.
      */
     suspend fun searchTypeahead(query: String): JsonObject =
-        postMusicAnonymous("search", region = searchRegion) {
-            put("query", query)
-        }
+        InnerTubeXResolver.searchApiClient()
+            .search(YouTubeClient.WEB_REMIX, query, null, null, false)
+            .body()
 
     /** The stats endpoints a player response nominates for one playback. */
     data class PlaybackTracking(
@@ -946,6 +924,30 @@ object Innertube {
     }
 
     /**
+     * InnerTubeX deliberately returns the raw Ktor response for mutations.
+     * Some YouTube writes answer HTTP 200 with an error/status payload, so keep
+     * the same semantic validation the previous transport performed.
+     */
+    private suspend fun requireMutationSuccess(response: HttpResponse, operation: String): JsonObject {
+        val bodyText = response.bodyAsText()
+        if (response.status.value !in 200..299) {
+            error("YouTube refused $operation (HTTP ${response.status.value}): ${bodyText.take(300)}")
+        }
+        if (bodyText.isBlank()) return JsonObject(emptyMap())
+        val payload = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+            ?: return JsonObject(emptyMap())
+        payload["error"]?.let { error ->
+            val message = (error as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
+            error("YouTube refused $operation: ${message ?: error}")
+        }
+        val status = payload["status"]?.jsonPrimitive?.contentOrNull
+        if (status != null && status != "STATUS_SUCCEEDED") {
+            error("YouTube refused $operation ($status)")
+        }
+        return payload
+    }
+
+    /**
      * Thumbs up / down / neither, for [videoId].
      *
      * The response is inspected rather than discarded. Innertube answers a
@@ -954,13 +956,16 @@ object Innertube {
      */
     suspend fun rate(videoId: String, status: LikeStatus) {
         requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val response = when (status) {
+            LikeStatus.LIKE -> api.likeVideo(YouTubeClient.WEB_REMIX, videoId)
+            LikeStatus.DISLIKE -> api.dislikeVideo(YouTubeClient.WEB_REMIX, videoId)
+            LikeStatus.INDIFFERENT -> api.unlikeVideo(YouTubeClient.WEB_REMIX, videoId)
+        }.body<JsonObject>()
         val endpoint = when (status) {
             LikeStatus.LIKE -> "like/like"
             LikeStatus.DISLIKE -> "like/dislike"
             LikeStatus.INDIFFERENT -> "like/removelike"
-        }
-        val response = postMusic(endpoint) {
-            putJsonObject("target") { put("videoId", videoId) }
         }
         response["error"]?.let { error ->
             val message = error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
@@ -988,10 +993,13 @@ object Innertube {
      */
     suspend fun ratePlaylist(playlistId: String, saved: Boolean) {
         requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val response = (if (saved) {
+            api.likePlaylist(YouTubeClient.WEB_REMIX, playlistId)
+        } else {
+            api.unlikePlaylist(YouTubeClient.WEB_REMIX, playlistId)
+        }).body<JsonObject>()
         val endpoint = if (saved) "like/like" else "like/removelike"
-        val response = postMusic(endpoint) {
-            putJsonObject("target") { put("playlistId", playlistId) }
-        }
         // As in [rate]: a refusal arrives as HTTP 200 with an error in the body.
         response["error"]?.let { error ->
             val message = error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
@@ -1013,10 +1021,13 @@ object Innertube {
      */
     suspend fun setSubscribed(channelId: String, subscribed: Boolean) {
         requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val response = (if (subscribed) {
+            api.subscribeChannel(YouTubeClient.WEB_REMIX, channelId, null)
+        } else {
+            api.unsubscribeChannel(YouTubeClient.WEB_REMIX, channelId, null)
+        }).body<JsonObject>()
         val endpoint = if (subscribed) "subscription/subscribe" else "subscription/unsubscribe"
-        val response = postMusic(endpoint) {
-            putJsonArray("channelIds") { add(channelId) }
-        }
         response["error"]?.let { error ->
             val message = error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
             error("YouTube Music refused the change: ${message ?: error}")
@@ -1031,9 +1042,10 @@ object Innertube {
      */
     suspend fun sendFeedback(token: String) {
         requireSession()
-        postMusic("feedback") {
-            putJsonArray("feedbackTokens") { add(token) }
-        }
+        requireMutationSuccess(
+            InnerTubeXResolver.apiClient().feedback(YouTubeClient.WEB_REMIX, listOf(token)),
+            "save track to library",
+        )
     }
 
     /**
@@ -1050,49 +1062,52 @@ object Innertube {
         videoIds: List<String> = emptyList(),
     ): String {
         requireSession()
-        val response = postMusic("playlist/create") {
-            put("title", title)
-            put("description", description.orEmpty())
-            put("privacyStatus", privacy.apiValue)
-            if (videoIds.isNotEmpty()) {
-                putJsonArray("videoIds") { videoIds.forEach { add(it) } }
-            }
-        }
-        // Normally a bare top-level id; occasionally only inside the command
-        // that would navigate the web client to the new page, so fall back to
-        // finding it by name rather than by a path that would rot.
-        return response["playlistId"]?.jsonPrimitive?.contentOrNull
-            ?: findString(response, "playlistId")
+        val api = InnerTubeXResolver.apiClient()
+
+        // InnerTubeX exposes playlist creation and the follow-up metadata
+        // mutations as first-class operations. Keep them on the same client so
+        // delegated channel selection and authentication are applied uniformly.
+        val created = api.createPlaylist(YouTubeClient.WEB_REMIX, title).body<JsonObject>()
+        val playlistId = created["playlistId"]?.jsonPrimitive?.contentOrNull
+            ?: findString(created, "playlistId")
             ?: error("playlist created but no id came back")
+
+        try {
+            requireMutationSuccess(
+                api.setPlaylistPrivacy(
+                    YouTubeClient.WEB_REMIX,
+                    playlistId,
+                    com.metrolist.innertubex.models.PlaylistPrivacy.valueOf(privacy.name),
+                ),
+                "set playlist privacy",
+            )
+            description?.takeIf(String::isNotBlank)?.let {
+                requireMutationSuccess(
+                    api.setPlaylistDescription(YouTubeClient.WEB_REMIX, playlistId, it),
+                    "set playlist description",
+                )
+            }
+            if (videoIds.isNotEmpty()) {
+                requireMutationSuccess(
+                    api.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId, videoIds),
+                    "add initial playlist tracks",
+                )
+            }
+        } catch (failure: Throwable) {
+            // Avoid leaving a newly-created empty/partially-configured playlist
+            // behind when one of its follow-up operations is rejected.
+            runCatching { api.deletePlaylist(YouTubeClient.WEB_REMIX, playlistId) }
+            throw failure
+        }
+        return playlistId
     }
 
     suspend fun deletePlaylist(playlistId: String) {
         requireSession()
-        postMusic("playlist/delete") { put("playlistId", playlistId.removePrefix("VL")) }
-    }
-
-    /**
-     * One or more edits to a playlist, applied together.
-     *
-     * The endpoint answers `STATUS_SUCCEEDED` rather than an HTTP error when
-     * it refuses — a playlist the account merely saved rather than owns is
-     * the usual reason — so the body is checked as well as the status line.
-     */
-    private suspend fun editPlaylist(
-        playlistId: String,
-        actions: JsonArrayBuilder.() -> Unit,
-    ): JsonObject {
-        requireSession()
-        val response = postMusic("browse/edit_playlist") {
-            // The edit endpoint takes the raw id; `VL` is the browse prefix.
-            put("playlistId", playlistId.removePrefix("VL"))
-            putJsonArray("actions", actions)
-        }
-        val status = response["status"]?.jsonPrimitive?.contentOrNull
-        if (status != null && status != "STATUS_SUCCEEDED") {
-            error("YouTube Music refused the edit ($status)")
-        }
-        return response
+        requireMutationSuccess(
+            InnerTubeXResolver.apiClient().deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL")),
+            "delete playlist",
+        )
     }
 
     /**
@@ -1168,43 +1183,40 @@ object Innertube {
      * id for undoing it is unknown.
      */
     suspend fun addToPlaylist(playlistId: String, videoIds: List<String>): Map<String, String> {
-        val response = editPlaylist(playlistId) {
-            videoIds.forEach { videoId ->
-                addJsonObject {
-                    put("action", "ACTION_ADD_VIDEO")
-                    put("addedVideoId", videoId)
-                }
-            }
-        }
+        if (videoIds.isEmpty()) return emptyMap()
+        requireSession()
+        val response = requireMutationSuccess(
+            InnerTubeXResolver.apiClient()
+                .addToPlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoIds),
+            "add tracks to playlist",
+        )
         return (response["playlistEditResults"] as? JsonArray)
             .orEmpty()
             .mapNotNull { result ->
                 val added = (result as? JsonObject)
                     ?.get("playlistEditVideoAddedResultData") as? JsonObject
                     ?: return@mapNotNull null
-                val videoId = (added["videoId"] as? JsonPrimitive)?.contentOrNull
+                val videoId = added["videoId"]?.jsonPrimitive?.contentOrNull
                     ?: return@mapNotNull null
-                val setVideoId = (added["setVideoId"] as? JsonPrimitive)?.contentOrNull
+                val setVideoId = added["setVideoId"]?.jsonPrimitive?.contentOrNull
                     ?: return@mapNotNull null
                 videoId to setVideoId
             }
             .toMap()
     }
-
     /**
      * Removes entries from a playlist. Keyed by set-video-id as well as video
      * id: the same track added twice is two entries, and only the pair says
      * which of them to drop.
      */
     suspend fun removeFromPlaylist(playlistId: String, entries: List<Pair<String, String>>) {
-        editPlaylist(playlistId) {
-            entries.forEach { (setVideoId, videoId) ->
-                addJsonObject {
-                    put("action", "ACTION_REMOVE_VIDEO")
-                    put("setVideoId", setVideoId)
-                    put("removedVideoId", videoId)
-                }
-            }
+        requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        entries.forEach { (setVideoId, videoId) ->
+            requireMutationSuccess(
+                api.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), setVideoId, videoId),
+                "remove playlist track",
+            )
         }
     }
 
@@ -1215,24 +1227,31 @@ object Innertube {
      */
     suspend fun movePlaylistItems(playlistId: String, moves: List<PlaylistMove>) {
         if (moves.isEmpty()) return
-        editPlaylist(playlistId) {
-            moves.forEach { move ->
-                addJsonObject {
-                    put("action", "ACTION_MOVE_VIDEO_BEFORE")
-                    put("setVideoId", move.setVideoId)
-                    move.before?.let { put("movedSetVideoIdSuccessor", it) }
-                }
-            }
+        requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        moves.forEach { move ->
+            requireMutationSuccess(
+                api.movePlaylistSong(
+                    YouTubeClient.WEB_REMIX,
+                    playlistId.removePrefix("VL"),
+                    move.setVideoId,
+                    move.before,
+                ),
+                "move playlist track",
+            )
         }
     }
 
     suspend fun renamePlaylist(playlistId: String, title: String) {
-        editPlaylist(playlistId) {
-            addJsonObject {
-                put("action", "ACTION_SET_PLAYLIST_NAME")
-                put("playlistName", title)
-            }
-        }
+        requireSession()
+        requireMutationSuccess(
+            InnerTubeXResolver.apiClient().renamePlaylist(
+                YouTubeClient.WEB_REMIX,
+                playlistId.removePrefix("VL"),
+                title,
+            ),
+            "rename playlist",
+        )
     }
 
     /** A fresh client-playback-nonce, identifying one play of one track. */

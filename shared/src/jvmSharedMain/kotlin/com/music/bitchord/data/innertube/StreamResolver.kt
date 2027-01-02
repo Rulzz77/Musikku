@@ -260,7 +260,11 @@ object StreamResolver {
      * starting a track, and ExoPlayer asks again for every re-open: each seek
      * outside the buffer, and each range the cache fills in.
      */
-    suspend fun resolve(videoId: String, allowSabr: Boolean = true): String {
+    suspend fun resolve(
+        videoId: String,
+        allowSabr: Boolean = true,
+        rememberResult: Boolean = true,
+    ): String {
         init
 
         val cached = recent[videoId]
@@ -269,7 +273,7 @@ object StreamResolver {
                 cached.loudnessDb?.let { rememberLoudness(videoId, it) }
                 return cached.url
             }
-            recent.remove(videoId)
+            if (rememberResult) recent.remove(videoId)
         }
 
         // A verdict, not a failure: asking again cannot change the answer, so
@@ -283,7 +287,7 @@ object StreamResolver {
         // real figure is ever known.
         NerdStats.onStreamPicked(videoId, stream.kbps)
         stream.loudnessDb?.let { rememberLoudness(videoId, it) }
-        remember(videoId, stream.url, stream.loudnessDb)
+        if (rememberResult) remember(videoId, stream.url, stream.loudnessDb)
         return stream.url
     }
 
@@ -409,7 +413,7 @@ object StreamResolver {
      * previously filed against whatever happened to be playing while the walk
      * ran, which for read-ahead is the track before this one.
      */    private suspend fun coalescedResolve(videoId: String, allowSabr: Boolean): Stream {
-        val key = "$videoId\\u0000${if (allowSabr) "sabr" else "direct"}"
+        val key = "$videoId|${if (allowSabr) "sabr" else "direct"}"
         inFlight[key]?.let { return it.await() }
         // Started lazily so that losing the race below costs nothing: the walk
         // that gets discarded has not run a line, so cancelling it fires no

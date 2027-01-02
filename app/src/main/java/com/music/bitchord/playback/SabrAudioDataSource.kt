@@ -38,6 +38,7 @@ import java.util.concurrent.ConcurrentSkipListMap
 internal class SabrAudioDataSource : BaseDataSource(true) {
 
     private var videoId: String? = null
+    private var indexKey: String? = null
     private var request: DataSpec? = null
     private var producerScope: CoroutineScope? = null
     private var producer: Job? = null
@@ -61,6 +62,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
             ?: throw IOException("SABR URI is missing its video id")
 
         videoId = id
+        indexKey = InnerTubeXResolver.sabrIndexKey(id)
         request = dataSpec
         readPosition = dataSpec.position
         totalLength = InnerTubeXResolver.sabrContentLengthBytes(id)
@@ -76,7 +78,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         }
 
         if (bytesRemaining != 0L) {
-            val startMs = SabrByteTimeIndex.startMs(id, dataSpec.position)
+            val startMs = SabrByteTimeIndex.startMs(requireNotNull(indexKey), dataSpec.position)
             val queue = Channel<SabrChunk>(capacity = 1)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             chunks = queue
@@ -154,7 +156,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
             }
 
             if (!chunk.isInitialization && chunk.startMs != null) {
-                SabrByteTimeIndex.record(id = requireNotNull(videoId), chunk = chunk)
+                SabrByteTimeIndex.record(id = requireNotNull(indexKey), chunk = chunk)
             }
 
             val chunkEnd = chunk.endRangeExclusive
@@ -176,7 +178,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         val id = videoId
         if (error !is CancellationException && error !is InterruptedIOException && id != null && !failureReported) {
             failureReported = true
-            SabrByteTimeIndex.clear(id)
+            indexKey?.let(SabrByteTimeIndex::clear)
             StreamChoice.forget(id)
             StreamResolver.onSabrPlaybackFailed(id)
             TrackLog.w("MusikKu", "SABR audio failed for $id; requesting a direct-stream fallback", error, about = id)
@@ -199,6 +201,7 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         currentOffset = 0
         request = null
         videoId = null
+        indexKey = null
         bytesRemaining = C.LENGTH_UNSET.toLong()
         totalLength = null
         failureReported = false

@@ -39,6 +39,13 @@ internal data class RecognizedTrack(
     val shazamUrl: String?,
 )
 
+internal fun recognitionSearchQuery(title: String, artist: String): String =
+    listOf(title, artist)
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinct()
+        .joinToString(" ")
+
 internal object MusicRecognitionClient {
     private const val RECORDING_DURATION_MS = 8_000L
     private const val TARGET_SAMPLE_RATE = 16_000

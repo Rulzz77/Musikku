@@ -4868,8 +4868,7 @@ class PlaybackService : MediaLibraryService() {
             StreamChoice.of(id)?.url?.takeIf { it.startsWith("sabr://") }
                 ?: StreamContainer.servingUrl(id)?.takeIf { it.startsWith("sabr://") }
         }
-        val failedOnSabr = failedSabrUrl != null
-        if (failedOnSabr && failedVideoId != null) {
+        if (failedSabrUrl != null && failedVideoId != null) {
             val failedSessionId = Uri.parse(failedSabrUrl).getQueryParameter("session")
             StreamResolver.onSabrPlaybackFailed(failedVideoId, failedSessionId)
             TrackLog.w("MusikKu", "$failedVideoId failed while using SABR; retrying with a direct stream", about = mediaId)

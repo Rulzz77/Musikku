@@ -245,8 +245,12 @@ object InnerTubeXResolver {
      * operation so cookie, delegated channel and visitor changes are observed
      * by both paths without keeping a second API session alive.
      */
-    internal suspend fun apiClient(): InnerTube {
+    internal suspend fun apiClient(region: String? = Innertube.currentRegion): InnerTube {
         Innertube.syncInnerTubeXSession(innerTube)
+        // Search deliberately omits gl for most locales so YouTube can rank
+        // against the listener's actual network region, not the language-derived
+        // fallback used by browse and stream extraction.
+        innerTube.locale = YouTubeLocale(gl = region, hl = Innertube.currentLanguage)
         return innerTube
     }
     private val remoteStore = RemotePlayerConfigStore(http, repository, logger)

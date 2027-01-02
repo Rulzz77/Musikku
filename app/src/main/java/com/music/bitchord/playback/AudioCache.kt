@@ -616,6 +616,17 @@ object AudioCache {
         }.getOrDefault(false)
     }
 
+    /** Session token that owns the persisted SABR bytes, or null when the entry is not safely resumable. */
+    fun sabrSessionFor(key: String?): String? {
+        if (key == null || !::cache.isInitialized) return null
+        return runCatching {
+            if (cache.getCachedSpans(key).isEmpty()) return@runCatching null
+            val metadata = cache.getContentMetadata(key)
+            if (metadata.get(META_TRANSPORT, null as String?) != TRANSPORT_SABR) return@runCatching null
+            metadata.get(META_SABR_SESSION, null as String?)
+        }.getOrNull()
+    }
+
     /** Whether every byte of the entry [key] is on disk. */
     private fun isComplete(key: String): Boolean = runCatching {
         val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
@@ -823,14 +834,24 @@ object AudioCache {
             fun has(name: String) = meta.get(name, null as String?) != null
             val usedByPlayback = has(META_PLAYBACK) || !analysis
             val played = has(META_PLAYED) || (!analysis && mediaId in playedIds)
-            val transport = if (Uri.parse(servedUrl).scheme == "sabr") TRANSPORT_SABR else TRANSPORT_DIRECT
+            val servedUri = Uri.parse(servedUrl)
+            val transport = if (servedUri.scheme == "sabr") TRANSPORT_SABR else TRANSPORT_DIRECT
+            val incomingSabrSession = servedUri.getQueryParameter("session")
             val existingTransport = meta.get(META_TRANSPORT, null as String?)
+            val existingSabrSession = meta.get(META_SABR_SESSION, null as String?)
             val hasBytes = cache.getCachedSpans(key).isNotEmpty()
-            // Once bytes are present, their transport is immutable until the entry is discarded.
+            // Once bytes are present, their transport and exact SABR session are immutable
+            // until the entry is discarded. A later URL must never append to another session.
             val storedTransport = if (hasBytes && existingTransport != null) existingTransport else transport
+            val storedSabrSession = if (hasBytes && existingTransport == TRANSPORT_SABR) {
+                existingSabrSession
+            } else {
+                incomingSabrSession.takeIf { storedTransport == TRANSPORT_SABR }
+            }
             val tagged = meta.get(META_ORIGIN, null as String?) == origin.name &&
                 meta.get(META_MEDIA_ID, null as String?) == mediaId &&
                 existingTransport == storedTransport &&
+                existingSabrSession == storedSabrSession &&
                 has(META_PLAYBACK) == usedByPlayback &&
                 (usedByPlayback || has(META_ANALYSIS)) &&
                 has(META_PLAYED) == played
@@ -843,6 +864,8 @@ object AudioCache {
                     mutations.set(META_ORIGIN, origin.name)
                     mutations.set(META_MEDIA_ID, mediaId)
                     mutations.set(META_TRANSPORT, storedTransport)
+                    if (storedSabrSession != null) mutations.set(META_SABR_SESSION, storedSabrSession)
+                    else mutations.remove(META_SABR_SESSION)
                     if (usedByPlayback) mutations.set(META_PLAYBACK, "1") else mutations.set(META_ANALYSIS, "1")
                     if (played) mutations.set(META_PLAYED, "1")
                     describe(mutations, song, spec.uri)
@@ -1207,6 +1230,7 @@ object AudioCache {
     private const val META_ORIGIN = "bc_origin"
     private const val META_MEDIA_ID = "bc_media_id"
     private const val META_TRANSPORT = "bc_transport"
+    private const val META_SABR_SESSION = "bc_sabr_session"
     private const val TRANSPORT_SABR = "SABR"
     private const val TRANSPORT_DIRECT = "DIRECT"
     private const val META_TITLE = "bc_title"

@@ -6240,7 +6240,7 @@ class PlaybackService : MediaLibraryService() {
         // handing over the search that just cost three attempts would only
         // schedule a fourth.
         if (StreamChoice.substitutesRefused(videoId)) {
-            return Resolved.YouTube(StreamResolver.resolve(videoId))
+            return Resolved.YouTube(StreamResolver.resolve(videoId, allowSabr = true))
         }
         if (DirectSourceGate.isActive()) return resolveDirect(videoId, target)
         NerdStats.onLosslessRaceStart(videoId)
@@ -6257,7 +6257,7 @@ class PlaybackService : MediaLibraryService() {
         // that need it, and an async that fails without ever being awaited is
         // an unhandled exception in this service's scope.
         val fallback = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
-            runCatching { StreamResolver.resolve(videoId) }
+            runCatching { StreamResolver.resolve(videoId, allowSabr = true) }
         }
 
         // First past the post. A null because [lookup] won is a module miss; a
@@ -6389,7 +6389,7 @@ class PlaybackService : MediaLibraryService() {
             about = videoId,
         )
         val url = try {
-            StreamResolver.resolve(videoId)
+            StreamResolver.resolve(videoId, allowSabr = true)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             // YouTube cannot serve it, so a lookup still running is all that

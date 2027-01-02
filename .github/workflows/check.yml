@@ -21,10 +21,10 @@ jobs:
       - name: Audit MusikKu branding and icons
         run: bash .github/scripts/check-branding.sh
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
 
       - uses: gradle/actions/setup-gradle@v6

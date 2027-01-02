@@ -1,10 +1,8 @@
 // Top-level build file to configure all sub-projects/modules.
 /*
- * Pin R8 independently of AGP: AGP 8.13.2 bundles R8 8.13.19, while the
- * explicit R8 9.6.3 override in settings.gradle.kts includes the later
- * outliner / catch-handler verifier fixes relevant to NowPlayingScreen.
- * Keep the Gradle wrapper in sync at 8.13; do not change AGP, Kotlin or Compose
- * as part of this isolated shrinker regression test.
+ * Keep R8 9.6.3 pinned independently of AGP. This includes the outliner /
+ * catch-handler verifier fixes relevant to NowPlayingScreen; avoid coupling
+ * this runtime shrinker fix to whichever R8 version AGP bundles.
  */
 /*
  * Phone app version. The in-app updater reads the version name as a number;
@@ -30,12 +28,12 @@ extra["musikkuBetaSuffix"] = ""
  * so it is the one place to get right.
  */
 plugins {
-    id("com.android.application") version "8.13.2" apply false
-    id("com.android.library") version "8.13.2" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.multiplatform") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
+    id("com.android.application") version "9.4.1" apply false
+    id("com.android.library") version "9.4.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.multiplatform") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
 }

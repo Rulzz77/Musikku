@@ -283,11 +283,13 @@ object StreamResolver {
 
         val stream = coalescedResolve(videoId, allowSabr)
 
-        // The container carries no bitrate field, so this is the only place the
-        // real figure is ever known.
-        NerdStats.onStreamPicked(videoId, stream.kbps)
-        stream.loudnessDb?.let { rememberLoudness(videoId, it) }
-        if (rememberResult) remember(videoId, stream.url, stream.loudnessDb)
+        // Cast asks for a direct URL without changing the stream currently used by the
+        // phone player, including its quality/readout state.
+        if (rememberResult) {
+            NerdStats.onStreamPicked(videoId, stream.kbps)
+            stream.loudnessDb?.let { rememberLoudness(videoId, it) }
+            remember(videoId, stream.url, stream.loudnessDb)
+        }
         return stream.url
     }
 

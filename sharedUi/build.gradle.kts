@@ -42,6 +42,11 @@ kotlin {
         namespace = "com.music.bitchord.sharedui"
         compileSdk = 37
         minSdk = 26
+        // Compose Multiplatform .cvr resources are loaded from Android assets.
+        // Android-KMP keeps resource packaging opt-in, so enable it for this UI module.
+        androidResources {
+            enable = true
+        }
         // KawarpEngine is a Java/Android implementation kept in androidMain.
         withJava()
         compilerOptions {

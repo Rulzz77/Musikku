@@ -19,6 +19,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
@@ -923,6 +924,30 @@ object Innertube {
     }
 
     /**
+     * InnerTubeX deliberately returns the raw Ktor response for mutations.
+     * Some YouTube writes answer HTTP 200 with an error/status payload, so keep
+     * the same semantic validation the previous transport performed.
+     */
+    private suspend fun requireMutationSuccess(response: HttpResponse, operation: String): JsonObject {
+        val bodyText = response.bodyAsText()
+        if (response.status.value !in 200..299) {
+            error("YouTube refused $operation (HTTP ${response.status.value}): ${bodyText.take(300)}")
+        }
+        if (bodyText.isBlank()) return JsonObject(emptyMap())
+        val payload = runCatching { json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
+            ?: return JsonObject(emptyMap())
+        payload["error"]?.let { error ->
+            val message = (error as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
+            error("YouTube refused $operation: ${message ?: error}")
+        }
+        val status = payload["status"]?.jsonPrimitive?.contentOrNull
+        if (status != null && status != "STATUS_SUCCEEDED") {
+            error("YouTube refused $operation ($status)")
+        }
+        return payload
+    }
+
+    /**
      * Thumbs up / down / neither, for [videoId].
      *
      * The response is inspected rather than discarded. Innertube answers a
@@ -1017,7 +1042,10 @@ object Innertube {
      */
     suspend fun sendFeedback(token: String) {
         requireSession()
-        InnerTubeXResolver.apiClient().feedback(YouTubeClient.WEB_REMIX, listOf(token))
+        requireMutationSuccess(
+            InnerTubeXResolver.apiClient().feedback(YouTubeClient.WEB_REMIX, listOf(token)),
+            "save track to library",
+        )
     }
 
     /**
@@ -1044,23 +1072,42 @@ object Innertube {
             ?: findString(created, "playlistId")
             ?: error("playlist created but no id came back")
 
-        api.setPlaylistPrivacy(
-            YouTubeClient.WEB_REMIX,
-            playlistId,
-            com.metrolist.innertubex.models.PlaylistPrivacy.valueOf(privacy.name),
-        )
-        description?.takeIf(String::isNotBlank)?.let {
-            api.setPlaylistDescription(YouTubeClient.WEB_REMIX, playlistId, it)
-        }
-        if (videoIds.isNotEmpty()) {
-            api.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId, videoIds)
+        try {
+            requireMutationSuccess(
+                api.setPlaylistPrivacy(
+                    YouTubeClient.WEB_REMIX,
+                    playlistId,
+                    com.metrolist.innertubex.models.PlaylistPrivacy.valueOf(privacy.name),
+                ),
+                "set playlist privacy",
+            )
+            description?.takeIf(String::isNotBlank)?.let {
+                requireMutationSuccess(
+                    api.setPlaylistDescription(YouTubeClient.WEB_REMIX, playlistId, it),
+                    "set playlist description",
+                )
+            }
+            if (videoIds.isNotEmpty()) {
+                requireMutationSuccess(
+                    api.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId, videoIds),
+                    "add initial playlist tracks",
+                )
+            }
+        } catch (failure: Throwable) {
+            // Avoid leaving a newly-created empty/partially-configured playlist
+            // behind when one of its follow-up operations is rejected.
+            runCatching { api.deletePlaylist(YouTubeClient.WEB_REMIX, playlistId) }
+            throw failure
         }
         return playlistId
     }
 
     suspend fun deletePlaylist(playlistId: String) {
         requireSession()
-        InnerTubeXResolver.apiClient().deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"))
+        requireMutationSuccess(
+            InnerTubeXResolver.apiClient().deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL")),
+            "delete playlist",
+        )
     }
 
     /**
@@ -1138,9 +1185,11 @@ object Innertube {
     suspend fun addToPlaylist(playlistId: String, videoIds: List<String>): Map<String, String> {
         if (videoIds.isEmpty()) return emptyMap()
         requireSession()
-        val response = InnerTubeXResolver.apiClient()
-            .addToPlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoIds)
-            .body<JsonObject>()
+        val response = requireMutationSuccess(
+            InnerTubeXResolver.apiClient()
+                .addToPlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoIds),
+            "add tracks to playlist",
+        )
         return (response["playlistEditResults"] as? JsonArray)
             .orEmpty()
             .mapNotNull { result ->
@@ -1164,7 +1213,10 @@ object Innertube {
         requireSession()
         val api = InnerTubeXResolver.apiClient()
         entries.forEach { (setVideoId, videoId) ->
-            api.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId, setVideoId)
+            requireMutationSuccess(
+                api.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId, setVideoId),
+                "remove playlist track",
+            )
         }
     }
 
@@ -1178,21 +1230,27 @@ object Innertube {
         requireSession()
         val api = InnerTubeXResolver.apiClient()
         moves.forEach { move ->
-            api.movePlaylistSong(
-                YouTubeClient.WEB_REMIX,
-                playlistId.removePrefix("VL"),
-                move.setVideoId,
-                move.before,
+            requireMutationSuccess(
+                api.movePlaylistSong(
+                    YouTubeClient.WEB_REMIX,
+                    playlistId.removePrefix("VL"),
+                    move.setVideoId,
+                    move.before,
+                ),
+                "move playlist track",
             )
         }
     }
 
     suspend fun renamePlaylist(playlistId: String, title: String) {
         requireSession()
-        InnerTubeXResolver.apiClient().renamePlaylist(
-            YouTubeClient.WEB_REMIX,
-            playlistId.removePrefix("VL"),
-            title,
+        requireMutationSuccess(
+            InnerTubeXResolver.apiClient().renamePlaylist(
+                YouTubeClient.WEB_REMIX,
+                playlistId.removePrefix("VL"),
+                title,
+            ),
+            "rename playlist",
         )
     }
 

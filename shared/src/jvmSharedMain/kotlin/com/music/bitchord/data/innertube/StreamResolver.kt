@@ -269,11 +269,23 @@ object StreamResolver {
 
         val cached = recent[videoId]
         if (cached != null) {
-            if ((allowSabr || !cached.url.startsWith("sabr://")) && MonotonicClock.nowMs() - cached.at < URL_TTL_MS) {
+            val cachedIsSabr = cached.url.startsWith("sabr://")
+            val cachedSessionId = if (cachedIsSabr) {
+                cached.url.substringAfter("?session=", "").takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            // A SABR URL is reusable only while its exact bootstrap is still registered.
+            // Touching the session store here keeps its LRU aligned with this URL cache.
+            val cachedSessionAvailable = !cachedIsSabr || !allowSabr ||
+                cachedSessionId?.let { InnerTubeXResolver.isSabrSessionAvailable(videoId, it) } == true
+            if ((allowSabr || !cachedIsSabr) && cachedSessionAvailable &&
+                MonotonicClock.nowMs() - cached.at < URL_TTL_MS
+            ) {
                 cached.loudnessDb?.let { rememberLoudness(videoId, it) }
                 return cached.url
             }
-            if (rememberResult) recent.remove(videoId)
+            if (rememberResult) recent.remove(videoId, cached)
         }
 
         // A verdict, not a failure: asking again cannot change the answer, so
@@ -620,12 +632,11 @@ object StreamResolver {
         if (url.startsWith("sabr://")) emptyMap()
         else InnerTubeXResolver.headersFor(url) ?: PlayerClient.forStreamUrl(url).mediaHeaders()
 
-    /** Drop a failed SABR answer so the next resolver open asks InnerTubeX for a direct stream. */
-    fun onSabrPlaybackFailed(videoId: String, sessionId: String? = null) {
-        // A stale DataSource must not invalidate a newer SABR bootstrap for the same video.
+    /** Drop only the exact failed SABR answer; late failures must preserve newer sessions. */
+    fun onSabrPlaybackFailed(videoId: String, sessionId: String) {
         recent[videoId]?.takeIf { cached ->
             cached.url.startsWith("sabr://") &&
-                (sessionId == null || cached.url.substringAfter("?session=", "") == sessionId)
+                cached.url.substringAfter("?session=", "") == sessionId
         }?.let { recent.remove(videoId, it) }
         InnerTubeXResolver.onSabrPlaybackFailed(videoId, sessionId)
     }

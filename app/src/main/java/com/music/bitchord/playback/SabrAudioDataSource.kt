@@ -75,7 +75,13 @@ internal class SabrAudioDataSource : BaseDataSource(true) {
         }
         request = dataSpec
         readPosition = dataSpec.position
-        totalLength = InnerTubeXResolver.sabrContentLengthBytes(id, session)
+        totalLength = try {
+            InnerTubeXResolver.sabrContentLengthBytes(id, session)
+        } catch (error: Exception) {
+            forgetChoiceForSession(id, session)
+            StreamResolver.onSabrPlaybackFailed(id, session)
+            throw IOException("SABR playback session changed before opening", error)
+        }
         val resourceLength = totalLength
         bytesRemaining = when {
             resourceLength != null && dataSpec.position >= resourceLength -> 0L

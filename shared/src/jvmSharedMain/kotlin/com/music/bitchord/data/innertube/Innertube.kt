@@ -1214,7 +1214,7 @@ object Innertube {
         val api = InnerTubeXResolver.apiClient()
         entries.forEach { (setVideoId, videoId) ->
             requireMutationSuccess(
-                api.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId, setVideoId),
+                api.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), setVideoId, videoId),
                 "remove playlist track",
             )
         }

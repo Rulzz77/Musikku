@@ -1,9 +1,7 @@
 package com.music.bitchord.data.innertube
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SabrSessionStoreTest {
@@ -54,7 +52,7 @@ class SabrSessionStoreTest {
         sessions.clear()
 
         assertEquals(0, sessions.size)
-        assertFalse(sessions.remove("video", "session-1") != null)
-        assertTrue(sessions.get("video", "session-2") == null)
+        assertNull(sessions.remove("video", "session-1"))
+        assertNull(sessions.get("video", "session-2"))
     }
 }

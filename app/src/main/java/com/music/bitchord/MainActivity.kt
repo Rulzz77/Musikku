@@ -345,6 +345,7 @@ import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
 import com.music.bitchord.recognition.MusicRecognitionActivity
+import com.music.bitchord.recognition.MusicRecognitionSearchRequest
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
@@ -377,6 +378,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -406,6 +408,7 @@ class MainActivity : AppCompatActivity() {
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
+        MusicRecognitionSearchRequest.consume(intent)
         setContent {
             // Show the animated mark only for a fresh Activity launch, not on rotation/restoration.
             var showLaunchAnimation by rememberSaveable {
@@ -561,6 +564,7 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
+        MusicRecognitionSearchRequest.consume(intent)
     }
 }
 
@@ -887,6 +891,19 @@ private fun BitChordApp(
     // [AppNavigator]. Whatever was opened last is what is on screen, and back
     // (the gesture or the bar's button alike) undoes exactly that.
     val navigator = viewModel.navigator
+
+    // A Shazam match returns to this Activity and is searched in the existing
+    // YouTube Music tab, so playback and queue actions remain native to MusikKu.
+    LaunchedEffect(viewModel) {
+        MusicRecognitionSearchRequest.queries.collectLatest { query ->
+            navigator.clear()
+            viewModel.closeMoodGenre()
+            selectedTab = TAB_SEARCH
+            showNowPlaying = false
+            viewModel.searchRecognizedTrack(query)
+        }
+    }
+
     val detailStack by viewModel.detailStack.collectAsStateWithLifecycle()
     val topEntry = navigator.visibleEntry(detailStack.size)
     // An artist's open shelf is drawn by the artist page itself, so it is not a

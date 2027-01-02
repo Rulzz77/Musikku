@@ -60,7 +60,23 @@ import com.music.bitchord.R
 import com.music.bitchord.ui.theme.BitChordTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import com.music.bitchord.MainActivity
+
+internal object MusicRecognitionSearchRequest {
+    const val EXTRA_QUERY = "com.music.bitchord.extra.MUSIC_RECOGNITION_QUERY"
+
+    private val requests = Channel<String>(Channel.BUFFERED)
+    val queries = requests.receiveAsFlow()
+
+    fun consume(intent: Intent?) {
+        val query = intent?.getStringExtra(EXTRA_QUERY)?.trim()?.takeIf(String::isNotEmpty)
+        if (query != null) requests.trySend(query)
+        intent?.removeExtra(EXTRA_QUERY)
+    }
+}
 
 class MusicRecognitionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,7 +123,20 @@ private fun MusicRecognitionScreen(onBack: () -> Unit) {
                 val captured = MusicRecognitionClient.record(context)
                 state = RecognitionUiState.Matching
                 val track = MusicRecognitionClient.match(captured)
-                state = track?.let { RecognitionUiState.Match(it) } ?: RecognitionUiState.NoMatch
+                if (track == null) {
+                    state = RecognitionUiState.NoMatch
+                } else {
+                    state = RecognitionUiState.Match(track)
+                    val query = recognitionSearchQuery(track.title, track.artist)
+                    if (query.isNotBlank()) {
+                        context.startActivity(
+                            Intent(context, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                putExtra(MusicRecognitionSearchRequest.EXTRA_QUERY, query)
+                            },
+                        )
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 state = RecognitionUiState.Ready
                 throw cancelled

@@ -30,11 +30,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -46,7 +44,6 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.Locale
 
 /**
@@ -1064,30 +1061,6 @@ object Innertube {
     suspend fun deletePlaylist(playlistId: String) {
         requireSession()
         InnerTubeXResolver.apiClient().deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"))
-    }
-
-    /**
-     * One or more edits to a playlist, applied together.
-     *
-     * The endpoint answers `STATUS_SUCCEEDED` rather than an HTTP error when
-     * it refuses — a playlist the account merely saved rather than owns is
-     * the usual reason — so the body is checked as well as the status line.
-     */
-    private suspend fun editPlaylist(
-        playlistId: String,
-        actions: JsonArrayBuilder.() -> Unit,
-    ): JsonObject {
-        requireSession()
-        val response = postMusic("browse/edit_playlist") {
-            // The edit endpoint takes the raw id; `VL` is the browse prefix.
-            put("playlistId", playlistId.removePrefix("VL"))
-            putJsonArray("actions", actions)
-        }
-        val status = response["status"]?.jsonPrimitive?.contentOrNull
-        if (status != null && status != "STATUS_SUCCEEDED") {
-            error("YouTube Music refused the edit ($status)")
-        }
-        return response
     }
 
     /**

@@ -934,13 +934,16 @@ object Innertube {
      */
     suspend fun rate(videoId: String, status: LikeStatus) {
         requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val response = when (status) {
+            LikeStatus.LIKE -> api.likeVideo(YouTubeClient.WEB_REMIX, videoId)
+            LikeStatus.DISLIKE -> api.dislikeVideo(YouTubeClient.WEB_REMIX, videoId)
+            LikeStatus.INDIFFERENT -> api.unlikeVideo(YouTubeClient.WEB_REMIX, videoId)
+        }.body<JsonObject>()
         val endpoint = when (status) {
             LikeStatus.LIKE -> "like/like"
             LikeStatus.DISLIKE -> "like/dislike"
             LikeStatus.INDIFFERENT -> "like/removelike"
-        }
-        val response = postMusic(endpoint) {
-            putJsonObject("target") { put("videoId", videoId) }
         }
         response["error"]?.let { error ->
             val message = error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
@@ -968,10 +971,13 @@ object Innertube {
      */
     suspend fun ratePlaylist(playlistId: String, saved: Boolean) {
         requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val response = (if (saved) {
+            api.likePlaylist(YouTubeClient.WEB_REMIX, playlistId)
+        } else {
+            api.unlikePlaylist(YouTubeClient.WEB_REMIX, playlistId)
+        }).body<JsonObject>()
         val endpoint = if (saved) "like/like" else "like/removelike"
-        val response = postMusic(endpoint) {
-            putJsonObject("target") { put("playlistId", playlistId) }
-        }
         // As in [rate]: a refusal arrives as HTTP 200 with an error in the body.
         response["error"]?.let { error ->
             val message = error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
@@ -993,10 +999,13 @@ object Innertube {
      */
     suspend fun setSubscribed(channelId: String, subscribed: Boolean) {
         requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        val response = (if (subscribed) {
+            api.subscribeChannel(YouTubeClient.WEB_REMIX, channelId, null)
+        } else {
+            api.unsubscribeChannel(YouTubeClient.WEB_REMIX, channelId, null)
+        }).body<JsonObject>()
         val endpoint = if (subscribed) "subscription/subscribe" else "subscription/unsubscribe"
-        val response = postMusic(endpoint) {
-            putJsonArray("channelIds") { add(channelId) }
-        }
         response["error"]?.let { error ->
             val message = error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
             error("YouTube Music refused the change: ${message ?: error}")
@@ -1011,9 +1020,7 @@ object Innertube {
      */
     suspend fun sendFeedback(token: String) {
         requireSession()
-        postMusic("feedback") {
-            putJsonArray("feedbackTokens") { add(token) }
-        }
+        InnerTubeXResolver.apiClient().feedback(YouTubeClient.WEB_REMIX, listOf(token))
     }
 
     /**
@@ -1048,7 +1055,7 @@ object Innertube {
 
     suspend fun deletePlaylist(playlistId: String) {
         requireSession()
-        postMusic("playlist/delete") { put("playlistId", playlistId.removePrefix("VL")) }
+        InnerTubeXResolver.apiClient().deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"))
     }
 
     /**
@@ -1177,14 +1184,10 @@ object Innertube {
      * which of them to drop.
      */
     suspend fun removeFromPlaylist(playlistId: String, entries: List<Pair<String, String>>) {
-        editPlaylist(playlistId) {
-            entries.forEach { (setVideoId, videoId) ->
-                addJsonObject {
-                    put("action", "ACTION_REMOVE_VIDEO")
-                    put("setVideoId", setVideoId)
-                    put("removedVideoId", videoId)
-                }
-            }
+        requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        entries.forEach { (setVideoId, videoId) ->
+            api.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId, setVideoId)
         }
     }
 
@@ -1195,24 +1198,25 @@ object Innertube {
      */
     suspend fun movePlaylistItems(playlistId: String, moves: List<PlaylistMove>) {
         if (moves.isEmpty()) return
-        editPlaylist(playlistId) {
-            moves.forEach { move ->
-                addJsonObject {
-                    put("action", "ACTION_MOVE_VIDEO_BEFORE")
-                    put("setVideoId", move.setVideoId)
-                    move.before?.let { put("movedSetVideoIdSuccessor", it) }
-                }
-            }
+        requireSession()
+        val api = InnerTubeXResolver.apiClient()
+        moves.forEach { move ->
+            api.movePlaylistSong(
+                YouTubeClient.WEB_REMIX,
+                playlistId.removePrefix("VL"),
+                move.setVideoId,
+                move.before,
+            )
         }
     }
 
     suspend fun renamePlaylist(playlistId: String, title: String) {
-        editPlaylist(playlistId) {
-            addJsonObject {
-                put("action", "ACTION_SET_PLAYLIST_NAME")
-                put("playlistName", title)
-            }
-        }
+        requireSession()
+        InnerTubeXResolver.apiClient().renamePlaylist(
+            YouTubeClient.WEB_REMIX,
+            playlistId.removePrefix("VL"),
+            title,
+        )
     }
 
     /** A fresh client-playback-nonce, identifying one play of one track. */

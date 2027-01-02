@@ -760,6 +760,10 @@
     <string name="search_this_list">Search this list</string>
     <string name="second_button">Second button</string>
     <string name="share">Share</string>
+    <string name="create_playlist_collaboration_link">Create collaboration link</string>
+    <string name="playlist_collaboration_invite_failed">Could not create a collaboration link. Make sure the playlist is public or unlisted.</string>
+    <string name="playlist_collaboration_joined">Joined the collaborative playlist</string>
+    <string name="playlist_collaboration_join_failed">Could not join. Sign in and check that the invitation is still valid.</string>
     <string name="sharing_as">Sharing as @%1$s</string>
     <string name="sharing_listens">Sharing your listens</string>
     <string name="show_what_playing">Show what I am playing</string>

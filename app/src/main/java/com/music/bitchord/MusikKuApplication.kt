@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import android.app.Application
 import android.os.Trace
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -86,6 +87,13 @@ class MusikKuApplication : Application(), SingletonImageLoader.Factory, Configur
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // The official InnerTubeX BotGuard service runs in :potoken. Android creates a second
+        // Application instance there; keep the isolated token process free of MusikKu startup,
+        // playback, WorkManager, cache and account initialization.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            Application.getProcessName() == "$packageName:potoken"
+        ) return
+
         // Restore the explicit in-app locale before any Activity/Compose resources are created.
         startupTrace("restore_locale") { AppLanguagePreference.applySaved(this) }
         // Restore a completed update APK (or resumable partial download) before

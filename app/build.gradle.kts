@@ -1,8 +1,8 @@
+import com.android.build.api.dsl.ApplicationExtension
 import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -66,7 +66,7 @@ val addonAuthServer: String = (
 // See the root build.gradle.kts for the phone app version.
 val betaSuffix = rootProject.extra["musikkuBetaSuffix"] as String
 
-android {
+extensions.configure<ApplicationExtension> {
     namespace = "com.music.bitchord"
     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37
@@ -216,6 +216,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // AGP 9 disables generated resValue resources unless explicitly enabled.
+        resValues = true
     }
     // Run instrumentation against the release-like variant so ART verifies R8 output.
     testBuildType = "benchmark"
@@ -236,6 +238,15 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Keep the large app entry composable below the JVM's 64 KiB method limit.
+        // This Compose compiler optimization removes redundant groups around
+        // non-skippable composables; the UI state and event flow stay unchanged.
+        freeCompilerArgs.addAll(
+            listOf(
+                "-P",
+                "plugin:androidx.compose.compiler.plugins.kotlin:nonSkippingGroupOptimization=true",
+            )
+        )
     }
 }
 
@@ -360,17 +371,17 @@ dependencies {
     // ---- Innertube (YouTube Music) client: Ktor + kotlinx.serialization ----
     // Ktor and serialization are held at InnerTubeX's versions (below) so the
     // upgrade it forces is explicit rather than resolved behind our backs.
-    implementation("io.ktor:ktor-client-core:3.5.2")
-    implementation("io.ktor:ktor-client-okhttp:3.5.2")
-    implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("io.ktor:ktor-client-core:3.6.3")
+    implementation("io.ktor:ktor-client-okhttp:3.6.3")
+    implementation("io.ktor:ktor-client-content-negotiation:3.6.3")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     // ---- Discord Rich Presence: the gateway is a WebSocket, so Ktor needs the plugin ----
-    implementation("io.ktor:ktor-client-websockets:3.5.2")
+    implementation("io.ktor:ktor-client-websockets:3.6.3")
 
     // ---- YouTube stream extraction: live-benchmarked client catalog + cipher tiers ----
-    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.4")
+    implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.15.0")
 
     // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----
     // Pinned to v0.26.3, not the newer v0.26.4: v0.26.4's player-JS parser fails with
@@ -423,7 +434,7 @@ dependencies {
     // a hand-rolled fake of the client would be a test of the fake. Pinned to
     // the OkHttp version already on the runtime classpath.
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // AndroidJUnitRunner needs androidx.tracing.Trace during instrumentation
     // bootstrap. The benchmark app is R8-minified, so keep the library on the
     // target APK as well as the instrumentation APK.
@@ -431,9 +442,9 @@ dependencies {
     // The instrumentation runner uses Kotlin APIs (TestDirCalculator uses
     // kotlin.LazyKt). Put the stdlib on both APK classpaths: the test APK and
     // the minified target APK in which AndroidJUnitRunner is started.
-    add("benchmarkImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.3.20")
+    add("benchmarkImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     androidTestImplementation("androidx.tracing:tracing:1.3.0")
-    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.20")
+    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

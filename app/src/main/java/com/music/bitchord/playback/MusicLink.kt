@@ -26,6 +26,9 @@ sealed interface LinkRequest {
      */
     data class Search(val query: String, val play: Boolean) : LinkRequest
 
+    /** A YouTube playlist collaboration invite, carrying YouTube's jct token. */
+    data class PlaylistCollaborationInvite(val url: String) : LinkRequest
+
     /** "Play music", with nothing said about what. */
     data object Resume : LinkRequest
 
@@ -131,6 +134,12 @@ object MusicLink {
         }
         if (host != "youtube.com" && host != "music.youtube.com" && host != "m.youtube.com") {
             return null
+        }
+        // Collaboration links are playlist URLs with a one-time jct parameter.
+        // Recognize them before ordinary playlist routing so a shared invite
+        // joins the account instead of merely opening the playlist page.
+        if (!uri.getQueryParameter("jct").isNullOrBlank()) {
+            return LinkRequest.PlaylistCollaborationInvite(uri.toString())
         }
         val list = uri.getQueryParameter("list")?.trim().orEmpty()
         return when (segments.firstOrNull()) {

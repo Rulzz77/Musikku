@@ -1,6 +1,18 @@
 package com.music.bitchord.data.innertube
 
 import com.music.bitchord.data.MonotonicClock
+import java.net.URLDecoder
+import java.net.URI
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
+import io.ktor.http.isSuccess
+import io.ktor.client.statement.bodyAsText
+import com.metrolist.innertubex.pages.syncedLyricsForVideo
+import com.metrolist.innertubex.pages.lyricsForVideo
+import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.InnerTubeLogLevel
 import com.metrolist.innertubex.InnerTubeLogger
@@ -106,9 +118,11 @@ object InnerTubeXResolver {
             delay(delayMs)
             val start = MonotonicClock.nowMs()
             runCatching {
-                innerTube.cookie = Innertube.cookie
-                innerTube.visitorData = Innertube.ensureVisitorData()
-                innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
+                Innertube.syncInnerTubeXSession(innerTube)
+                // Start the official isolated BotGuard process before a protected track needs it.
+                tokenProvider.prewarm(Innertube.cookie)
+                // Keep MusikKu's existing full warm-up: cipher/player configs and an eligible PO token.
+                // InnerTubeX v0.15 also schedules its lightweight direct-client prewarm in parallel.
                 extractor.prewarm()
             }.onFailure { if (it is CancellationException) throw it }
                 .onFailure { TrackLog.w(TAG, "InnerTubeX warm-up failed: ${it.message}") }
@@ -144,8 +158,35 @@ object InnerTubeXResolver {
         override val capabilities: TokenProviderCapabilities
             get() = poTokens?.capabilities ?: TokenProviderCapabilities(providers = emptySet(), usesWebView = false)
 
-        override suspend fun getPoToken(videoId: String, visitorData: String, cookie: String?): PoTokenResult? =
-            poTokens?.getPoToken(videoId, visitorData, cookie)
+        override fun peekCachedPoToken(
+            videoId: String,
+            visitorData: String,
+            cookie: String?,
+        ): PoTokenResult? = poTokens?.peekCachedPoToken(videoId, visitorData, cookie)
+
+        override fun supportsPoTokenKinds(kinds: Set<PoTokenProviderKind>): Boolean =
+            poTokens?.supportsPoTokenKinds(kinds) == true
+
+        override suspend fun getPoToken(
+            videoId: String,
+            visitorData: String,
+            cookie: String?,
+        ): PoTokenResult? = poTokens?.getPoToken(videoId, visitorData, cookie)
+
+        override suspend fun getPoToken(
+            videoId: String,
+            visitorData: String,
+            cookie: String?,
+            acceptedKinds: Set<PoTokenProviderKind>,
+        ): PoTokenResult? = poTokens?.getPoToken(videoId, visitorData, cookie, acceptedKinds)
+
+        override suspend fun prewarm(cookie: String?) {
+            poTokens?.prewarm(cookie)
+        }
+
+        override suspend fun invalidateAttestation() {
+            poTokens?.invalidateAttestation()
+        }
 
         override suspend fun close() {
             poTokens?.close()
@@ -236,9 +277,7 @@ object InnerTubeXResolver {
         requireM4a: Boolean = false,
         uploaded: Boolean = false,
     ): Extracted? {
-        innerTube.cookie = Innertube.cookie
-        innerTube.visitorData = Innertube.ensureVisitorData()
-        innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
+        Innertube.syncInnerTubeXSession(innerTube)
         val stream = extractor.extract(
             videoId = videoId,
             hints = ContentHints(isUploaded = true.takeIf { uploaded })
@@ -266,6 +305,77 @@ object InnerTubeXResolver {
         if (minted.size >= MAX_REMEMBERED) minted.clear()
         minted[extracted.url] = extracted
         return extracted
+    }
+
+    /** Plain YouTube Music lyrics parsed by InnerTubeX's first-party page models. */
+    suspend fun lyricsForVideo(videoId: String): String? {
+        Innertube.syncInnerTubeXSession(innerTube)
+        return innerTube.lyricsForVideo(videoId)?.text
+    }
+
+    /** Timed YouTube Music lyrics where YouTube exposes the iOS Music timed-lyrics endpoint. */
+    suspend fun syncedLyricsForVideo(
+        videoId: String,
+    ): List<com.metrolist.innertubex.pages.LyricLine>? {
+        Innertube.syncInnerTubeXSession(innerTube)
+        return innerTube.syncedLyricsForVideo(videoId)?.lines
+    }
+
+    /**
+     * Creates a new YouTube Music playlist collaboration invite. The playlist must already be public or unlisted;
+     * privacy is never changed implicitly.
+     */
+    suspend fun createPlaylistCollaborationInvite(playlistId: String): String {
+        Innertube.syncInnerTubeXSession(innerTube)
+        val response = innerTube.createPlaylistCollaborationInvite(YouTubeClient.WEB_REMIX, playlistId)
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("YouTube rejected the collaboration invite (HTTP ${response.status.value})")
+        }
+        val root = runCatching { Json.parseToJsonElement(response.bodyAsText()) }.getOrNull()
+            ?: throw IllegalStateException("YouTube returned an unreadable collaboration response")
+        return root.stringForKey("collaborationInviteLink")
+            ?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("YouTube did not return a collaboration invite link")
+    }
+
+    /** Stops collaboration and invalidates the outstanding collaborator links. */
+    suspend fun stopPlaylistCollaboration(playlistId: String) {
+        Innertube.syncInnerTubeXSession(innerTube)
+        val response = innerTube.stopPlaylistCollaboration(YouTubeClient.WEB_REMIX, playlistId)
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("YouTube rejected stopping playlist collaboration (HTTP ${response.status.value})")
+        }
+    }
+
+    /** Accepts a collaboration invite URL (the playlist ID and invite token come from the URL). */
+    suspend fun joinPlaylistCollaboration(inviteUrl: String) {
+        val uri = runCatching { URI(inviteUrl) }.getOrNull()
+            ?: throw IllegalArgumentException("Invalid collaboration invite link")
+        require(uri.scheme == "https" && uri.host in setOf("music.youtube.com", "www.youtube.com", "youtube.com")) {
+            "Unsupported collaboration invite link"
+        }
+        val query = uri.rawQuery.orEmpty().split('&').mapNotNull { part ->
+            val key = part.substringBefore('=', "")
+            val value = part.substringAfter('=', "")
+            if (key.isBlank() || value.isBlank()) null
+            else URLDecoder.decode(key, Charsets.UTF_8.name()) to URLDecoder.decode(value, Charsets.UTF_8.name())
+        }.toMap()
+        val playlistId = query["list"]?.takeIf(String::isNotBlank)
+            ?: throw IllegalArgumentException("Collaboration link has no playlist ID")
+        val token = query["jct"]?.takeIf(String::isNotBlank)
+            ?: throw IllegalArgumentException("Collaboration link has no invite token")
+        Innertube.syncInnerTubeXSession(innerTube)
+        val response = innerTube.joinPlaylistCollaboration(YouTubeClient.WEB_REMIX, playlistId, token)
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("YouTube rejected the playlist invitation (HTTP ${response.status.value})")
+        }
+    }
+
+    private fun JsonElement.stringForKey(key: String): String? = when (this) {
+        is JsonObject -> (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+            ?: values.firstNotNullOfOrNull { it.stringForKey(key) }
+        is JsonArray -> firstNotNullOfOrNull { it.stringForKey(key) }
+        else -> null
     }
 
     /** A music video's picture: a video-only stream, and the identity its fetch has to wear. */
@@ -308,9 +418,7 @@ object InnerTubeXResolver {
         skipClients: Set<String> = emptySet(),
         ageRestricted: Boolean = false,
     ): VideoStream? {
-        innerTube.cookie = Innertube.cookie
-        innerTube.visitorData = Innertube.ensureVisitorData()
-        innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
+        Innertube.syncInnerTubeXSession(innerTube)
         val stream = extractor.extract(
             videoId = videoId,
             hints = ContentHints(
